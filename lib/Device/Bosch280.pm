@@ -471,6 +471,7 @@ sub new {
   $self->{config} = $self->$_getConfig;
   # Reset the device.
   $self->reset;
+  usleep BOSCH280_STARTUP_DURATION;
   my ($im_update, $measuring) = $self->status;
   while ($im_update) {
     usleep BOSCH280_STARTUP_DURATION;
