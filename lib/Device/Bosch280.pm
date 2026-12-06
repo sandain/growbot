@@ -476,16 +476,6 @@ sub new {
   $self->{config} = $self->$_getConfig;
   # Reset the device.
   $self->reset;
-  usleep BOSCH280_STARTUP_DURATION;
-  my ($im_update, $measuring) = $self->status;
-  my $retries = 0;
-  while ($im_update) {
-    $retries++;
-    die sprintf "Error: Device at 0x%02X did not finish starting up", $address
-      if ($retries > BOSCH280_STARTUP_RETRIES);
-    usleep BOSCH280_STARTUP_DURATION;
-    ($im_update, $measuring) = $self->status;
-  }
   # Set default settings.
   $self->config ({
     filter => DEFAULT_FILTER,
@@ -579,6 +569,17 @@ sub id {
 sub reset {
   my $self = shift;
   $self->$_writeByteData (BOSCH280_REG_RESET, BOSCH280_CMD_RESET);
+  usleep BOSCH280_STARTUP_DURATION;
+  my ($im_update, $measuring) = $self->status;
+  my $retries = 0;
+  while ($im_update) {
+    $retries++;
+    die sprintf "Error: Device at 0x%02X did not finish starting up",
+      $self->{address}
+      if ($retries > BOSCH280_STARTUP_RETRIES);
+    usleep BOSCH280_STARTUP_DURATION;
+    ($im_update, $measuring) = $self->status;
+  }
 }
 
 sub status {
