@@ -501,24 +501,25 @@ sub measure {
   my $self = shift;
   my ($mode) = @_;
   $mode = DEFAULT_MEASURE_MODE unless (defined $mode);
-  # Setup the device, unless it is already running in normal mode.
-  $self->controls ({ mode => $mode }) unless (
-    $mode == BOSCH280_MODE_NORMAL &&
-    $self->$_getControls->{mode} == BOSCH280_MODE_NORMAL
-  );
-  usleep $self->{measureTime};
-  my ($im_update, $measuring) = $self->status;
-  while ($measuring) {
-    usleep $self->{maxMeasureTime} - $self->{measureTime};
-    ($im_update, $measuring) = $self->status;
+  if ($mode == BOSCH280_MODE_NORMAL) {
+    # In normal mode the latest results can be read at any time, once the
+    # first measurement after entering normal mode has finished.
+    unless ($self->$_getControls->{mode} == BOSCH280_MODE_NORMAL) {
+      $self->controls ({ mode => $mode });
+      usleep $self->{maxMeasureTime};
+    }
+  }
+  else {
+    $self->controls ({ mode => $mode });
+    usleep $self->{measureTime};
+    my ($im_update, $measuring) = $self->status;
+    while ($measuring) {
+      usleep $self->{maxMeasureTime} - $self->{measureTime};
+      ($im_update, $measuring) = $self->status;
+    }
   }
   # Get the measurements.
   my $data = $self->$_getData;
-  # Wait for the standby time if in normal mode.
-  if ($mode eq BOSCH280_MODE_NORMAL) {
-    # Wait for the standby time.
-    usleep $self->{standbyTime};
-  }
   # Compensate the measurements. A measurement with oversampling turned off was
   # skipped by the device and is undefined. Pressure and humidity compensation
   # depend on the temperature, so they are undefined if temperature is skipped.
