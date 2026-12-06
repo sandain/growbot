@@ -460,7 +460,8 @@ sub new {
   $self->{id} = $io->readByteData (BOSCH280_REG_CHIP_ID);
   # Figure out the model of the device.
   $self->{model} = $self->$_getModel;
-  die "Error: Unrecognized device " . $self->{id}
+  die sprintf "Error: Unrecognized device ID 0x%02X at address 0x%02X",
+    $self->{id}, $address
     unless (defined $self->{model});
   # Read the calibration data.
   $self->{calibration} = $self->$_getCalibration;
@@ -671,6 +672,7 @@ $_getModel = sub {
   return BOSCH280_SENSOR_BMP280 if ($self->{id} == BOSCH280_ID_BMP280_2);
   return BOSCH280_SENSOR_BMP280 if ($self->{id} == BOSCH280_ID_BMP280_1);
   return BOSCH280_SENSOR_BMP280 if ($self->{id} == BOSCH280_ID_BMP280_0);
+  return undef;
 };
 
 $_getCalibration = sub {
