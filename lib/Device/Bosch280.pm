@@ -491,9 +491,13 @@ sub measure {
     $self->controls ({ mode => $mode });
     usleep $self->{measureTime};
     my ($im_update, $measuring) = $self->status;
-    while ($measuring) {
+    if ($measuring) {
       usleep $self->{maxMeasureTime} - $self->{measureTime};
       ($im_update, $measuring) = $self->status;
+      # The measurement must finish within the maximum measurement time.
+      die sprintf "Error: Measurement timed out on device at 0x%02X",
+        $self->{address}
+        if ($measuring);
     }
   }
   # Get the measurements.
