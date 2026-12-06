@@ -417,6 +417,7 @@ my $_compensateHumidity;
 my $_signed;
 my $_readByteData;
 my $_writeByteData;
+my $_sleep;
 
 ## Public methods.
 
@@ -492,6 +493,7 @@ sub new {
 
 sub close {
   my $self = shift;
+  $self->$_sleep;
   $self->{io}->close;
 }
 
@@ -499,8 +501,11 @@ sub measure {
   my $self = shift;
   my ($mode) = @_;
   $mode = DEFAULT_MEASURE_MODE unless (defined $mode);
-  # Setup the device.
-  $self->controls ({ mode => $mode });
+  # Setup the device, unless it is already running in normal mode.
+  $self->controls ({ mode => $mode }) unless (
+    $mode == BOSCH280_MODE_NORMAL &&
+    $self->$_getControls->{mode} == BOSCH280_MODE_NORMAL
+  );
   usleep $self->{measureTime};
   my ($im_update, $measuring) = $self->status;
   while ($measuring) {
@@ -627,6 +632,8 @@ sub controls {
       $ctrl->{mode} == BOSCH280_MODE_FORCED ||
       $ctrl->{mode} == BOSCH280_MODE_NORMAL
     );
+    # A mode change is delayed while a measurement is running.
+    $self->$_sleep;
     # Set the controls to the new values, and return the values as set.
     return $self->$_setControls ($ctrl);
   }
@@ -662,6 +669,8 @@ sub config {
       $cfg->{spi_enable} == BOSCH280_SPI_ENABLE_FALSE ||
       $cfg->{spi_enable} == BOSCH280_SPI_ENABLE_TRUE
     );
+    # Writes to the config register may be ignored in normal mode.
+    $self->$_sleep;
     # Set the config to the new values, and return the values as set.
     return $self->$_setConfig ($cfg);
   }
@@ -967,6 +976,19 @@ $_writeByteData = sub {
     $register, $self->{address}
     if ($result < 0);
   return $result;
+};
+
+$_sleep = sub {
+  my $self = shift;
+  my $ctrl = $self->$_getControls;
+  return if ($ctrl->{mode} == BOSCH280_MODE_SLEEP);
+  # As in Bosch's reference driver, sleep via a soft reset, which clears the
+  # settings, so save them and restore them afterwards.
+  my $cfg = $self->$_getConfig;
+  $self->reset;
+  $ctrl->{mode} = BOSCH280_MODE_SLEEP;
+  $self->$_setConfig ($cfg);
+  $self->$_setControls ($ctrl);
 };
 
 1;
