@@ -332,6 +332,9 @@ use constant BOSCH280_SPI_ENABLE_TRUE  => 0x01;
 # BME280 startup duration (μs).
 use constant BOSCH280_STARTUP_DURATION => 2000;
 
+# BME280 startup status checks before giving up.
+use constant BOSCH280_STARTUP_RETRIES => 5;
+
 # Register addresses.
 use constant BOSCH280_REG_CHIP_ID       => 0xD0;
 use constant BOSCH280_REG_RESET         => 0xE0;
@@ -475,7 +478,11 @@ sub new {
   $self->reset;
   usleep BOSCH280_STARTUP_DURATION;
   my ($im_update, $measuring) = $self->status;
+  my $retries = 0;
   while ($im_update) {
+    $retries++;
+    die sprintf "Error: Device at 0x%02X did not finish starting up", $address
+      if ($retries > BOSCH280_STARTUP_RETRIES);
     usleep BOSCH280_STARTUP_DURATION;
     ($im_update, $measuring) = $self->status;
   }
