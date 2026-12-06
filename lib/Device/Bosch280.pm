@@ -305,26 +305,6 @@ use constant BOSCH280_ID_BMP280_1 => 0x57;
 use constant BOSCH280_ID_BMP280_2 => 0x58;
 use constant BOSCH280_ID_BME280   => 0x60;
 
-# BMP280 standby duration (μs).
-use constant BOSCH280_STANDBY_X0_BMP280 =>     500;
-use constant BOSCH280_STANDBY_X1_BMP280 =>   62500;
-use constant BOSCH280_STANDBY_X2_BMP280 =>  125000;
-use constant BOSCH280_STANDBY_X3_BMP280 =>  250000;
-use constant BOSCH280_STANDBY_X4_BMP280 =>  500000;
-use constant BOSCH280_STANDBY_X5_BMP280 => 1000000;
-use constant BOSCH280_STANDBY_X6_BMP280 => 2000000;
-use constant BOSCH280_STANDBY_X7_BMP280 => 4000000;
-
-# BME280 standby duration (μs).
-use constant BOSCH280_STANDBY_X0_BME280 =>     500;
-use constant BOSCH280_STANDBY_X1_BME280 =>   62500;
-use constant BOSCH280_STANDBY_X2_BME280 =>  125000;
-use constant BOSCH280_STANDBY_X3_BME280 =>  250000;
-use constant BOSCH280_STANDBY_X4_BME280 =>  500000;
-use constant BOSCH280_STANDBY_X5_BME280 => 1000000;
-use constant BOSCH280_STANDBY_X6_BME280 =>   10000;
-use constant BOSCH280_STANDBY_X7_BME280 =>   20000;
-
 # BME280 SPI enable.
 use constant BOSCH280_SPI_ENABLE_FALSE => 0x00;
 use constant BOSCH280_SPI_ENABLE_TRUE  => 0x01;
@@ -407,7 +387,6 @@ my $_getControls;
 my $_getConfig;
 my $_getMeasureTime;
 my $_getMaxMeasureTime;
-my $_getStandybyTime;
 my $_getData;
 my $_setControls;
 my $_setConfig;
@@ -459,8 +438,7 @@ sub new {
     controls       => undef,
     config         => undef,
     measureTime    => undef,
-    maxMeasureTime => undef,
-    standbyTime    => undef
+    maxMeasureTime => undef
   }, $class;
   # Read the device id.
   $self->{id} = $self->$_readByteData (BOSCH280_REG_CHIP_ID);
@@ -820,36 +798,6 @@ $_getMaxMeasureTime = sub {
   return $t_measure * 1000;
 };
 
-$_getStandybyTime = sub {
-  my $self = shift;
-  my @coefficients;
-  if ($self->{model} == BOSCH280_SENSOR_BME280) {
-    @coefficients = (
-      BOSCH280_STANDBY_X0_BME280,
-      BOSCH280_STANDBY_X1_BME280,
-      BOSCH280_STANDBY_X2_BME280,
-      BOSCH280_STANDBY_X3_BME280,
-      BOSCH280_STANDBY_X4_BME280,
-      BOSCH280_STANDBY_X5_BME280,
-      BOSCH280_STANDBY_X6_BME280,
-      BOSCH280_STANDBY_X7_BME280
-    );
-  }
-  elsif ($self->{model} == BOSCH280_SENSOR_BMP280) {
-    @coefficients = (
-      BOSCH280_STANDBY_X0_BMP280,
-      BOSCH280_STANDBY_X1_BMP280,
-      BOSCH280_STANDBY_X2_BMP280,
-      BOSCH280_STANDBY_X3_BMP280,
-      BOSCH280_STANDBY_X4_BMP280,
-      BOSCH280_STANDBY_X5_BMP280,
-      BOSCH280_STANDBY_X6_BMP280,
-      BOSCH280_STANDBY_X7_BMP280
-    );
-  }
-  return $coefficients[$self->{config}->{standby}];
-};
-
 $_getData = sub {
   my $self = shift;
   my ($temperature, $pressure, $humidity);
@@ -894,7 +842,6 @@ $_setConfig = sub {
   my ($cfg) = @_;
   # Update the values stored locally.
   $self->{config} = $cfg;
-  $self->{standbyTime} = $self->$_getStandybyTime;
   # Write the config.
   my $config = $cfg->{standby} << 5 | $cfg->{filter} << 2 | $cfg->{spi_enable};
   $self->$_writeByteData (BOSCH280_REG_CONFIG, $config);
