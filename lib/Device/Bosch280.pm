@@ -412,6 +412,8 @@ my $_compensateTemperature;
 my $_compensatePressure;
 my $_compensateHumidity;
 my $_signed;
+my $_readByteData;
+my $_writeByteData;
 
 ## Public methods.
 
@@ -457,7 +459,7 @@ sub new {
     standbyTime    => undef
   }, $class;
   # Read the device id.
-  $self->{id} = $io->readByteData (BOSCH280_REG_CHIP_ID);
+  $self->{id} = $self->$_readByteData (BOSCH280_REG_CHIP_ID);
   # Figure out the model of the device.
   $self->{model} = $self->$_getModel;
   die sprintf "Error: Unrecognized device ID 0x%02X at address 0x%02X",
@@ -569,12 +571,12 @@ sub id {
 
 sub reset {
   my $self = shift;
-  $self->{io}->writeByteData (BOSCH280_REG_RESET, BOSCH280_CMD_RESET);
+  $self->$_writeByteData (BOSCH280_REG_RESET, BOSCH280_CMD_RESET);
 }
 
 sub status {
   my $self = shift;
-  my $status = $self->{io}->readByteData (BOSCH280_REG_STATUS);
+  my $status = $self->$_readByteData (BOSCH280_REG_STATUS);
   # im_update is bit 0, measuring is bit 3.
   my $im_update = $self->$_extractBits ($status, 0, 1);
   my $measuring = $self->$_extractBits ($status, 3, 1);
@@ -735,14 +737,14 @@ $_getCalibration = sub {
 $_getControls = sub {
   my $self = shift;
   # Read the controls for temperature, pressure, and the mode of operation.
-  my $meas = $self->{io}->readByteData (BOSCH280_REG_CTRL_MEAS);
+  my $meas = $self->$_readByteData (BOSCH280_REG_CTRL_MEAS);
   my $osrs_t = $self->$_extractBits ($meas, 5, 3);
   my $osrs_p = $self->$_extractBits ($meas, 2, 3);
   my $mode = $self->$_extractBits ($meas, 0, 2);
   my $osrs_h = BOSCH280_OVERSAMPLING_OFF;
   if ($self->{model} == BOSCH280_SENSOR_BME280) {
     # Read the controls for humidity.
-    my $hum_meas = $self->{io}->readByteData (BOSCH280_REG_CTRL_HUM);
+    my $hum_meas = $self->$_readByteData (BOSCH280_REG_CTRL_HUM);
     $osrs_h = $self->$_extractBits ($hum_meas, 0, 3);
   }
   my $ctrl = {
@@ -756,7 +758,7 @@ $_getControls = sub {
 
 $_getConfig = sub {
   my $self = shift;
-  my $config = $self->{io}->readByteData (BOSCH280_REG_CONFIG);
+  my $config = $self->$_readByteData (BOSCH280_REG_CONFIG);
   my $t_sb = $self->$_extractBits ($config, 5, 3);
   my $filter = $self->$_extractBits ($config, 2, 3);
   my $spi3w_en = $self->$_extractBits ($config, 0, 1);
@@ -861,11 +863,11 @@ $_setControls = sub {
   # The humidity controls need to be set first.
   if ($self->{model} == BOSCH280_SENSOR_BME280) {
     # Write the controls for humidity.
-    $self->{io}->writeByteData (BOSCH280_REG_CTRL_HUM, $ctrl->{humidity});
+    $self->$_writeByteData (BOSCH280_REG_CTRL_HUM, $ctrl->{humidity});
   }
   # Write the controls for temperature, pressure, and the mode of operation.
   my $meas = $ctrl->{temperature} << 5 | $ctrl->{pressure} << 2 | $ctrl->{mode};
-  $self->{io}->writeByteData (BOSCH280_REG_CTRL_MEAS, $meas);
+  $self->$_writeByteData (BOSCH280_REG_CTRL_MEAS, $meas);
   return $ctrl;
 };
 
@@ -877,7 +879,7 @@ $_setConfig = sub {
   $self->{standbyTime} = $self->$_getStandybyTime;
   # Write the config.
   my $config = $cfg->{standby} << 5 | $cfg->{filter} << 2 | $cfg->{spi_enable};
-  $self->{io}->writeByteData (BOSCH280_REG_CONFIG, $config);
+  $self->$_writeByteData (BOSCH280_REG_CONFIG, $config);
   return $cfg;
 };
 
@@ -937,6 +939,26 @@ $_signed = sub {
   my ($a, $n) = @_;
   $a -= 2 ** $n if ($a >= 2 ** ($n - 1));
   return $a;
+};
+
+$_readByteData = sub {
+  my $self = shift;
+  my ($register) = @_;
+  my $value = $self->{io}->readByteData ($register);
+  die sprintf "Error: Unable to read register 0x%02X of device at 0x%02X",
+    $register, $self->{address}
+    if ($value < 0);
+  return $value;
+};
+
+$_writeByteData = sub {
+  my $self = shift;
+  my ($register, $value) = @_;
+  my $result = $self->{io}->writeByteData ($register, $value);
+  die sprintf "Error: Unable to write register 0x%02X of device at 0x%02X",
+    $register, $self->{address}
+    if ($result < 0);
+  return $result;
 };
 
 1;
