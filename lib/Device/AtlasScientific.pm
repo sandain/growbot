@@ -1051,11 +1051,13 @@ sub _calibrationImport {
     $self->_sendCommand ("Import," . $calibration[$i]);
     # Give the device a moment to respond.
     usleep 300000;
-    # The device replies *Pending to the last string, then reboots to load
-    # the calibration.
-    my $expected = $i == $#calibration ? "*PENDING" : "";
-    die "Error importing calibration"
-      unless (uc $self->_getResponse eq $expected);
+    # After the last string, the device reboots to load the calibration.  The
+    # datasheet shows it replying *Pending to that string, but firmware 2.14
+    # replies with nothing, as it does to the others.
+    my $response = uc $self->_getResponse;
+    die "Error importing calibration" unless (
+      $response eq "" or ($i == $#calibration and $response eq "*PENDING")
+    );
   }
   # Give the device a moment to start rebooting, then wait for it to answer.
   usleep 1000000;
