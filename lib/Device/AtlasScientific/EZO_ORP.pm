@@ -110,6 +110,8 @@ sub extendedScale {
     (my $o, $extended) = split /,/, $self->_getResponse;
     die "Invalid response from device" unless (uc $o eq "?ORPEXT");
   }
+  # Remember the setting, so measure doesn't need to ask the device.
+  $self->{extended} = $extended;
   return $extended;
 }
 
@@ -140,13 +142,20 @@ sub measure {
   $self->_sendCommand ('R');
   usleep 900000;
   my @response = split ",", $self->_getResponse;
+  # The range depends on the extended ORP scale, which only firmware 2.14 and
+  # later has.  Ask the device for the setting only if it isn't known yet.
+  my $extended = 0;
+  unless ($self->_test_version ("2.14")) {
+    $self->extendedScale unless (defined $self->{extended});
+    $extended = $self->{extended};
+  }
   # Format the measurement.
   my $measure = {};
   $measure->{oxidation_reduction_potential} = {
     value => $response[0],
     unit  => "mV",
-    minimum => -1019.9,
-    maximum => 1019.9
+    minimum => $extended ? -2040 : -1019.9,
+    maximum => $extended ? 2040 : 1019.9
   };
   return $measure;
 }
