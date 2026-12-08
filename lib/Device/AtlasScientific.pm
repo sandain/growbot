@@ -344,6 +344,12 @@ use to compensate their measurements. The device forgets this temperature if it
 loses power. The current compensation temperature will be returned given no
 input.
 
+=item C<temperatureScale>
+
+Set the temperature scale used by EZO-RTD devices: c (Celsius), k (Kelvin),
+or f (Fahrenheit). The current scale (C, K, or F) will be returned given no
+input.
+
 =back
 
 =head1 DEPENDENCIES
@@ -712,6 +718,11 @@ sub pumpVoltage {
 sub temperatureCompensation {
   my $self = shift;
   die "Temperature compensation feature not available on " . $self->{model};
+}
+
+sub temperatureScale {
+  my $self = shift;
+  die "Temperature scale feature not available on " . $self->{model};
 }
 
 ## Utility methods.

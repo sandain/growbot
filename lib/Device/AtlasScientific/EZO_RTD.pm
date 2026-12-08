@@ -155,4 +155,24 @@ sub plock {
   return $plock;
 }
 
+sub temperatureScale {
+  my $self = shift;
+  my ($scale) = @_;
+  if (defined $scale) {
+    die "Invalid temperature scale $scale" unless ($scale =~ /^[ckf]\z/i);
+    $self->_sendCommand ("S," . lc $scale);
+    # Give the device a moment to respond.
+    usleep 300000;
+    $self->_getResponse;
+  }
+  else {
+    $self->_sendCommand ("S,?");
+    # Give the device a moment to respond.
+    usleep 300000;
+    (my $s, $scale) = split /,/, $self->_getResponse;
+    die "Invalid response from device" unless (uc $s eq "?S");
+  }
+  return uc $scale;
+}
+
 1;
