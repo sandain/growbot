@@ -406,9 +406,9 @@ use constant EZO_RESTART_REASON_BROWNOUT => 'B';
 use constant EZO_RESTART_REASON_WATCHDOG => 'W';
 use constant EZO_RESTART_REASON_UNKNOWN  => 'U';
 
-# Response location and maximum response length.
-use constant EZO_RESPONSE_LOCATION => 0x00;
-use constant EZO_RESPONSE_LENGTH => 52;
+# Maximum response length: the longest reply (an RGB reading) is 52
+# characters, plus the response code and the null terminator.
+use constant EZO_RESPONSE_LENGTH => 54;
 
 # Response codes.
 use constant EZO_RESPONSE_SUCCESS => 0x01;
@@ -677,16 +677,12 @@ sub _getInformation {
 
 sub _getResponse {
   my $self = shift;
-  my @response = $self->{io}->readBlockData (
-    EZO_RESPONSE_LOCATION, EZO_RESPONSE_LENGTH
-  );
+  my @response = $self->_readResponse;
   # Get the device response code, wait for it to not be busy.
   my $code = shift @response;
   while ($code == EZO_RESPONSE_BUSY) {
     usleep 1000;
-    @response = $self->{io}->readBlockData (
-      EZO_RESPONSE_LOCATION, EZO_RESPONSE_LENGTH
-    );
+    @response = $self->_readResponse;
     $code = shift @response;
   }
   # Check for syntax error in the command.
@@ -707,13 +703,23 @@ sub _is_number {
   return shift =~ /^[-]?\d*\.?\d*$/;
 }
 
+sub _readResponse {
+  my $self = shift;
+  # Use a plain I2C read, as Atlas Scientific's sample code does. An SMBus
+  # block read returns at most 32 bytes, and writes a register byte first.
+  my $count = sysread $self->{io}, my $buffer, EZO_RESPONSE_LENGTH;
+  die "Error: Unable to read from device: $!" unless (defined $count);
+  return unpack 'C*', $buffer;
+}
+
 sub _sendCommand {
   my $self = shift;
   my ($command) = @_;
-  # Send the command to the device.
-  my @bytes = unpack 'C*', $command;
-  my $comm = shift @bytes;
-  $self->{io}->writeBlockData ($comm, \@bytes);
+  # Send the command with a plain I2C write, as Atlas Scientific's sample code
+  # does. An SMBus block write sends at most 32 bytes.
+  my $count = syswrite $self->{io}, $command;
+  die "Error: Unable to send command $command to device: $!"
+    unless (defined $count);
 }
 
 sub _require_firmware {
