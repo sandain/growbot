@@ -176,6 +176,13 @@ Export the calibration string from the device.
 
 Import a calibration string into the device.
 
+=item C<colorMatching>
+
+Returns whether automatic color matching is enabled on EZO-RGB devices. Enables
+it if provided with 1, or disables it if provided with 0. When it is enabled,
+the device signals a match on its interrupt pin, and C<measure> reports whether
+the color matches.
+
 =item C<dispense>
 
 Dispense a specific volume (mL) from the device. If the volume is provided, that
@@ -297,6 +304,12 @@ Modify the time unit for the flow rate returned for EZO-FLO devices. Valid
 options include s, m, and h. The current time unit for the flow rate will be
 returned given no input.
 
+=item C<gammaCorrection>
+
+Set the gamma correction of EZO-RGB devices, between 0.01 and 4.99. The default
+is 1.00, which is no correction. The current gamma correction will be returned
+given no input.
+
 =item C<i2c>
 
 Changes the I2C address of the device. Warning: This device will become
@@ -373,6 +386,13 @@ acid and the base calibration, and how far the zero point is off, in mV
 =item C<status>
 
 Returns the reason for the last restart and the voltage at the Vcc pin.
+
+=item C<targetLed>
+
+Set the brightness of the target LED of EZO-RGB devices, which lights the object
+being measured, from 0 to 100 percent. If also provided with 1, the LED only
+turns on while a reading is taken. The current brightness, and whether the LED
+only turns on for readings (1) or not (0), will be returned given no input.
 
 =item C<tdsConversionFactor>
 
@@ -687,6 +707,11 @@ sub calibrationImport {
   die "Calibration import feature not available on " . $self->{model};
 }
 
+sub colorMatching {
+  my $self = shift;
+  die "Color matching feature not available on " . $self->{model};
+}
+
 sub dispense {
   my $self = shift;
   die "Dispense feature not available on " . $self->{model};
@@ -743,6 +768,11 @@ sub flowRateUnit {
   die "Flow rate unit feature not available on " . $self->{model};
 }
 
+sub gammaCorrection {
+  my $self = shift;
+  die "Gamma correction feature not available on " . $self->{model};
+}
+
 sub invertDirection {
   my $self = shift;
   die "Invert direction feature not available on " . $self->{model};
@@ -786,6 +816,11 @@ sub salinityCompensation {
 sub slope {
   my $self = shift;
   die "Slope feature not available on " . $self->{model};
+}
+
+sub targetLed {
+  my $self = shift;
+  die "Target LED feature not available on " . $self->{model};
 }
 
 sub tdsConversionFactor {
