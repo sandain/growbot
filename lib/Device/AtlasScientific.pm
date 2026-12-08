@@ -535,6 +535,26 @@ sub information {
   return ($self->{model}, $self->{firmware});
 }
 
+sub ledIndicator {
+  my $self = shift;
+  my ($led) = @_;
+  if (defined $led) {
+    die "Invalid LED option $led" unless ($led == 0 || $led == 1);
+    $self->_sendCommand ("L," . $led);
+    # Give the device a moment to respond.
+    usleep 300000;
+    $self->_getResponse;
+  }
+  else {
+    $self->_sendCommand ("L,?");
+    # Give the device a moment to respond.
+    usleep 300000;
+    (my $l, $led) = split /,/, $self->_getResponse;
+    die "Invalid response from device" unless (uc $l eq "?L");
+  }
+  return $led;
+}
+
 sub name {
   my $self = shift;
   my ($name) = @_;
@@ -667,11 +687,6 @@ sub dispensedVolumeClear {
 sub flowRateUnit {
   my $self = shift;
   die "Flow rate unit feature not available on " . $self->{model};
-}
-
-sub ledIndicator {
-  my $self = shift;
-  die "LED indicator feature not available on " . $self->{model};
 }
 
 sub measure {
