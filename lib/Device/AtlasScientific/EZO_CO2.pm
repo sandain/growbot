@@ -56,7 +56,7 @@ sub measure {
   usleep 900000;
   my @response = split ",", $self->_getResponse;
   # Read the device options.
-  my @options = $self->options;
+  my @options = $self->_enabledOptions;
    # Format the measurement.
   my $measure = {};
   for (my $i = 0; $i < @options; $i ++) {
@@ -78,25 +78,7 @@ sub measure {
 
 sub options {
   my $self = shift;
-  my ($param, $value) = @_;
-  if (defined $param && defined $value) {
-    $param = uc $param;
-    # Validate parameter usage by model.
-    die "Invalid parameter '$param'\n" unless ($param eq 'T');
-    die "Invalid parameter value" unless ($value == 0 or $value == 1);
-    $self->_sendCommand ("O," . $param . "," . $value);
-    # Give the device a moment to respond.
-    usleep 300000;
-    $self->_getResponse;
-  }
-  else {
-    $self->_sendCommand ("O,?");
-    # Give the device a moment to respond.
-    usleep 300000;
-    (my $o, $param) = split /,/, $self->_getResponse, 2;
-    die "Invalid response from device" unless (uc $o eq "?O");
-  }
-  return split ",", uc $param;
+  return $self->_options (['T'], @_);
 }
 
 1;

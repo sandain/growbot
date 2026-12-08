@@ -620,8 +620,7 @@ sub new {
   $self = bless {
     io      => $io,
     model   => $model,
-    firmware => $firmware,
-    options  => []
+    firmware => $firmware
   }, $device_module;
   return $self;
 }
@@ -1003,6 +1002,14 @@ sub _alarm {
   return @values;
 }
 
+# The parameters enabled in the readings, asking the device for them only if
+# they aren't known yet.
+sub _enabledOptions {
+  my $self = shift;
+  $self->options unless (defined $self->{options});
+  return @{$self->{options}};
+}
+
 sub _getInformation {
   my $self = shift;
   $self->_sendCommand ("I");
@@ -1048,6 +1055,37 @@ sub _is_number {
   # An optional minus sign and at least one digit, with an optional decimal
   # point.
   return defined $value && $value =~ /^-?(?:\d+\.?\d*|\.\d+)\z/;
+}
+
+# The output parameter command, shared by the devices that can choose what
+# their readings include.  $valid lists the parameters of the device.
+sub _options {
+  my $self = shift;
+  my ($valid, $param, $value) = @_;
+  if (defined $param && defined $value) {
+    $param = uc $param;
+    die "Invalid parameter '$param'\n" unless (grep { $_ eq $param } @$valid);
+    die "Invalid parameter value" unless ($value eq '0' or $value eq '1');
+    $self->_sendCommand ("O," . $param . "," . $value);
+    # Give the device a moment to respond.
+    usleep 300000;
+    $self->_getResponse;
+    # The device decides the order of the parameters in its readings, so ask
+    # it for them again when they are next needed.
+    delete $self->{options};
+    return ($param);
+  }
+  $self->_sendCommand ("O,?");
+  # Give the device a moment to respond.
+  usleep 300000;
+  my $response = $self->_getResponse;
+  # The RGB datasheet shows the reply as "?,O,..." rather than "?O,...".
+  $response =~ s/^\?,/?/;
+  (my $o, $param) = split /,/, $response, 2;
+  die "Invalid response from device" unless (uc $o eq "?O");
+  # Remember the parameters, so measure only asks the device for them once.
+  $self->{options} = [split ",", uc ($param // '')];
+  return @{$self->{options}};
 }
 
 sub _readResponse {
