@@ -183,6 +183,13 @@ it if provided with 1, or disables it if provided with 0. When it is enabled,
 the device signals a match on its interrupt pin, and C<measure> reports whether
 the color matches.
 
+=item C<conversionFactor>
+
+Set the factor, between 0.001 and 1,000,000, that EZO-FLO devices multiply
+their readings in liters by, to give them in another unit (for example, 0.264
+for gallons). The default is 1. C<measure> still labels the readings in liters.
+The current factor will be returned given no input.
+
 =item C<dispense>
 
 Dispense a specific volume (mL) from the device. If the volume is provided, that
@@ -298,6 +305,12 @@ Clear custom configuration and reboot the device.
 Rapidly blink the LED on the device until a new command is sent. Used to help
 find the device.
 
+=item C<flowMeterType>
+
+Set the type of flow meter connected to EZO-FLO devices, by its size in inches:
+1/4, 3/8, 1/2, or 3/4. The current type will be returned given no input: one of
+these, 0 for no flow meter, or custom for a flow meter set with C<kValues>.
+
 =item C<flowRateUnit>
 
 Modify the time unit for the flow rate returned for EZO-FLO devices. Valid
@@ -324,6 +337,15 @@ Returns the device model and firmware version.
 Returns whether the dispensing direction of EZO-PMP devices is inverted (1) or
 not (0). Inverts the direction if provided with 1, or restores it if provided
 with 0. The device retains the direction.
+
+=item C<kValues>
+
+Program the K values of a custom flow meter into EZO-FLO devices. Provided with
+a volume and a number of pulses, adds a K value: the volume per number of
+pulses for flow meters with one K value, or a flow rate at a pulse rate in Hz
+for flow meters with many K values (see C<timeBase>). Clears all the K values
+if provided with clear. The K values, each a reference to a two element array,
+will be returned given no input.
 
 =item C<ledIndicator>
 
@@ -361,6 +383,13 @@ current unit will be returned given no input.
 
 Set the K value (cell constant) of the probe connected to EZO-EC devices,
 between 0.01 and 10.2. The current K value will be returned given no input.
+
+=item C<pullResistor>
+
+Set the on-board resistor on the pulse lead of EZO-FLO devices, for flow meters
+that need one: 1, 10, or 100 for a pull-up resistor of that many kilohms, -1,
+-10, or -100 for a pull-down resistor, or 0 for none. The current resistor will
+be returned given no input.
 
 =item C<pumpVoltage>
 
@@ -412,6 +441,16 @@ input.
 Set the temperature scale used by EZO-RTD devices: c (Celsius), k (Kelvin),
 or f (Fahrenheit). The current scale (C, K, or F) will be returned given no
 input.
+
+=item C<timeBase>
+
+Set the time unit of the flow rates in the K values of EZO-FLO devices with many
+K values: s (per second), m (per minute), or h (per hour). The current time
+unit will be returned given no input.
+
+=item C<totalVolumeClear>
+
+Reset the total volume measured by EZO-FLO devices to 0.
 
 =back
 
@@ -712,6 +751,11 @@ sub colorMatching {
   die "Color matching feature not available on " . $self->{model};
 }
 
+sub conversionFactor {
+  my $self = shift;
+  die "Conversion factor feature not available on " . $self->{model};
+}
+
 sub dispense {
   my $self = shift;
   die "Dispense feature not available on " . $self->{model};
@@ -763,6 +807,11 @@ sub extendedScale {
   die "Extended scale feature not available on " . $self->{model};
 }
 
+sub flowMeterType {
+  my $self = shift;
+  die "Flow meter type feature not available on " . $self->{model};
+}
+
 sub flowRateUnit {
   my $self = shift;
   die "Flow rate unit feature not available on " . $self->{model};
@@ -776,6 +825,11 @@ sub gammaCorrection {
 sub invertDirection {
   my $self = shift;
   die "Invert direction feature not available on " . $self->{model};
+}
+
+sub kValues {
+  my $self = shift;
+  die "K values feature not available on " . $self->{model};
 }
 
 sub measure {
@@ -801,6 +855,11 @@ sub pressureUnit {
 sub probeType {
   my $self = shift;
   die "Probe type feature not available on " . $self->{model};
+}
+
+sub pullResistor {
+  my $self = shift;
+  die "Pull resistor feature not available on " . $self->{model};
 }
 
 sub pumpVoltage {
@@ -836,6 +895,16 @@ sub temperatureCompensation {
 sub temperatureScale {
   my $self = shift;
   die "Temperature scale feature not available on " . $self->{model};
+}
+
+sub timeBase {
+  my $self = shift;
+  die "Time base feature not available on " . $self->{model};
+}
+
+sub totalVolumeClear {
+  my $self = shift;
+  die "Total volume clear feature not available on " . $self->{model};
 }
 
 ## Utility methods.
