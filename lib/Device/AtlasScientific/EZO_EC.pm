@@ -123,9 +123,10 @@ sub find {
 
 sub measure {
   my $self = shift;
-  $self->_sendCommand ('R');
-  usleep 600000;
-  my @response = split ",", $self->_getResponse;
+  my ($temperature) = @_;
+  # Make sure the firmware supports a reading at a given temperature.
+  $self->_require_firmware ("2.13") if (defined $temperature);
+  my @response = split ",", $self->_takeReading (600000, $temperature);
   # Read the device options.
   my @options = $self->options;
   # Format the measurement.

@@ -46,9 +46,8 @@ sub calibration {
 
 sub measure {
   my $self = shift;
-  $self->_sendCommand ('R');
-  usleep 900000;
-  my @response = split ",", $self->_getResponse;
+  my ($temperature) = @_;
+  my @response = split ",", $self->_takeReading (900000, $temperature);
   # Read the device options.
   my @options = $self->options;
   # Format the measurement.

@@ -93,7 +93,10 @@ Closes input/output to the device.
 
 =item C<measure>
 
-Returns a single measurement from the device.
+Returns a single measurement from the device. EZO-pH, EZO-EC, EZO-DO, and
+EZO-O2 devices also accept a temperature, in °C: the device then sets its
+temperature compensation, as with C<temperatureCompensation>, before taking the
+measurement.
 
 =item C<baud>
 
@@ -755,6 +758,25 @@ sub _require_firmware {
   my ($version) = @_;
   die "Feature not available on firmware < $version for " . $self->{model}
     if ($self->_test_version ($version));
+}
+
+# Take a reading, waiting the given delay in microseconds.  If a temperature
+# is given, the devices that support temperature compensation set it first.
+sub _takeReading {
+  my $self = shift;
+  my ($delay, $temperature) = @_;
+  if (defined $temperature) {
+    die "Invalid temperature $temperature"
+      unless ($self->_is_number ($temperature));
+    $self->_sendCommand ("RT," . $temperature);
+    # Setting the temperature and taking a reading takes 900ms on every device.
+    usleep 900000;
+  }
+  else {
+    $self->_sendCommand ('R');
+    usleep $delay;
+  }
+  return $self->_getResponse;
 }
 
 # The temperature compensation command, shared by the devices that support it.
