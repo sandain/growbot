@@ -1,4 +1,4 @@
-package Device::AtlasScientific::EZO_FLOW;
+package Device::AtlasScientific::EZO_FLO;
 
 use strict;
 use warnings;

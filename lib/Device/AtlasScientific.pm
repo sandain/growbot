@@ -269,7 +269,7 @@ find the device.
 
 =item C<flowRateUnit>
 
-Modify the time unit for the flow rate returned for EZO-FLOW devices. Valid
+Modify the time unit for the flow rate returned for EZO-FLO devices. Valid
 options include s, m, and h. The current time unit for the flow rate will be
 returned given no input.
 
@@ -394,7 +394,7 @@ use constant SUPPORTED_DEVICES => {
   O2   => 'EZO_O2',   # Oxygen (gas)
   HUM  => 'EZO_HUM',  # Humidity
   PRS  => 'EZO_PRS',  # Pressure
-  FLOW => 'EZO_FLO',  # Flow
+  FLO  => 'EZO_FLO',  # Flow
   RGB  => 'EZO_RGB'   # RGB
 };
 
