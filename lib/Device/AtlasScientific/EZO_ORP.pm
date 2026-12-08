@@ -90,6 +90,29 @@ sub calibrationImport {
   usleep 1000000;
 }
 
+sub extendedScale {
+  my $self = shift;
+  my ($extended) = @_;
+  # Make sure the firmware supports this feature on this device.
+  $self->_require_firmware ("2.14");
+  if (defined $extended) {
+    die "Invalid extended scale option $extended"
+      unless ($extended eq '0' || $extended eq '1');
+    $self->_sendCommand ("ORPext," . $extended);
+    # Give the device a moment to respond.
+    usleep 300000;
+    $self->_getResponse;
+  }
+  else {
+    $self->_sendCommand ("ORPext,?");
+    # Give the device a moment to respond.
+    usleep 300000;
+    (my $o, $extended) = split /,/, $self->_getResponse;
+    die "Invalid response from device" unless (uc $o eq "?ORPEXT");
+  }
+  return $extended;
+}
+
 sub factoryReset {
   my $self = shift;
   my $command = "Factory";
