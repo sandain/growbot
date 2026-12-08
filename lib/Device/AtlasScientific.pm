@@ -100,12 +100,18 @@ measurement.
 
 =item C<alarm>
 
-Set the alarm of EZO-CO2 and EZO-PRS devices, which sets the alarm pin when the
-reading rises above a set point. Provided with a set point, sets it and enables
-the alarm; if also provided with a tolerance, the reading must fall that far
-below the set point before the alarm pin is reset (up to 500 ppm on EZO-CO2
-devices). Disables the alarm if provided with off. Returns the set point, the
-tolerance, and whether the alarm is enabled (1) or not (0).
+Set the alarm of EZO-CO2, EZO-O2, EZO-HUM, and EZO-PRS devices, which sets the
+alarm pin when the reading rises above a set point. Provided with a set point,
+sets it and enables the alarm; if also provided with a tolerance, the reading
+must fall that far below the set point before the alarm pin is reset (up to
+500 ppm on EZO-CO2 devices, and up to 60 on EZO-O2 devices). Disables the alarm
+if provided with off. Returns the set point, the tolerance, and whether the
+alarm is enabled (1) or not (0).
+
+On EZO-HUM devices, where the alarm is called auto monitor, a third argument
+chooses what the alarm watches: hum for the humidity (the default) or dew for
+the dew point. The alarm is then returned as enabled for the humidity (1) or
+for the dew point (2).
 
 =item C<baud>
 

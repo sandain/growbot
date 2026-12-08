@@ -8,6 +8,20 @@ use Time::HiRes qw(usleep);
 
 use parent 'Device::AtlasScientific';
 
+sub alarm {
+  my $self = shift;
+  my ($setpoint, $tolerance, $parameter) = @_;
+  # The alarm is called auto monitor on this device, and watches either the
+  # humidity (enabled with 1) or the dew point (enabled with 2).
+  $parameter = uc ($parameter // 'HUM');
+  die "Invalid alarm parameter $parameter" unless (
+    $parameter eq 'HUM' or $parameter eq 'DEW'
+  );
+  return $self->_alarm (
+    'Auto', $parameter eq 'HUM' ? 1 : 2, undef, $setpoint, $tolerance
+  );
+}
+
 sub measure {
   my $self = shift;
   $self->_sendCommand ('R');
