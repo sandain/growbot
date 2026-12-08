@@ -713,7 +713,10 @@ sub _getResponse {
 
 sub _is_number {
   my $self = shift;
-  return shift =~ /^[-]?\d*\.?\d*$/;
+  my ($value) = @_;
+  # An optional minus sign and at least one digit, with an optional decimal
+  # point.
+  return defined $value && $value =~ /^-?(?:\d+\.?\d*|\.\d+)\z/;
 }
 
 sub _readResponse {
