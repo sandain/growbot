@@ -377,7 +377,7 @@ use version;
 use Device::I2C;
 use Exporter qw(import);
 use IO::File;
-use Time::HiRes qw (usleep);
+use Time::HiRes qw (time usleep);
 
 ## Public constants.
 
@@ -409,6 +409,10 @@ use constant EZO_RESTART_REASON_UNKNOWN  => 'U';
 # Maximum response length: the longest reply (an RGB reading) is 52
 # characters, plus the response code and the null terminator.
 use constant EZO_RESPONSE_LENGTH => 54;
+
+# How long to keep waiting, in seconds, for a device that is still
+# processing a command: the longest processing time in the datasheets.
+use constant EZO_RESPONSE_TIMEOUT => 1.3;
 
 # Response codes.
 use constant EZO_RESPONSE_SUCCESS => 0x01;
@@ -680,22 +684,26 @@ sub _getResponse {
   my @response = $self->_readResponse;
   # Get the device response code, wait for it to not be busy.
   my $code = shift @response;
+  my $start = time;
   while ($code == EZO_RESPONSE_BUSY) {
+    die "Error: Timed out waiting for the device to respond"
+      if (time - $start > EZO_RESPONSE_TIMEOUT);
     usleep 1000;
     @response = $self->_readResponse;
     $code = shift @response;
   }
   # Check for syntax error in the command.
   die "Syntax error" if ($code == EZO_RESPONSE_ERROR);
-  # Check for valid response.
-  if ($code == EZO_RESPONSE_SUCCESS) {
-    my $response = '';
-    foreach my $byte (@response) {
-      last if ($byte == 0x00);
-      $response .= pack 'C*', $byte;
-    }
-    return $response;
+  # Every caller expects a reply, so having no data is an error.
+  die "Error: No response from device" if ($code == EZO_RESPONSE_NO_DATA);
+  die sprintf "Error: Unknown response code %d from device", $code
+    unless ($code == EZO_RESPONSE_SUCCESS);
+  my $response = '';
+  foreach my $byte (@response) {
+    last if ($byte == 0x00);
+    $response .= pack 'C*', $byte;
   }
+  return $response;
 }
 
 sub _is_number {
