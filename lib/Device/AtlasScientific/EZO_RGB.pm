@@ -22,8 +22,8 @@ sub calibration {
 sub ledIndicator {
   my $self = shift;
   my ($led) = @_;
-  my $command = "L";
-  $command = "iL" if ($self->{model} eq EZO_RGB);
+  # On the RGB, L sets the brightness of the target LED; iL is the indicator.
+  my $command = "iL";
   if (defined $led) {
     die "Invalid LED option $led" unless ($led == 0 || $led == 1);
     $self->_sendCommand ($command . "," . $led);
@@ -35,7 +35,7 @@ sub ledIndicator {
     # Give the device a moment to respond.
     usleep 300000;
     (my $l, $led) = split /,/, $self->_getResponse;
-    die "Invalid response from device" unless (uc $l eq "?L" or uc $l eq "?IL");
+    die "Invalid response from device" unless (uc $l eq "?IL");
   }
   return $led;
 }
