@@ -447,14 +447,15 @@ sub new {
   die sprintf "Error: Unrecognized device ID 0x%02X at address 0x%02X",
     $self->{id}, $address
     unless (defined $self->{model});
+  # Reset the device before reading the calibration data and settings, as
+  # Bosch's reference driver does, so they are read in a known state.
+  $self->reset;
   # Read the calibration data.
   $self->{calibration} = $self->$_getCalibration;
   # Read the environmental controls and the mode of operation.
   $self->{controls} = $self->$_getControls;
   # Read the config.
   $self->{config} = $self->$_getConfig;
-  # Reset the device.
-  $self->reset;
   # Set default settings.
   $self->config ({
     filter => DEFAULT_FILTER,
