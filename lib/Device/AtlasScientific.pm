@@ -331,6 +331,11 @@ Modify the pressure unit returned for EZO-PRS devices. Valid options include
 1/0 to add/remove unit from output, psi, atm, bar, kPa, inh2o, and cmh2o. The
 current unit will be returned given no input.
 
+=item C<probeType>
+
+Set the K value (cell constant) of the probe connected to EZO-EC devices,
+between 0.01 and 10.2. The current K value will be returned given no input.
+
 =item C<pumpVoltage>
 
 Returns the voltage of the pump.
@@ -726,6 +731,11 @@ sub options {
 sub pressureUnit {
   my $self = shift;
  die "Pressure unit feature not available on " . $self->{model};
+}
+
+sub probeType {
+  my $self = shift;
+  die "Probe type feature not available on " . $self->{model};
 }
 
 sub pumpVoltage {

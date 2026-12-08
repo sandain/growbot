@@ -206,6 +206,27 @@ sub plock {
   return $plock;
 }
 
+sub probeType {
+  my $self = shift;
+  my ($k) = @_;
+  if (defined $k) {
+    die "Invalid probe K value $k"
+      unless ($self->_is_number ($k) && $k >= 0.01 && $k <= 10.2);
+    $self->_sendCommand ("K," . $k);
+    # Give the device a moment to respond.
+    usleep 300000;
+    $self->_getResponse;
+  }
+  else {
+    $self->_sendCommand ("K,?");
+    # Give the device a moment to respond.
+    usleep 300000;
+    (my $p, $k) = split /,/, $self->_getResponse;
+    die "Invalid response from device" unless (uc $p eq "?K");
+  }
+  return $k;
+}
+
 sub temperatureCompensation {
   my $self = shift;
   return $self->_temperatureCompensation (@_);
