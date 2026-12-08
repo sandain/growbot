@@ -355,6 +355,12 @@ acid and the base calibration, and how far the zero point is off, in mV
 
 Returns the reason for the last restart and the voltage at the Vcc pin.
 
+=item C<tdsConversionFactor>
+
+Set the factor, between 0.01 and 1.00, that EZO-EC devices use to convert
+conductivity to total dissolved solids. The default is 0.54. The current
+factor will be returned given no input.
+
 =item C<temperatureCompensation>
 
 Set the temperature, in °C, that EZO-pH, EZO-EC, EZO-DO, and EZO-O2 devices
@@ -746,6 +752,11 @@ sub pumpVoltage {
 sub slope {
   my $self = shift;
   die "Slope feature not available on " . $self->{model};
+}
+
+sub tdsConversionFactor {
+  my $self = shift;
+  die "TDS conversion factor feature not available on " . $self->{model};
 }
 
 sub temperatureCompensation {

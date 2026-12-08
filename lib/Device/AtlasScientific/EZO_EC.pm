@@ -227,6 +227,28 @@ sub probeType {
   return $k;
 }
 
+sub tdsConversionFactor {
+  my $self = shift;
+  my ($factor) = @_;
+  if (defined $factor) {
+    die "Invalid TDS conversion factor $factor" unless (
+      $self->_is_number ($factor) && $factor >= 0.01 && $factor <= 1.00
+    );
+    $self->_sendCommand ("TDS," . $factor);
+    # Give the device a moment to respond.
+    usleep 300000;
+    $self->_getResponse;
+  }
+  else {
+    $self->_sendCommand ("TDS,?");
+    # Give the device a moment to respond.
+    usleep 300000;
+    (my $t, $factor) = split /,/, $self->_getResponse;
+    die "Invalid response from device" unless (uc $t eq "?TDS");
+  }
+  return $factor;
+}
+
 sub temperatureCompensation {
   my $self = shift;
   return $self->_temperatureCompensation (@_);
