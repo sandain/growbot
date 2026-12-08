@@ -19,11 +19,15 @@ Device::lm_sensors - Driver for sensors supported by lm-sensors.
   my $value = 'temp1_input';
   my $type = 'temperature';
   my $unit = '°C';
-  my $cpu_temp = Device::lm_sensors->new ($chip, $device, $value, $type, $unit);
+  my ($min, $max) = (0, 85);
+  my $cpu_temp = Device::lm_sensors->new (
+    $chip, $device, $value, $type, $unit, $min, $max
+  );
 
   # Measure and print the CPU temperature.
   my $measure = $cpu_temp->measure;
-  printf "CPU temperature: %s %s\n", $measure->{temperature}, $measure->{unit};
+  printf "CPU temperature: %s %s\n",
+    $measure->{temperature}{value}, $measure->{temperature}{unit};
 
   # Close the device.
   $cpu_temp->close;
@@ -38,7 +42,9 @@ Device::lm_sensors is a driver for sensors supported by lm-sensors.
 
 =item C<new>
 
-Returns a new Device::lm_sensors object.
+Returns a new Device::lm_sensors object. Requires the chip, device, and value
+names that lm-sensors gives the measurement in its JSON output (sensors -j),
+the type and unit to report it as, and its minimum and maximum.
 
 =item C<close>
 
@@ -108,14 +114,18 @@ use Mojo::JSON qw(decode_json);
 my $DEFAULT_BIN = '/usr/bin/sensors';
 my $MIN_VERSION = '3.6.0';
 
+# Private methods. Defined below.
+my $_run;
+
 sub new {
   my $class = shift;
   die "Usage: $class->new (chip, device, value, type, unit, min, max)" unless (@_ == 7);
   my ($chip, $device, $value, $type, $unit, $min, $max) = @_;
-  # Make sure we can find the lm-sensors program.
-  my $bin = `which sensors || echo $DEFAULT_BIN`;
-  $bin =~ s/[\r\n]+//g;
-  die "Error: Unable to find lm-sensors" unless (-e $bin);
+  # Make sure we can find the lm-sensors program, in the PATH or where it is
+  # usually installed.
+  my ($bin) = grep { -f $_ && -x $_ } map { "$_/sensors" } split /:/, $ENV{PATH} // '';
+  $bin //= $DEFAULT_BIN;
+  die "Error: Unable to find lm-sensors" unless (-x $bin);
   # Bless ourselves with our class.
   my $self = bless {
     chip   => $chip,
@@ -127,9 +137,10 @@ sub new {
     min    => $min,
     max    => $max
   }, $class;
-  # Make sure lm-sensors is recent enough.
-  my $version_string = `$self->{bin} -v 2>/dev/null`;
-  ($_, $_, my $version, $_) = split / /, $version_string, 4;
+  # Make sure lm-sensors is recent enough.  It reports its version as
+  # "sensors version 3.6.0 with libsensors version 3.6.0".
+  my ($version) = $self->$_run ('-v') =~ /^sensors version (\d+(?:\.\d+)*)/;
+  die "Error: Unable to find the version of lm-sensors" unless (defined $version);
   die "Error: lm-sensors version $version is too old, $MIN_VERSION is required."
     unless (version->parse ($version) >= version->parse ($MIN_VERSION));
   return $self;
@@ -141,9 +152,11 @@ sub close {
 
 sub measure {
   my $self = shift;
-  my $sensors = `$self->{bin} $self->{chip} -A -j 2>/dev/null`;
-  my $json = decode_json $sensors;
-  # Make sure the chip, device, and value are found fields are found.
+  my $sensors = $self->$_run ($self->{chip}, '-A', '-j');
+  my $json = eval { decode_json $sensors };
+  die "Error: Unable to read the output of lm-sensors: $@"
+    unless (ref $json eq 'HASH');
+  # Make sure the chip, device, and value are found.
   unless (defined $json->{$self->{chip}}) {
     die "Error: Chip not found " . $self->{chip};
   }
@@ -163,5 +176,23 @@ sub measure {
   };
   return $measure;
 }
+
+## Private methods.
+
+# Run lm-sensors with the given arguments and return its output.  Run it
+# without a shell, so the arguments need no quoting, and leave its error
+# messages on STDERR, where they reach the log.
+$_run = sub {
+  my $self = shift;
+  my @args = @_;
+  open my $fh, '-|', $self->{bin}, @args
+    or die "Error: Unable to run lm-sensors: $!";
+  my $output = do { local $/; <$fh> };
+  # This package has its own close method, so name the built in one.
+  CORE::close ($fh);
+  die sprintf "Error: lm-sensors %s exited with status %d", join (' ', @args), $? >> 8
+    if ($?);
+  return $output // '';
+};
 
 1;
