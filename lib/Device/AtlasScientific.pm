@@ -388,6 +388,7 @@ use constant SUPPORTED_DEVICES => {
   'EC'   => 'EZO_EC',   # Electrical conductivity
   'ORP'  => 'EZO_ORP',  # Oxidation-reduction potential
   'DO'   => 'EZO_DO',   # Dissolved oxygen
+  'D.O.' => 'EZO_DO',   # Dissolved oxygen (older firmware)
   'PMP'  => 'EZO_PMP',  # Peristaltic pump
   'PMPL' => 'EZO_PMP',  # Large Peristaltic pump
   'CO2'  => 'EZO_CO2',  # Carbon dioxide (gas)
