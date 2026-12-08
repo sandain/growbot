@@ -195,6 +195,28 @@ sub dispensedVolumeClear {
   $self->_getResponse;
 }
 
+sub invertDirection {
+  my $self = shift;
+  my ($inverted) = @_;
+  die "Invalid invert option $inverted"
+    unless (not defined $inverted or $inverted eq '0' or $inverted eq '1');
+  $self->_sendCommand ("Invert,?");
+  # Give the device a moment to respond.
+  usleep 300000;
+  my ($i, $current) = split /,/, $self->_getResponse;
+  die "Invalid response from device" unless (uc $i eq "?INVERT");
+  # The Invert command toggles the direction, so only send it when the
+  # direction needs to change.
+  if (defined $inverted && $inverted != $current) {
+    $self->_sendCommand ("Invert");
+    # Give the device a moment to respond.
+    usleep 300000;
+    $self->_getResponse;
+    $current = $inverted;
+  }
+  return $current;
+}
+
 sub measure {
   my $self = shift;
   $self->_sendCommand ('R');

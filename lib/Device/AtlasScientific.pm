@@ -305,6 +305,12 @@ unreachable until a new driver is instantiated.
 
 Returns the device model and firmware version.
 
+=item C<invertDirection>
+
+Returns whether the dispensing direction of EZO-PMP devices is inverted (1) or
+not (0). Inverts the direction if provided with 1, or restores it if provided
+with 0. The device retains the direction.
+
 =item C<ledIndicator>
 
 Returns whether the indicator LED is currently on or off. Turns the indicator
@@ -734,6 +740,11 @@ sub extendedScale {
 sub flowRateUnit {
   my $self = shift;
   die "Flow rate unit feature not available on " . $self->{model};
+}
+
+sub invertDirection {
+  my $self = shift;
+  die "Invert direction feature not available on " . $self->{model};
 }
 
 sub measure {
