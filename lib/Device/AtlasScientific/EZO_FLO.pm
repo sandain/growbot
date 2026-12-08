@@ -15,6 +15,10 @@ my @FLOW_METER_TYPES = ('1/4', '3/8', '1/2', '3/4');
 # pull-up resistors, negative values pull-down resistors, and 0 is none.
 my @PULL_RESISTORS = (-100, -10, -1, 0, 1, 10, 100);
 
+# The volume units of the conversion factors the datasheet gives as examples.
+# Readings with other factors are labeled with the factor.
+my %VOLUME_UNITS = (1 => 'L', 1000 => 'mL', 0.264 => 'gal');
+
 sub conversionFactor {
   my $self = shift;
   my ($factor) = @_;
@@ -34,6 +38,8 @@ sub conversionFactor {
     (my $cf, $factor) = split /,/, $self->_getResponse;
     die "Invalid response from device" unless (uc $cf eq "?CF");
   }
+  # Remember the factor, so measure knows the unit of the readings.
+  $self->{conversionFactor} = $factor;
   return $factor;
 }
 
@@ -83,6 +89,8 @@ sub flowRateUnit {
     (my $frp, $unit) = split /,/, $self->_getResponse;
     die "Invalid response from device" unless (uc $frp eq "?FRP");
   }
+  # Remember the unit, so measure doesn't need to ask the device for it.
+  $self->{flowRateUnit} = lc $unit;
   return lc $unit;
 }
 
@@ -133,21 +141,30 @@ sub measure {
   my @response = split ",", $self->_getResponse;
   # Read the device options.
   my @options = $self->options;
+  # The readings are in liters times the conversion factor.  Ask the device
+  # for the factor, and for the flow rate unit, only if they aren't known yet.
+  $self->conversionFactor unless (defined $self->{conversionFactor});
+  # Adding 0 turns a reply such as 1.00 into 1.
+  my $factor = $self->{conversionFactor} + 0;
+  my $volume = $VOLUME_UNITS{$factor} // "L×$factor";
   # Format the measurement.
   my $measure = {};
   for (my $i = 0; $i < @options; $i ++) {
     $measure->{total_volume} = {
       value => $response[$i],
-      unit  => "L",
+      unit  => $volume,
       minimum => 0,
-      maximum => 100000
+      maximum => 100000 * $factor
     } if ($options[$i] eq 'TV');
-    $measure->{flow_rate} = {
-      value => $response[$i],
-      unit  => sprintf ("L/%s", $self->flowRateUnit),
-      minimum => 0,
-      maximum => 1000
-    } if ($options[$i] eq 'FR');
+    if ($options[$i] eq 'FR') {
+      $self->flowRateUnit unless (defined $self->{flowRateUnit});
+      $measure->{flow_rate} = {
+        value => $response[$i],
+        unit  => $volume . "/" . $self->{flowRateUnit},
+        minimum => 0,
+        maximum => 1000 * $factor
+      };
+    }
   }
   return $measure;
 }

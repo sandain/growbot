@@ -219,8 +219,10 @@ the color matches.
 
 Set the factor, between 0.001 and 1,000,000, that EZO-FLO devices multiply
 their readings in liters by, to give them in another unit (for example, 0.264
-for gallons). The default is 1. C<measure> still labels the readings in liters.
-The current factor will be returned given no input.
+for gallons). The default is 1. C<measure> labels the readings in mL for a
+factor of 1000, in gal for a factor of 0.264, and otherwise in liters times the
+factor (for example, L×2.5). The current factor will be returned given no
+input.
 
 =item C<decimalPlaces>
 
