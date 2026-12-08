@@ -51,7 +51,7 @@ sub measure {
     } if ($options[$i] eq 'TV');
     $measure->{flow_rate} = {
       value => $response[$i],
-      unit  => sprintf "L/%s", $self->flowRateUnit,
+      unit  => sprintf ("L/%s", $self->flowRateUnit),
       minimum => 0,
       maximum => 1000
     } if ($options[$i] eq 'FR');
