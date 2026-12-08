@@ -488,6 +488,9 @@ sub find {
   my $self = shift;
   # Send the find command.
   $self->_sendCommand ("Find");
+  # Give the device a moment to respond.
+  usleep 300000;
+  $self->_getResponse;
 }
 
 sub i2c {
@@ -519,6 +522,7 @@ sub name {
     $self->_sendCommand ("Name," . $name);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ("Name,?");
@@ -538,6 +542,7 @@ sub plock {
     $self->_sendCommand ("Plock," . $plock);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ("Plock,?");

@@ -28,6 +28,7 @@ sub calibration {
     $self->_sendCommand ("Cal,clear");
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
     # Return indicating that the device is not calibrated.
     return 0;
   }
@@ -41,6 +42,7 @@ sub calibration {
   $self->_sendCommand ("Cal," . $arg . "," . $value);
   # Give the device a moment to respond.
   usleep 900000;
+  $self->_getResponse;
   # Return indicating that the device is calibrated.
   return 1;
 }
@@ -108,6 +110,9 @@ sub find {
   $self->_require_firmware ("2.10");
   # Send the find command.
   $self->_sendCommand ("Find");
+  # Give the device a moment to respond.
+  usleep 300000;
+  $self->_getResponse;
 }
 
 sub measure {
@@ -136,6 +141,7 @@ sub plock {
     $self->_sendCommand ("Plock," . $plock);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ("Plock,?");

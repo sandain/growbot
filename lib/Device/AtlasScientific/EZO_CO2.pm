@@ -28,6 +28,7 @@ sub calibration {
     $self->_sendCommand ("Cal,clear");
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
     # Return indicating that the device is not calibrated.
     return 0;
   }
@@ -38,6 +39,7 @@ sub calibration {
   $self->_sendCommand ("Cal," . $arg);
   # Give the device a moment to respond.
   usleep 900000;
+  $self->_getResponse;
   # Return indicating that the device is calibrated.
   return 1;
 }
@@ -79,6 +81,7 @@ sub options {
     $self->_sendCommand ("O," . $param . "," . $value);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ("O,?");

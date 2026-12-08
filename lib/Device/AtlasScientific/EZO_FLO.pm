@@ -20,6 +20,7 @@ sub flowRateUnit {
     $self->_sendCommand ("Frp," . $unit);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ("Frp,?");
@@ -68,6 +69,7 @@ sub options {
     $self->_sendCommand ("O," . $param . "," . $value);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ("O,?");

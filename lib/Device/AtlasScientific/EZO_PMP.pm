@@ -28,6 +28,7 @@ sub calibration {
     $self->_sendCommand ("Cal,clear");
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
     # Return indicating that the device is not calibrated.
     return 0;
   }
@@ -38,6 +39,7 @@ sub calibration {
   $self->_sendCommand ("Cal," . $arg);
   # Give the device a moment to respond.
   usleep 300000;
+  $self->_getResponse;
   # Return indicating that the device is calibrated.
   return 1;
 }
@@ -52,6 +54,7 @@ sub dispense {
     $self->_sendCommand ("D," . $amount . "," . $time);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   elsif (defined $amount) {
     die "Invalid amount to dispense" unless (
@@ -60,6 +63,7 @@ sub dispense {
     $self->_sendCommand ("D," . $amount);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ("D,?");
@@ -83,6 +87,7 @@ sub dispenseConstant {
     $self->_sendCommand ("DC," . $rate . "," . $time);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ("DC,?");
@@ -100,6 +105,7 @@ sub dispensePause {
   $self->_sendCommand ("P");
   # Give the device a moment to respond.
   usleep 300000;
+  $self->_getResponse;
 }
 
 sub dispensePauseStatus {
@@ -124,6 +130,7 @@ sub dispenseStartup {
     $self->_sendCommand ("Dstart," . $arg);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ("Dstart,?");
@@ -141,6 +148,7 @@ sub dispenseStop {
   $self->_sendCommand ("X");
   # Give the device a moment to respond.
   usleep 300000;
+  $self->_getResponse;
 }
 
 sub dispensedAbsoluteTotalVolume {
@@ -171,6 +179,7 @@ sub dispensedVolumeClear {
   $self->_sendCommand ("clear");
   # Give the device a moment to respond.
   usleep 300000;
+  $self->_getResponse;
 }
 
 sub measure {
@@ -216,6 +225,7 @@ sub options {
     $self->_sendCommand ("O," . $param . "," . $value);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ("O,?");

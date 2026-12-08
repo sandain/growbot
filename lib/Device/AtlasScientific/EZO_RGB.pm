@@ -15,6 +15,7 @@ sub calibration {
   $self->_sendCommand ("Cal");
   # Give the device a moment to respond.
   usleep 300000;
+  $self->_getResponse;
   # Return indicating that the device is calibrated.
   return 1;
 }
@@ -29,6 +30,7 @@ sub ledIndicator {
     $self->_sendCommand ($command . "," . $led);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ($command . ",?");
@@ -83,6 +85,7 @@ sub options {
     $self->_sendCommand ("O," . $param . "," . $value);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ("O,?");

@@ -50,6 +50,7 @@ sub pressureUnit {
     $self->_sendCommand ("U," . $unit);
     # Give the device a moment to respond.
     usleep 300000;
+    $self->_getResponse;
   }
   else {
     $self->_sendCommand ("U,?");
