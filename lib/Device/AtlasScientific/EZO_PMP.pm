@@ -94,7 +94,7 @@ sub dispenseConstant {
     # Give the device a moment to respond.
     usleep 300000;
     (my $dc, $rate) = split /,/, $self->_getResponse;
-    die "Invalid response from device" unless (uc $dc eq "?maxrate");
+    die "Invalid response from device" unless (uc $dc eq "?MAXRATE");
     return $rate;
   }
 }
@@ -137,7 +137,7 @@ sub dispenseStartup {
     # Give the device a moment to respond.
     usleep 300000;
     my ($dstart, $rate) = split /,/, $self->_getResponse;
-    die "Invalid response from device" unless (uc $dstart eq "?Dstart");
+    die "Invalid response from device" unless (uc $dstart eq "?DSTART");
     return $rate;
   }
 }
