@@ -383,19 +383,19 @@ use Time::HiRes qw (usleep);
 
 # Supported devices.
 use constant SUPPORTED_DEVICES => {
-  RTD  => 'EZO_RTD',  # Temperature
-  PH   => 'EZO_PH',   # pH
-  EC   => 'EZO_EC',   # Electrical conductivity
-  ORP  => 'EZO_ORP',  # Oxidation-reduction potential
-  DO   => 'EZO_DO',   # Dissolved oxygen
-  PMP  => 'EZO_PMP',  # Peristaltic pump
-  PMPL => 'EZO_PMP',  # Large Peristaltic pump
-  CO2  => 'EZO_CO2',  # Carbon dioxide (gas)
-  O2   => 'EZO_O2',   # Oxygen (gas)
-  HUM  => 'EZO_HUM',  # Humidity
-  PRS  => 'EZO_PRS',  # Pressure
-  FLO  => 'EZO_FLO',  # Flow
-  RGB  => 'EZO_RGB'   # RGB
+  'RTD'  => 'EZO_RTD',  # Temperature
+  'PH'   => 'EZO_PH',   # pH
+  'EC'   => 'EZO_EC',   # Electrical conductivity
+  'ORP'  => 'EZO_ORP',  # Oxidation-reduction potential
+  'DO'   => 'EZO_DO',   # Dissolved oxygen
+  'PMP'  => 'EZO_PMP',  # Peristaltic pump
+  'PMPL' => 'EZO_PMP',  # Large Peristaltic pump
+  'CO2'  => 'EZO_CO2',  # Carbon dioxide (gas)
+  'O2'   => 'EZO_O2',   # Oxygen (gas)
+  'HUM'  => 'EZO_HUM',  # Humidity
+  'PRS'  => 'EZO_PRS',  # Pressure
+  'FLO'  => 'EZO_FLO',  # Flow
+  'RGB'  => 'EZO_RGB'   # RGB
 };
 
 # Restart reason from status command.
