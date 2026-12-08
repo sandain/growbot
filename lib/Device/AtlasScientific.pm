@@ -320,6 +320,13 @@ Put the device to sleep.
 
 Returns the reason for the last restart and the voltage at the Vcc pin.
 
+=item C<temperatureCompensation>
+
+Set the temperature, in °C, that EZO-pH, EZO-EC, EZO-DO, and EZO-O2 devices
+use to compensate their measurements. The device forgets this temperature if it
+loses power. The current compensation temperature will be returned given no
+input.
+
 =back
 
 =head1 DEPENDENCIES
@@ -670,6 +677,11 @@ sub pumpVoltage {
  die "Pump voltage feature not available on " . $self->{model};
 }
 
+sub temperatureCompensation {
+  my $self = shift;
+  die "Temperature compensation feature not available on " . $self->{model};
+}
+
 ## Utility methods.
 
 sub _getInformation {
@@ -743,6 +755,28 @@ sub _require_firmware {
   my ($version) = @_;
   die "Feature not available on firmware < $version for " . $self->{model}
     if ($self->_test_version ($version));
+}
+
+# The temperature compensation command, shared by the devices that support it.
+sub _temperatureCompensation {
+  my $self = shift;
+  my ($temperature) = @_;
+  if (defined $temperature) {
+    die "Invalid temperature $temperature"
+      unless ($self->_is_number ($temperature));
+    $self->_sendCommand ("T," . $temperature);
+    # Give the device a moment to respond.
+    usleep 300000;
+    $self->_getResponse;
+  }
+  else {
+    $self->_sendCommand ("T,?");
+    # Give the device a moment to respond.
+    usleep 300000;
+    (my $t, $temperature) = split /,/, $self->_getResponse;
+    die "Invalid response from device" unless (uc $t eq "?T");
+  }
+  return $temperature;
 }
 
 sub _test_version {

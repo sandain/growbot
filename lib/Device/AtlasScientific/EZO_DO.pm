@@ -184,4 +184,9 @@ sub plock {
   return $plock;
 }
 
+sub temperatureCompensation {
+  my $self = shift;
+  return $self->_temperatureCompensation (@_);
+}
+
 1;
