@@ -185,6 +185,32 @@ sub plock {
   return $plock;
 }
 
+sub salinityCompensation {
+  my $self = shift;
+  my ($salinity, $unit) = @_;
+  if (defined $salinity) {
+    die "Invalid salinity $salinity" unless ($self->_is_number ($salinity));
+    die "Invalid salinity unit $unit"
+      unless (not defined $unit or uc $unit eq 'US' or uc $unit eq 'PPT');
+    # The salinity is in μS unless ppt is given.
+    $unit = (defined $unit && uc $unit eq 'PPT') ? 'ppt' : 'uS';
+    my $command = "S," . $salinity;
+    $command .= ",ppt" if ($unit eq 'ppt');
+    $self->_sendCommand ($command);
+    # Give the device a moment to respond.
+    usleep 300000;
+    $self->_getResponse;
+  }
+  else {
+    $self->_sendCommand ("S,?");
+    # Give the device a moment to respond.
+    usleep 300000;
+    (my $s, $salinity, $unit) = split /,/, $self->_getResponse;
+    die "Invalid response from device" unless (uc $s eq "?S");
+  }
+  return ($salinity, $unit);
+}
+
 sub temperatureCompensation {
   my $self = shift;
   return $self->_temperatureCompensation (@_);

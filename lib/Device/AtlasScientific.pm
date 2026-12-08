@@ -340,6 +340,12 @@ between 0.01 and 10.2. The current K value will be returned given no input.
 
 Returns the voltage of the pump.
 
+=item C<salinityCompensation>
+
+Set the salinity that EZO-DO devices use to compensate their measurements, in
+μS (the default) or in ppt if the unit ppt is also provided. The current
+salinity and its unit (uS or ppt) will be returned given no input.
+
 =item C<sleep>
 
 Put the device to sleep.
@@ -747,6 +753,11 @@ sub probeType {
 sub pumpVoltage {
   my $self = shift;
  die "Pump voltage feature not available on " . $self->{model};
+}
+
+sub salinityCompensation {
+  my $self = shift;
+  die "Salinity compensation feature not available on " . $self->{model};
 }
 
 sub slope {
