@@ -1,0 +1,2 @@
+# Always use LF line endings, whatever the local git configuration.
+* text=auto eol=lf
