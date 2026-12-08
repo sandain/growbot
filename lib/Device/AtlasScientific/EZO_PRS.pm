@@ -21,6 +21,64 @@ my %UNITS = (
   cmh2o => { name => 'cmh2o', minimum => 0,      maximum => 4570 }
 );
 
+sub alarm {
+  my $self = shift;
+  return $self->_alarm ('Alarm', 1, undef, @_);
+}
+
+sub calibration {
+  my $self = shift;
+  my ($arg) = @_;
+  # If no argument was provided, check if the device is calibrated.
+  if (not defined $arg) {
+    $self->_sendCommand ("Cal,?");
+    # Give the device a moment to respond.
+    usleep 300000;
+    my ($c, $num) = split /,/, $self->_getResponse;
+    die "Invalid response from device" unless (uc $c eq "?CAL");
+    # 0 for none, 1 for the zero point, 2 for the high point, 3 for both.
+    return $num;
+  }
+  # Handle the clear calibration option.
+  if (uc $arg eq "CLEAR") {
+    $self->_sendCommand ("Cal,clear");
+    # Give the device a moment to respond.
+    usleep 300000;
+    $self->_getResponse;
+    # Return indicating that the device is not calibrated.
+    return 0;
+  }
+  # 0 calibrates the zero point, any other value the high point, in the
+  # pressure unit the device is set to.
+  die "Invalid calibration point: $arg" unless ($self->_is_number ($arg));
+  $self->_sendCommand ("Cal," . $arg);
+  # Give the device a moment to respond.
+  usleep 900000;
+  $self->_getResponse;
+  # Return indicating that the device is calibrated.
+  return 1;
+}
+
+sub decimalPlaces {
+  my $self = shift;
+  my ($places) = @_;
+  if (defined $places) {
+    die "Invalid number of decimal places $places" unless ($places =~ /^[0-3]\z/);
+    $self->_sendCommand ("Dec," . $places);
+    # Give the device a moment to respond.
+    usleep 900000;
+    $self->_getResponse;
+  }
+  else {
+    $self->_sendCommand ("Dec,?");
+    # Give the device a moment to respond.
+    usleep 900000;
+    (my $d, $places) = split /,/, $self->_getResponse;
+    die "Invalid response from device" unless (uc $d eq "?DEC");
+  }
+  return $places;
+}
+
 sub measure {
   my $self = shift;
   $self->_sendCommand ('R');

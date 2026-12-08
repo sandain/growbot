@@ -98,6 +98,15 @@ EZO-O2 devices also accept a temperature, in °C: the device then sets its
 temperature compensation, as with C<temperatureCompensation>, before taking the
 measurement.
 
+=item C<alarm>
+
+Set the alarm of EZO-PRS devices, which sets the alarm pin when the reading
+rises above a set point. Provided with a set point, sets it and enables the
+alarm; if also provided with a tolerance, the reading must fall that far below
+the set point before the alarm pin is reset. Disables the alarm if provided
+with off. Returns the set point, the tolerance, and whether the alarm is
+enabled (1) or not (0).
+
 =item C<baud>
 
 Changes the device to use serial mode at the given baud rate. Warning: This
@@ -168,6 +177,23 @@ Calibrate to atmospheric oxygen levels.
 
 =back
 
+EZO PRS options:
+
+=over 12
+
+=item C<0>
+
+Zero point calibration.
+
+=item C<numeric value>
+
+High point calibration, in the pressure unit the device is set to.
+
+=back
+
+Given no arguments, EZO-PRS devices return 0 if not calibrated, 1 if the zero
+point is calibrated, 2 if the high point is calibrated, or 3 if both are.
+
 =item C<calibrationExport>
 
 Export the calibration string from the device.
@@ -189,6 +215,11 @@ Set the factor, between 0.001 and 1,000,000, that EZO-FLO devices multiply
 their readings in liters by, to give them in another unit (for example, 0.264
 for gallons). The default is 1. C<measure> still labels the readings in liters.
 The current factor will be returned given no input.
+
+=item C<decimalPlaces>
+
+Set the number of decimal places, from 0 to 3, in the readings of EZO-PRS
+devices. The current number of decimal places will be returned given no input.
 
 =item C<dispense>
 
@@ -731,6 +762,11 @@ sub sleep {
 ## Methods not implemented in this base class. They are implemented in the
 ## device specific classes if supported by that device.
 
+sub alarm {
+  my $self = shift;
+  die "Alarm feature not available on " . $self->{model};
+}
+
 sub calibration {
   my $self = shift;
   die "Calibration feature not available on " . $self->{model};
@@ -754,6 +790,11 @@ sub colorMatching {
 sub conversionFactor {
   my $self = shift;
   die "Conversion factor feature not available on " . $self->{model};
+}
+
+sub decimalPlaces {
+  my $self = shift;
+  die "Decimal places feature not available on " . $self->{model};
 }
 
 sub dispense {
@@ -908,6 +949,51 @@ sub totalVolumeClear {
 }
 
 ## Utility methods.
+
+# The alarm commands, shared by the devices with an alarm pin.  The command is
+# Alarm, or Auto on EZO-HUM devices.  $enable is the value that enables the
+# alarm, and $maximum the largest tolerance, if the device has one.
+sub _alarm {
+  my $self = shift;
+  my ($command, $enable, $maximum, $setpoint, $tolerance) = @_;
+  if (defined $setpoint) {
+    # Check every setting before sending any of them.
+    my @settings;
+    if (lc $setpoint eq 'off') {
+      push @settings, "en,0";
+    }
+    else {
+      die "Invalid alarm set point $setpoint"
+        unless ($self->_is_number ($setpoint));
+      push @settings, $setpoint;
+      if (defined $tolerance) {
+        die "Invalid alarm tolerance $tolerance" unless (
+          $self->_is_number ($tolerance) and $tolerance >= 0 and
+          (not defined $maximum or $tolerance <= $maximum)
+        );
+        push @settings, "tol," . $tolerance;
+      }
+      push @settings, "en," . $enable;
+    }
+    foreach my $setting (@settings) {
+      $self->_sendCommand ($command . "," . $setting);
+      # Give the device a moment to respond.
+      usleep 300000;
+      $self->_getResponse;
+    }
+  }
+  # Return the settings: the set point, the tolerance, and whether the alarm is
+  # enabled.
+  $self->_sendCommand ($command . ",?");
+  # Give the device a moment to respond.
+  usleep 300000;
+  my $response = $self->_getResponse;
+  # The datasheets show the reply as "?,alarm,..." rather than "?alarm,...".
+  $response =~ s/^\?,/?/;
+  my ($label, @values) = split /,/, $response;
+  die "Invalid response from device" unless (uc $label eq "?" . uc $command);
+  return @values;
+}
 
 sub _getInformation {
   my $self = shift;
