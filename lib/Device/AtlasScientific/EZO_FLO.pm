@@ -12,6 +12,7 @@ sub flowRateUnit {
   my $self = shift;
   my ($unit) = @_;
   if (defined $unit) {
+    $unit = lc $unit;
     die "Invalid unit option $unit" unless (
       $unit eq 's' or
       $unit eq 'm' or
@@ -27,9 +28,9 @@ sub flowRateUnit {
     # Give the device a moment to respond.
     usleep 300000;
     (my $frp, $unit) = split /,/, $self->_getResponse;
-    die "Invalid response from device" unless (uc $frp eq "?Frp");
+    die "Invalid response from device" unless (uc $frp eq "?FRP");
   }
-  return $unit;
+  return lc $unit;
 }
 
 sub measure {
