@@ -8,16 +8,17 @@ use Time::HiRes qw(usleep);
 
 use parent 'Device::AtlasScientific';
 
-# The pressure units, as the device names them, and the maximum reading in
-# each.  Keyed by the lowercase name, since the device's replies may differ
-# in case.
+# The pressure units, as the device names them, and the range of readings in
+# each, from the datasheet.  The datasheet gives 488 kPa as the maximum, but
+# 65 psi is 448 kPa.  Keyed by the lowercase name, since the device's replies
+# may differ in case.
 my %UNITS = (
-  psi   => { name => 'psi',   maximum => 50.000 },
-  atm   => { name => 'atm',   maximum => 3.402 },
-  bar   => { name => 'bar',   maximum => 3.447 },
-  kpa   => { name => 'kPa',   maximum => 344.738 },
-  inh2o => { name => 'inh2o', maximum => 1385.38 },
-  cmh2o => { name => 'cmh2o', maximum => 3515.34 }
+  psi   => { name => 'psi',   minimum => -14.7,  maximum => 65 },
+  atm   => { name => 'atm',   minimum => -1,     maximum => 4.42 },
+  bar   => { name => 'bar',   minimum => -1,     maximum => 4.48 },
+  kpa   => { name => 'kPa',   minimum => -101.3, maximum => 448 },
+  inh2o => { name => 'inh2o', minimum => 0,      maximum => 1800 },
+  cmh2o => { name => 'cmh2o', minimum => 0,      maximum => 4570 }
 );
 
 sub measure {
@@ -34,7 +35,7 @@ sub measure {
   $measure->{pressure} = {
     value => $response[0],
     unit  => $u->{name},
-    minimum => 0,
+    minimum => $u->{minimum},
     maximum => $u->{maximum}
   };
   return $measure;
