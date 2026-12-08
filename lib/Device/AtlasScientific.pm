@@ -202,11 +202,15 @@ point is calibrated, 2 if the high point is calibrated, or 3 if both are.
 
 =item C<calibrationExport>
 
-Export the calibration string from the device.
+Returns the calibration of EZO-pH, EZO-ORP, EZO-DO, EZO-EC, and EZO-RTD devices
+(firmware 2.10 and later), as a list of strings that C<calibrationImport> can
+load into another device of the same type.
 
 =item C<calibrationImport>
 
-Import a calibration string into the device.
+Load a calibration, as the list of strings from C<calibrationExport>, into the
+device. The device reboots to load it: this waits for the device to return,
+then checks that it has the calibration.
 
 =item C<colorMatching>
 
@@ -1004,6 +1008,71 @@ sub _alarm {
 
 # The parameters enabled in the readings, asking the device for them only if
 # they aren't known yet.
+# The calibration export command, shared by the devices that have it.
+sub _calibrationExport {
+  my $self = shift;
+  $self->_require_firmware ("2.10");
+  # Ask for the number of strings and the number of characters in them.
+  $self->_sendCommand ("Export,?");
+  # Give the device a moment to respond.
+  usleep 300000;
+  my ($e, $count, $length) = split /,/, $self->_getResponse;
+  die "Invalid response from device" unless (uc $e eq "?EXPORT" and defined $length);
+  # The strings hold up to 12 characters each, but the devices count one
+  # string too many when the length is a multiple of 12, so read strings
+  # until the device is done rather than counting them.
+  my @calibration;
+  while (1) {
+    $self->_sendCommand ("Export");
+    # Give the device a moment to respond.
+    usleep 300000;
+    my $response = $self->_getResponse;
+    last if (uc $response eq "*DONE");
+    push @calibration, $response;
+    die "Error exporting calibration" if (@calibration > $count);
+  }
+  my $total = 0;
+  $total += length $_ foreach (@calibration);
+  die "Invalid calibration" unless ($total == $length);
+  return @calibration;
+}
+
+# The calibration import command, shared by the devices that have it.
+sub _calibrationImport {
+  my $self = shift;
+  my @calibration = @_;
+  $self->_require_firmware ("2.10");
+  die "No calibration to import" unless (@calibration);
+  foreach my $string (@calibration) {
+    die "Invalid calibration string $string"
+      unless ($string =~ /^[0-9A-F]{1,12}\z/i);
+  }
+  for my $i (0 .. $#calibration) {
+    $self->_sendCommand ("Import," . $calibration[$i]);
+    # Give the device a moment to respond.
+    usleep 300000;
+    # The device replies *Pending to the last string, then reboots to load
+    # the calibration.
+    my $expected = $i == $#calibration ? "*PENDING" : "";
+    die "Error importing calibration"
+      unless (uc $self->_getResponse eq $expected);
+  }
+  # Give the device a moment to start rebooting, then wait for it to answer.
+  usleep 1000000;
+  my $start = time;
+  until (eval { $self->_getInformation; 1 }) {
+    die "Error: Device did not return after importing the calibration"
+      if (time - $start > 5);
+    usleep 100000;
+  }
+  # A device that rejects the import reboots without it, so check that the
+  # device now has the calibration.
+  my @imported = $self->_calibrationExport;
+  die "Calibration import was rejected by the device"
+    unless (uc join (",", @imported) eq uc join (",", @calibration));
+  return 1;
+}
+
 sub _enabledOptions {
   my $self = shift;
   $self->options unless (defined $self->{options});

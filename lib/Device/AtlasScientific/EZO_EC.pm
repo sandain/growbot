@@ -55,48 +55,12 @@ sub calibration {
 
 sub calibrationExport {
   my $self = shift;
-  # Make sure the firmware supports this feature on this device.
-  $self->_require_firmware ("2.10");
-  # First ask for the calibration string info.
-  $self->_sendCommand ("Export,?");
-  # Give the device a moment to respond.
-  usleep 300000;
-  my ($e, $num, $bytes) = split /,/, $self->_getResponse;
-  # The number of calibration strings is off by one when the number of bytes is
-  # divisible by 12.
-  $num -- if ($bytes % 12 == 0);
-  die "Invalid response from device" unless (uc $e eq "?EXPORT");
-  # Ask for each calibration string.
-  my @calibration;
-  for (my $i = 0; $i < $num; $i ++) {
-    $self->_sendCommand ("Export");
-    # Give the device a moment to respond.
-    usleep 300000;
-    my $response = $self->_getResponse;
-    push @calibration, $response;
-  }
-  $self->_sendCommand ("Export");
-  # Give the device a moment to respond.
-  usleep 300000;
-  die "Error exporting calibration" unless (uc $self->_getResponse eq "*DONE");
-  my $b = eval join '+', map { length $_ } @calibration;
-  die "Invalid calibration" unless ($bytes == $b);
-  return @calibration;
+  return $self->_calibrationExport;
 }
 
 sub calibrationImport {
   my $self = shift;
-  my @calibration = @_;
-  # Make sure the firmware supports this feature on this device.
-  $self->_require_firmware ("2.10");
-  # Import the calibration.
-  foreach my $cal (@calibration) {
-    $self->_sendCommand ("Import," . $cal);
-    # Give the device a moment to respond.
-    usleep 300000;
-  }
-  # Give the device a moment to reboot.
-  usleep 1000000;
+  return $self->_calibrationImport (@_);
 }
 
 sub factoryReset {
