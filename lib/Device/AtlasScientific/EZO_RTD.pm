@@ -8,6 +8,13 @@ use Time::HiRes qw(usleep);
 
 use parent 'Device::AtlasScientific';
 
+# The unit and measurement range (-126 to 1254 °C) for each temperature scale.
+my %SCALES = (
+  C => { unit => "°C", minimum => -126.000, maximum => 1254 },
+  K => { unit => "K",  minimum =>  147.150, maximum => 1527.15 },
+  F => { unit => "°F", minimum => -194.800, maximum => 2289.2 }
+);
+
 sub baud {
   my $self = shift;
   my ($rate) = @_;
@@ -119,6 +126,9 @@ sub find {
 
 sub measure {
   my $self = shift;
+  # The reading is in the device's current temperature scale.
+  my $scale = $self->temperatureScale;
+  die "Unknown temperature scale $scale" unless (defined $SCALES{$scale});
   $self->_sendCommand ('R');
   usleep 600000;
   my @response = split ",", $self->_getResponse;
@@ -126,9 +136,9 @@ sub measure {
   my $measure = {};
   $measure->{temperature} = {
     value   => $response[0],
-    unit    => "°C",
-    minimum => -126.000,
-    maximum => 1254,
+    unit    => $SCALES{$scale}{unit},
+    minimum => $SCALES{$scale}{minimum},
+    maximum => $SCALES{$scale}{maximum},
   };
   return $measure;
 }
