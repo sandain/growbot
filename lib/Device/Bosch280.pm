@@ -748,6 +748,12 @@ $_getControls = sub {
     my $hum_meas = $self->$_readByteData (BOSCH280_REG_CTRL_HUM);
     $osrs_h = $self->$_extractBits ($hum_meas, 0, 3);
   }
+  # Map the alternate codes the device also accepts to the ones used here:
+  # mode 10 is forced, and oversampling 110 and 111 are x16.
+  $mode = BOSCH280_MODE_FORCED if ($mode == 0x02);
+  $osrs_t = BOSCH280_OVERSAMPLING_X16 if ($osrs_t > BOSCH280_OVERSAMPLING_X16);
+  $osrs_p = BOSCH280_OVERSAMPLING_X16 if ($osrs_p > BOSCH280_OVERSAMPLING_X16);
+  $osrs_h = BOSCH280_OVERSAMPLING_X16 if ($osrs_h > BOSCH280_OVERSAMPLING_X16);
   my $ctrl = {
     temperature => $osrs_t,
     pressure => $osrs_p,
@@ -763,6 +769,8 @@ $_getConfig = sub {
   my $t_sb = $self->$_extractBits ($config, 5, 3);
   my $filter = $self->$_extractBits ($config, 2, 3);
   my $spi3w_en = $self->$_extractBits ($config, 0, 1);
+  # Filter codes 101 to 111 are also a coefficient of 16.
+  $filter = BOSCH280_FILTER_X16 if ($filter > BOSCH280_FILTER_X16);
   my $cfg = {
     standby => $t_sb,
     filter => $filter,
