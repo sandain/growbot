@@ -472,8 +472,11 @@ sub new {
 
 sub close {
   my $self = shift;
-  $self->$_sleep;
+  # Close the I2C device even if putting the device to sleep fails.
+  eval { $self->$_sleep };
+  my $error = $@;
   $self->{io}->close;
+  die $error if ($error);
 }
 
 sub measure {
