@@ -46,30 +46,64 @@ sub measure {
   my $self = shift;
   $self->_sendCommand ('R');
   usleep 600000;
-  my @response = split ",", $self->_getResponse;
-  # Read the device options.
-  my @options = $self->options;
-  # Format the measurement.
+  my $response = $self->_getResponse;
+  die "No output parameters are enabled" if (lc $response eq 'no output');
+  # A color match appends "*M" to the reading.  Color matching isn't
+  # supported yet, so drop it.
+  $response =~ s/,?\*M\z//i;
+  # The reading holds whichever parameters are enabled: RGB as three
+  # numbers, lux after a "Lux" label, and CIE after an "xyY" label.
+  my @fields = split ",", $response;
   my $measure = {};
-  for (my $i = 0; $i < @options; $i ++) {
-    $measure->{rgb} = {
-      value => $response[$i],
-      unit  => "RGB",
-      minimum => 0,
-      maximum => 255
-    } if ($options[$i] eq 'RGB');
-    $measure->{lux} = {
-      value => $response[$i],
-      unit  => "LUX",
-      minimum => 0,
-      maximum => 65535
-    } if ($options[$i] eq 'LUX');
-    $measure->{cie} = {
-      value => $response[$i],
-      unit  => "CIE",
-      minimum => 0,
-      maximum => 100
-    } if ($options[$i] eq 'CIE');
+  my @rgb;
+  while (@fields) {
+    my $field = shift @fields;
+    if (uc $field eq 'LUX') {
+      $measure->{lux} = {
+        value => shift @fields,
+        unit  => "lux",
+        minimum => 0,
+        maximum => 65535
+      };
+    }
+    elsif (uc $field eq 'XYY') {
+      my ($x, $y, $luminance) = splice @fields, 0, 3;
+      $measure->{cie_x} = {
+        value => $x,
+        unit  => "",
+        minimum => 0,
+        maximum => 1
+      };
+      $measure->{cie_y} = {
+        value => $y,
+        unit  => "",
+        minimum => 0,
+        maximum => 1
+      };
+      $measure->{cie_luminance} = {
+        value => $luminance,
+        unit  => "",
+        minimum => 0,
+        maximum => 65535
+      };
+    }
+    else {
+      push @rgb, $field;
+    }
+  }
+  if (@rgb) {
+    die "Invalid reading from device: $response" unless (
+      @rgb == 3 and not grep { not /^\d+\z/ } @rgb
+    );
+    my @colors = qw (red green blue);
+    for my $i (0 .. 2) {
+      $measure->{$colors[$i]} = {
+        value => $rgb[$i],
+        unit  => "",
+        minimum => 0,
+        maximum => 255
+      };
+    }
   }
   return $measure;
 }
@@ -91,7 +125,10 @@ sub options {
     $self->_sendCommand ("O,?");
     # Give the device a moment to respond.
     usleep 300000;
-    (my $o, $param) = split /,/, $self->_getResponse, 2;
+    my $response = $self->_getResponse;
+    # The datasheet shows the reply as "?,O,..." rather than "?O,...".
+    $response =~ s/^\?,/?/;
+    (my $o, $param) = split /,/, $response, 2;
     die "Invalid response from device" unless (uc $o eq "?O");
   }
   return split ",", uc $param;
