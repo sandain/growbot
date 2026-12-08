@@ -114,6 +114,8 @@ sub extendedScale {
     (my $p, $extended) = split /,/, $self->_getResponse;
     die "Invalid response from device" unless (uc $p eq "?PHEXT");
   }
+  # Remember the setting, so measure doesn't need to ask the device.
+  $self->{extended} = $extended;
   return $extended;
 }
 
@@ -145,13 +147,20 @@ sub measure {
   # Make sure the firmware supports a reading at a given temperature.
   $self->_require_firmware ("2.12") if (defined $temperature);
   my @response = split ",", $self->_takeReading (900000, $temperature);
+  # The range depends on the extended pH scale, which only firmware 2.14 and
+  # later has.  Ask the device for the setting only if it isn't known yet.
+  my $extended = 0;
+  unless ($self->_test_version ("2.14")) {
+    $self->extendedScale unless (defined $self->{extended});
+    $extended = $self->{extended};
+  }
   # Format the measurement.
   my $measure = {};
   $measure->{ph} = {
     value   => $response[0],
     unit    => "pH",
-    minimum => 0.001,
-    maximum => 14.000
+    minimum => $extended ? -1.6 : 0.001,
+    maximum => $extended ? 15.6 : 14.000
   };
   return $measure;
 }
