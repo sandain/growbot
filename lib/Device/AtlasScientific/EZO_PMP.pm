@@ -121,13 +121,26 @@ sub dispensePauseStatus {
 
 sub dispenseStartup {
   my $self = shift;
-  my ($arg) = @_;
+  my ($arg, $minutes) = @_;
+  # Make sure the firmware supports this feature on this device.
+  $self->_require_firmware ("1.03") if ($self->{model} eq 'PMP');
   # Send the dispense startup command.
   if (defined $arg) {
     die "Invalid argument to dispense startup" unless (
-      $arg eq 'off' || $self->_is_number ($arg)
+      uc $arg eq 'OFF' || $arg eq '*' || $arg eq '-*' ||
+      $self->_is_number ($arg)
     );
-    $self->_sendCommand ("Dstart," . $arg);
+    if (defined $minutes) {
+      die "Invalid time to dispense" unless ($self->_is_number ($minutes));
+      die "Dispensing over time at startup requires a volume"
+        unless ($self->_is_number ($arg));
+    }
+    # Continuous and timed dispensing at startup need newer firmware.
+    $self->_require_firmware ($self->{model} eq 'PMPL' ? "1.03" : "1.05")
+      if ($arg eq '*' || $arg eq '-*' || defined $minutes);
+    my $command = "Dstart," . $arg;
+    $command .= "," . $minutes if (defined $minutes);
+    $self->_sendCommand ($command);
     # Give the device a moment to respond.
     usleep 300000;
     $self->_getResponse;
@@ -136,9 +149,9 @@ sub dispenseStartup {
     $self->_sendCommand ("Dstart,?");
     # Give the device a moment to respond.
     usleep 300000;
-    my ($dstart, $rate) = split /,/, $self->_getResponse;
+    my ($dstart, $volume, $time) = split /,/, $self->_getResponse;
     die "Invalid response from device" unless (uc $dstart eq "?DSTART");
-    return $rate;
+    return ($volume, $time);
   }
 }
 

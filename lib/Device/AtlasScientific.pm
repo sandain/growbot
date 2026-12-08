@@ -220,8 +220,9 @@ after 20 days).
 
 =item C<dispenseStartup>
 
-Dispense a specific volume (mL) at device startup. If no arguments are provided,
-the volume dispensed at startup is reported (
+Dispense at device startup. If no arguments are provided, the startup setting
+is returned: the volume (0 when disabled), or * or -* for continuous
+dispensing, followed by the minutes if the volume is dispensed over time.
 
 Arguments:
 
@@ -230,6 +231,19 @@ Arguments:
 =item C<volume>
 
 The specific volume (mL) to dispense at device startup.
+
+=item C<minutes>
+
+The number of minutes to dispense the volume over. Requires a volume.
+
+=item C<*>
+
+Dispense continuously at device startup, until the stop command is given.
+
+=item C<-*>
+
+Dispense continuously in reverse at device startup, until the stop command is
+given.
 
 =item C<off>
 
