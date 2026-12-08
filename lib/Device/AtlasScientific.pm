@@ -275,6 +275,12 @@ Return the absolute total volume (mL) dispensed from the device.
 
 Clear the total volume dispensed from the device.
 
+=item C<extendedScale>
+
+Returns whether the extended pH scale (-1.6 to 15.6 instead of 0 to 14) is
+enabled on EZO-pH devices (firmware 2.14 and later). Enables the extended scale
+if provided with 1, or disables it if provided with 0.
+
 =item C<factoryReset>
 
 Clear custom configuration and reboot the device.
@@ -695,6 +701,11 @@ sub dispensedTotalVolume {
 sub dispensedVolumeClear {
   my $self = shift;
   die "Dispensed volume clear feature not available on " . $self->{model};
+}
+
+sub extendedScale {
+  my $self = shift;
+  die "Extended scale feature not available on " . $self->{model};
 }
 
 sub flowRateUnit {
