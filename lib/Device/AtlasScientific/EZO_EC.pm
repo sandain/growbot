@@ -34,12 +34,12 @@ sub calibration {
   }
   die "Invalid calibration point: $arg" unless (
     defined $arg and
-    uc $arg eq 'LOW' or uc $arg eq 'HIGH' or $arg eq 'DRY' or
+    uc $arg eq 'LOW' or uc $arg eq 'HIGH' or uc $arg eq 'DRY' or
     $self->_is_number ($arg)
   );
-  die "Invalid calibration point: $value" if (
+  die "Invalid calibration value: " . ($value // 'none') if (
     (uc $arg eq 'LOW' or uc $arg eq 'HIGH') and
-    defined $value and $self->_is_number ($value)
+    not $self->_is_number ($value)
   );
   # Send the desired calibration command.
   $self->_sendCommand ("Cal,dry") if (uc $arg eq 'DRY');
