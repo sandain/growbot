@@ -394,6 +394,7 @@ my $_compensateTemperature;
 my $_compensatePressure;
 my $_compensateHumidity;
 my $_signed;
+my $_readBlockData;
 my $_readByteData;
 my $_writeByteData;
 my $_sleep;
@@ -690,7 +691,7 @@ $_getCalibration = sub {
   my $self = shift;
   my %calibration;
   # Read the temperature and pressure calibration data.
-  my @cal0 = $self->{io}->readBlockData (
+  my @cal0 = $self->$_readBlockData (
     BOSCH280_REG_CALIBRATION_0, BOSCH280_CALIBRATION_LENGTH_0
   );
   # Extract the temperature data.
@@ -722,7 +723,7 @@ $_getCalibration = sub {
   # Return the calibration data if the model is BMP280.
   return \%calibration unless ($self->{model} == BOSCH280_SENSOR_BME280);
   # Read the humidity calibration data.
-  my @cal1 = $self->{io}->readBlockData (
+  my @cal1 = $self->$_readBlockData (
     BOSCH280_REG_CALIBRATION_1, BOSCH280_CALIBRATION_LENGTH_1
   );
   # Extract the humidity data.
@@ -825,7 +826,7 @@ $_getData = sub {
   if ($self->{model} == BOSCH280_SENSOR_BME280) {
     $length = BOSCH280_DATA_LENGTH_0 + BOSCH280_DATA_LENGTH_1
   }
-  my @data = $self->{io}->readBlockData (BOSCH280_REG_DATA, $length);
+  my @data = $self->$_readBlockData (BOSCH280_REG_DATA, $length);
   $temperature = ($data[3] << 12) | ($data[4] << 4) | ($data[5] >> 4);
   $pressure = ($data[0] << 12) | ($data[1] << 4) | ($data[2] >> 4);
   if ($self->{model} == BOSCH280_SENSOR_BME280) {
@@ -926,6 +927,25 @@ $_signed = sub {
   my ($a, $n) = @_;
   $a -= 2 ** $n if ($a >= 2 ** ($n - 1));
   return $a;
+};
+
+$_readBlockData = sub {
+  my $self = shift;
+  my ($register, $length) = @_;
+  # Write the register, then read from it with a plain I2C read: the device
+  # moves on to the next register with each byte.  Device::I2C's readBlockData
+  # ignores errors, returning fewer bytes after a short read, and passing a
+  # length of -1 on to Perl after a failed one.
+  my $count = syswrite $self->{io}, pack ('C', $register);
+  die sprintf "Error: Unable to select register 0x%02X of device at 0x%02X",
+    $register, $self->{address}
+    unless (defined $count && $count == 1);
+  my $buffer;
+  $count = sysread $self->{io}, $buffer, $length;
+  die sprintf "Error: Unable to read register 0x%02X of device at 0x%02X",
+    $register, $self->{address}
+    unless (defined $count && $count == $length);
+  return unpack 'C*', $buffer;
 };
 
 $_readByteData = sub {
