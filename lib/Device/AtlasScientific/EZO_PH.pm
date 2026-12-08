@@ -34,10 +34,11 @@ sub calibration {
   }
   die "Invalid calibration point" unless (
     defined $arg and
-    uc $arg eq 'LOW' or uc $arg eq 'MID' or $arg eq 'HIGH'
+    uc $arg eq 'LOW' or uc $arg eq 'MID' or uc $arg eq 'HIGH'
   );
   # Make sure value is a valid number.
-  die "Invalid calibration pH: $arg" unless ($self->_is_number ($value));
+  die "Invalid calibration pH: " . ($value // 'none')
+    unless ($self->_is_number ($value));
   # Send the calibration command with the provided pH.
   $self->_sendCommand ("Cal," . $arg . "," . $value);
   # Give the device a moment to respond.
