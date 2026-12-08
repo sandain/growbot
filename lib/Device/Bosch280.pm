@@ -585,6 +585,8 @@ sub controls {
   my ($ctrl) = @_;
   # Check if controls are changing.
   if (defined $ctrl) {
+    # Work on a copy so the caller's hash is not modified.
+    $ctrl = { %$ctrl };
     # Fill in empty values with current values.
     unless (defined $ctrl->{temperature}) {
       $ctrl->{temperature} = $self->{controls}{temperature};
@@ -630,6 +632,8 @@ sub config {
   my ($cfg) = @_;
   # Check if configs are changing.
   if (defined $cfg) {
+    # Work on a copy so the caller's hash is not modified.
+    $cfg = { %$cfg };
     # Fill in empty values with current values.
     unless (defined $cfg->{standby}) {
       $cfg->{standby} = $self->{config}{standby};
@@ -835,8 +839,9 @@ $_getData = sub {
 $_setControls = sub {
   my $self = shift;
   my ($ctrl) = @_;
-  # Update the values stored locally.
-  $self->{controls} = $ctrl;
+  # Update the values stored locally, keeping a copy separate from the
+  # hash returned to the caller.
+  $self->{controls} = { %$ctrl };
   $self->{measureTime} = $self->$_getMeasureTime;
   $self->{maxMeasureTime} = $self->$_getMaxMeasureTime;
   # The humidity controls need to be set first.
@@ -853,8 +858,9 @@ $_setControls = sub {
 $_setConfig = sub {
   my $self = shift;
   my ($cfg) = @_;
-  # Update the values stored locally.
-  $self->{config} = $cfg;
+  # Update the values stored locally, keeping a copy separate from the
+  # hash returned to the caller.
+  $self->{config} = { %$cfg };
   # Write the config.
   my $config = $cfg->{standby} << 5 | $cfg->{filter} << 2 | $cfg->{spi_enable};
   $self->$_writeByteData (BOSCH280_REG_CONFIG, $config);
