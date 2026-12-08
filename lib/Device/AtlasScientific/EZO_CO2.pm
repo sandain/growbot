@@ -8,6 +8,12 @@ use Time::HiRes qw(usleep);
 
 use parent 'Device::AtlasScientific';
 
+sub alarm {
+  my $self = shift;
+  # The tolerance can be up to 500 ppm.
+  return $self->_alarm ('Alarm', 1, 500, @_);
+}
+
 sub calibration {
   my $self = shift;
   my ($arg, $value) = @_;
