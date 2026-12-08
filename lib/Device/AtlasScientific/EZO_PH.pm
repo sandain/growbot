@@ -155,6 +155,17 @@ sub plock {
   return $plock;
 }
 
+sub slope {
+  my $self = shift;
+  $self->_sendCommand ("Slope,?");
+  # Give the device a moment to respond.
+  usleep 300000;
+  my ($s, $acid, $base, $offset) = split /,\s*/, $self->_getResponse;
+  die "Invalid response from device" unless (uc $s eq "?SLOPE");
+  # Firmware before 2.13 does not report the offset.
+  return ($acid, $base, $offset);
+}
+
 sub temperatureCompensation {
   my $self = shift;
   return $self->_temperatureCompensation (@_);

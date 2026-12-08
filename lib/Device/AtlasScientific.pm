@@ -333,6 +333,13 @@ Returns the voltage of the pump.
 
 Put the device to sleep.
 
+=item C<slope>
+
+Returns the slope of the probe of an EZO-pH device, which shows how well it
+was calibrated and how healthy it is: the percentage of the ideal slope for the
+acid and the base calibration, and how far the zero point is off, in mV
+(firmware 2.13 and later). An uncalibrated device reports 100, 100, 0.
+
 =item C<status>
 
 Returns the reason for the last restart and the voltage at the Vcc pin.
@@ -713,6 +720,11 @@ sub pressureUnit {
 sub pumpVoltage {
   my $self = shift;
  die "Pump voltage feature not available on " . $self->{model};
+}
+
+sub slope {
+  my $self = shift;
+  die "Slope feature not available on " . $self->{model};
 }
 
 sub temperatureCompensation {
