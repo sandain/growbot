@@ -126,8 +126,10 @@ sub find {
 
 sub measure {
   my $self = shift;
-  # The reading is in the device's current temperature scale.
-  my $scale = $self->temperatureScale;
+  # The reading is in the device's current temperature scale.  Ask the device
+  # for it only if it isn't known yet.
+  $self->temperatureScale unless (defined $self->{scale});
+  my $scale = $self->{scale};
   die "Unknown temperature scale $scale" unless (defined $SCALES{$scale});
   $self->_sendCommand ('R');
   usleep 600000;
@@ -182,7 +184,9 @@ sub temperatureScale {
     (my $s, $scale) = split /,/, $self->_getResponse;
     die "Invalid response from device" unless (uc $s eq "?S");
   }
-  return uc $scale;
+  # Remember the scale, so measure doesn't need to ask the device.
+  $self->{scale} = uc $scale;
+  return $self->{scale};
 }
 
 1;
