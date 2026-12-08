@@ -185,6 +185,26 @@ sub plock {
   return $plock;
 }
 
+sub pressureCompensation {
+  my $self = shift;
+  my ($pressure) = @_;
+  if (defined $pressure) {
+    die "Invalid pressure $pressure" unless ($self->_is_number ($pressure));
+    $self->_sendCommand ("P," . $pressure);
+    # Give the device a moment to respond.
+    usleep 300000;
+    $self->_getResponse;
+  }
+  else {
+    $self->_sendCommand ("P,?");
+    # Give the device a moment to respond.
+    usleep 300000;
+    (my $p, $pressure) = split /,/, $self->_getResponse;
+    die "Invalid response from device" unless (uc $p eq "?P");
+  }
+  return $pressure;
+}
+
 sub salinityCompensation {
   my $self = shift;
   my ($salinity, $unit) = @_;

@@ -325,6 +325,12 @@ provided. Requires both and option name, and value (0 or 1).
 Returns the status of the protocol lock. Sets the protocol lock if provided.
 A value of 1 enables the protocol lock. A value of 0 disables the protocol lock.
 
+=item C<pressureCompensation>
+
+Set the atmospheric pressure, in kPa, that EZO-DO devices use to compensate
+their measurements. The default is 101.3 kPa. The current pressure will be
+returned given no input.
+
 =item C<pressureUnit>
 
 Modify the pressure unit returned for EZO-PRS devices. Valid options include
@@ -738,6 +744,11 @@ sub measure {
 sub options {
   my $self = shift;
   die "Options feature not available on " . $self->{model};
+}
+
+sub pressureCompensation {
+  my $self = shift;
+  die "Pressure compensation feature not available on " . $self->{model};
 }
 
 sub pressureUnit {
