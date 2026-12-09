@@ -19,6 +19,9 @@ my @PULL_RESISTORS = (-100, -10, -1, 0, 1, 10, 100);
 # Readings with other factors are labeled with the factor.
 my %VOLUME_UNITS = (1 => 'L', 1000 => 'mL', 0.264 => 'gal');
 
+# The flow rate's time units, as the device names them, and their symbols.
+my %TIME_UNITS = (s => 's', m => 'min', h => 'h');
+
 sub conversionFactor {
   my $self = shift;
   my ($factor) = @_;
@@ -158,9 +161,10 @@ sub measure {
     } if ($options[$i] eq 'TV');
     if ($options[$i] eq 'FR') {
       $self->flowRateUnit unless (defined $self->{flowRateUnit});
+      my $timeUnit = $TIME_UNITS{$self->{flowRateUnit}} // $self->{flowRateUnit};
       $measure->{flow_rate} = {
         value => $response[$i],
-        unit  => $volume . "/" . $self->{flowRateUnit},
+        unit  => $volume . "/" . $timeUnit,
         minimum => 0,
         maximum => 1000 * $factor
       };
