@@ -419,8 +419,9 @@ returned given no input.
 =item C<pressureUnit>
 
 Modify the pressure unit returned for EZO-PRS devices. Valid options include
-1/0 to add/remove unit from output, psi, atm, bar, kPa, inh2o, and cmh2o. The
-current unit will be returned given no input.
+1/0 to add/remove unit from output, psi, atm, bar, kPa, inH₂O, and cmH₂O (or
+inh2o and cmh2o, as the device names them). The current unit will be returned
+given no input.
 
 =item C<probeType>
 
