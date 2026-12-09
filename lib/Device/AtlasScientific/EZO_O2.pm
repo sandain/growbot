@@ -63,7 +63,7 @@ sub measure {
       value => $response[$i],
       unit  => "ppt",
       minimum => 0,
-      maximum => 10000
+      maximum => 420
     } if ($options[$i] eq 'PPT');
     $measure->{percent} = {
       value => $response[$i],
