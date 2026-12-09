@@ -61,7 +61,7 @@ sub measure {
   for (my $i = 0; $i < @options; $i ++) {
     $measure->{oxygen} = {
       value => $response[$i],
-      unit  => "PPT",
+      unit  => "ppt",
       minimum => 0,
       maximum => 10000
     } if ($options[$i] eq 'PPT');

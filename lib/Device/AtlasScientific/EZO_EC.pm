@@ -104,7 +104,7 @@ sub measure {
     } if ($options[$i] eq 'EC');
     $measure->{total_dissolved_solids} = {
       value => $response[$i],
-      unit  => "PPM",
+      unit  => "ppm",
       minimum => 0,
       maximum => 500000
     } if ($options[$i] eq 'TDS');

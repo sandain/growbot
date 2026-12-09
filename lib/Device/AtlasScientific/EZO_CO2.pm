@@ -62,7 +62,7 @@ sub measure {
   for (my $i = 0; $i < @options; $i ++) {
     $measure->{carbon_dioxide} = {
       value => $response[$i],
-      unit  => "PPM",
+      unit  => "ppm",
       minimum => 0,
       maximum => 10000
     } if ($options[$i] eq 'PPM');
