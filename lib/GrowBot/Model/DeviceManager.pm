@@ -647,12 +647,19 @@ $_deviceGaugePlot = sub {
     my $format = "%s";
     $format = $config->{Actions}{Measure}{Type}{$type}{Format}
       if (defined $config->{Actions}{Measure}{Type}{$type}{Format});
-    # Determine the last measured value.
+    # Read the last measured value. Skip if the file does not yet
+    # exist (e.g. on first run before Measure has completed).
     my $recentfile = sprintf "%s/%s.txt", $folder, $type;
-    next unless (-s $recentfile);
-    open my $recentfh, '<', $recentfile or warn "Can't read sensor data: $!\n";
-    ($_, my $value, $_) = split "\t", <$recentfh>;
+    unless (-s $recentfile) {
+      warn sprintf "Skipping GaugePlot for %s/%s: no data file yet.\n",
+        $device, $type;
+      next;
+    }
+    open my $recentfh, '<', $recentfile
+      or do { warn "Can't read sensor data: $!\n"; next };
+    my $line = <$recentfh>;
     $recentfh->close;
+    my (undef, $value) = split "\t", $line;
     # Create a gauge plot.
     my $painter = GaugePlot->new (
       title => $name,
