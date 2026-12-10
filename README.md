@@ -1,23 +1,62 @@
 # growbot
 Environmental monitoring web app for gardens, greenhouses, and fish tanks. Using a
-Raspberry Pi and drivers for Bosch I2C sensors, Atlas Scientific I2C sensors and
-peristaltic dosing pumps, and PWM controlled fans, a garden, greenhouse, or fish
-tank can be monitored and controlled from any web-capable device.
+Raspberry Pi with Bosch and Atlas Scientific I2C sensors and Atlas Scientific
+peristaltic dosing pumps, a garden, greenhouse, or fish tank can be monitored from
+any web-capable device. Control of dosing pumps and PWM controlled fans is
+planned.
 
-This project is in the early stages of development. The hardware drivers for the
-Bosch BMP280/BME280 environmental sensor, Atlas Scientific devices, and sensors
-supported by lm-sensors are mostly complete. The web-based user interface is
-currently the main development focus, and currently has limited useability (output
-of sensor data is the only feature currently supported).
+This project is in the early stages of development. The hardware drivers are
+mostly complete, and the web interface can show sensor data, but can't yet
+change settings or control devices.
+
+## Current state
+* Drivers
+    - Bosch BMP280/BME280 temperature, pressure, and humidity sensors.
+    - Atlas Scientific EZO devices: temperature (RTD), pH, electrical
+      conductivity, oxidation-reduction potential, dissolved oxygen, peristaltic
+      pumps, carbon dioxide, oxygen, humidity, pressure, flow, and color (RGB).
+    - CPU temperature, through [lm-sensors](https://github.com/lm-sensors/lm-sensors)
+      3.6.0 or later.
+* Device manager
+    - Measures each configured device on a schedule, saves the readings to
+      daily data files, and draws history and gauge plots as SVG images.
+    - Supported device types: `EZO_RTD`, `EZO_PH`, `EZO_EC`, `EZO_ORP`,
+      `EZO_DO`, `EZO_PMP`, `EZO_PMPL`, `BME280`, `BMP280`, and `CPU`. The
+      drivers for the other Atlas Scientific devices can't be configured yet.
+* Web interface
+    - A dashboard, and a page for each device with its current and historical
+      readings.
+    - Each device's readings are also available as JSON, SVG plots, or text.
+* Unit conversion
+    - `UnitConversion` converts between SI and US customary units, but isn't
+      used by the web interface yet.
+
+## Running
+GrowBot needs Perl 5.14 or later, and these Perl modules:
+[Mojolicious](https://metacpan.org/pod/Mojolicious),
+[DateTime](https://metacpan.org/pod/DateTime),
+[DateTime::Format::ISO8601](https://metacpan.org/pod/DateTime::Format::ISO8601),
+and [Device::I2C](https://metacpan.org/pod/Device::I2C).
+
+The devices to monitor are listed in `config.json`, in the directory GrowBot
+runs from.
+
+There are two programs:
+* `growbot-mojo` runs the device manager and the web interface together. For
+  example, `./growbot-mojo daemon -l http://*:3000` serves the web interface on
+  port 3000.
+* `growbot` runs the device manager alone, without the web interface.
+
+`sudo make install` creates a `growbot` user, installs GrowBot in
+`/opt/growbot`, installs the `growbot.service` and `growbot-mojo.service`
+systemd units, and enables `growbot.service`. `sudo make update` installs a
+newer copy of the code.
 
 ## To do
 * Drivers
     - [ ] Switch current drivers over to [WiringPi](https://github.com/jvolkening/WiringPi-Perl) library.
     - [ ] Add PWM controller for fans and other PWM controlled devices.
-    - [X] Add missing functionality to the AtlasScientfic driver.
-        * Support for dosing pumps, temperature, pH, electrical conductivity,
-          oxygen reduction potential, and dissolved oxygen sensors are mostly
-          complete. Other devices may have only limited functionality.
+    - [X] Add missing functionality to the AtlasScientific driver.
     - [ ] Add a soil moisture driver.
         * [Vegetronix VH400](https://www.vegetronix.com/Products/VH400/) is one
           hardware option.
@@ -26,13 +65,17 @@ of sensor data is the only feature currently supported).
         * [Here](https://www.adafruit.com/product/4026) is one more option.
     - [ ] Add a driver for using a webcam to produce still and time-lapse style
           video of the garden.
+* Device manager
+    - [ ] Add the EZO-CO2, EZO-O2, EZO-HUM, EZO-PRS, EZO-FLO, and EZO-RGB
+          devices.
 * User Interface
     - [ ] Add configuration user interface with authentication.
     - [ ] Create a theme and make the UI nice to look at.
     - [ ] Use websockets to update data display. Alternatively, auto-refresh the
-          page periodicaly.
+          page periodically.
 * General
-    - [ ] Add unit conversion.
+    - [X] Add a unit conversion module.
+    - [ ] Show readings in the units the user chooses.
     - [ ] Add support for responding to events (e.g., increase fan speed if air
       temperature gets too high).
     - [X] Rework device command queue to be more responsive.
