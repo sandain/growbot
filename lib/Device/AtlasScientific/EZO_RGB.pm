@@ -115,7 +115,7 @@ sub measure {
     if (uc $field eq 'LUX') {
       $measure->{lux} = {
         value => shift @fields,
-        unit  => "lux",
+        unit  => "lx",
         minimum => 0,
         maximum => 65535
       };
