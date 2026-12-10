@@ -20,9 +20,15 @@ GrowBot::Model::DeviceManager
 
 Returns a new GrowBot::Model::DeviceManager.
 
+=item C<start>
+
+Starts the GrowBot device manager. Each device is managed by a
+dedicated subprocess that owns the device driver exclusively.
+
 =item C<close>
 
-Closes the GrowBot device input/output.
+Closes the GrowBot device input/output. Signals all device
+subprocesses to exit and waits for them to finish.
 
 =back
 
@@ -79,9 +85,14 @@ use warnings;
 use utf8;
 use open qw (:std :utf8);
 use Mojo::IOLoop;
+use Mojo::IOLoop::Stream;
+use Mojo::IOLoop::Subprocess;
 use Mojo::JSON qw (from_json);
 use Cwd;
 use DateTime;
+use File::Path qw (make_path);
+use IO::Socket;
+use POSIX qw (WNOHANG);
 
 use Device::Bosch280;
 use Device::AtlasScientific;
@@ -420,7 +431,7 @@ my $_deviceGaugePlot;
 my $_loadConfig;
 my $_loadDeviceConfig;
 my $_executeAction;
-my $_scheduleAction;
+my $_spawnDeviceProcess;
 
 
 ## Public methods.
@@ -431,10 +442,10 @@ sub new {
   my ($configFile) = @_;
   # Bless ourselves with our class.
   my $self = bless {
-    config => undef,
-    devices => undef,
-    loopid => undef,
-    busy => undef
+    config  => undef,
+    pids    => {},
+    sockets => {},
+    loopid  => {}
   }, $class;
   # Load the configuration file.
   $self->{configFile} = $configFile;
@@ -444,13 +455,43 @@ sub new {
 
 sub close {
   my $self = shift;
-  foreach my $device (keys %{$self->{devices}}) {
-    foreach my $id (@{$self->{loopid}{$device}}) {
+  # Remove parent-side IOLoop watchers.
+  foreach my $device (keys %{$self->{loopid}}) {
+    for my $id (@{$self->{loopid}{$device}}) {
       Mojo::IOLoop->remove ($id);
     }
-    $self->{devices}{$device}->close;
   }
-  Mojo::IOLoop->stop_gracefully if Mojo::IOLoop->is_running;
+  # Signal each device subprocess to exit by closing its socket
+  # and sending SIGTERM, then wait up to 5 seconds for it to finish.
+  foreach my $device (keys %{$self->{pids}}) {
+    if (defined $self->{sockets}{$device}) {
+      $self->{sockets}{$device}->close;
+      delete $self->{sockets}{$device};
+    }
+    if (defined $self->{pids}{$device}) {
+      my $pid = $self->{pids}{$device};
+      kill 'TERM', $pid;
+      my $waited = 0;
+      while ($waited < 5) {
+        my $result = waitpid ($pid, WNOHANG);
+        last if $result == $pid;
+        sleep 1;
+        $waited++;
+      }
+      # If the child is still running after 5 seconds, force kill it.
+      if (waitpid ($pid, WNOHANG) != $pid) {
+        warn sprintf "Forcing kill of device subprocess for %s\n",
+          $device;
+        kill 'KILL', $pid;
+        waitpid ($pid, 0);
+      }
+      delete $self->{pids}{$device};
+    }
+  }
+  # Note: Mojo::IOLoop->stop_gracefully is intentionally NOT called
+  # here. In the merged app the IOLoop belongs to Mojolicious. In the
+  # standalone growbot script the IOLoop is stopped naturally when
+  # the last watcher is removed.
 }
 
 sub wait {
@@ -461,21 +502,7 @@ sub wait {
 sub start {
   my $self = shift;
   foreach my $device (keys %{$self->{config}{Devices}}) {
-    my $config = $self->{config}{Devices}{$device};
-    # Load the device driver.
-    my $deviceDriver;
-    eval {
-      my $type = sprintf "Device::%s", $config->{Driver};
-      $deviceDriver = $type->new (@{$config->{Options}});
-    } or warn sprintf "Error: Unable to initialize device %s.\n%s", $device, $@;
-    # If the device driver was not created, skip this device.
-    next unless (defined $deviceDriver);
-    $self->{devices}{$device} = $deviceDriver;
-    $self->{loopid}{$device} = [];
-    # Schedule the initial actions for the device.
-    foreach my $action (@{$config->{DefaultActions}}) {
-      $self->$_scheduleAction ($device, $action);
-    }
+    $self->$_spawnDeviceProcess ($device);
   }
 }
 
@@ -508,37 +535,49 @@ sub devices {
 
 $_deviceCalibrate = sub {
   my $self = shift;
-  my ($device) = @_;
+  my ($device, $driver) = @_;
 
 };
 
 $_deviceDispense = sub {
   my $self = shift;
-  my ($device) = @_;
+  my ($device, $driver) = @_;
 
 };
 
+# _deviceMeasure
+# Perform a hardware read using the provided driver, then write the
+# result to the daily log file and the most-recent measurement file.
+# Uses a temp-file-and-rename pattern for the recent file so the web
+# layer never reads a partially written file.
 $_deviceMeasure = sub {
   my $self = shift;
-  my ($device) = @_;
+  my ($device, $driver) = @_;
   my $folder = $self->{config}{DataFolder} . '/' . $device;
-  my $measure = $self->{devices}{$device}->measure;
   my $now = DateTime->now (time_zone => $self->{config}{TimeZone});
+  my $measure = eval { $driver->measure };
+  if ($@) {
+    warn sprintf "Error measuring %s: %s\n", $device, $@;
+    return;
+  }
   foreach my $type (sort keys %{$measure}) {
     # Append the measurement to the current day's file.
     my $dayfile = sprintf "%s/%s-%s.txt", $folder, $type, $now->date;
-    open my $dayfh, '>>', $dayfile or warn "Can't output sensor data: $!\n";
+    open my $dayfh, '>>', $dayfile
+      or do { warn "Can't output sensor data: $!\n"; next };
     printf $dayfh "%s\t%s\t%s\n",
       $now->rfc3339, $measure->{$type}{value}, $measure->{$type}{unit};
     $dayfh->close;
-    # Write the measurement to the most recent measure file.
-    my $recentfile = sprintf "%s/%s", $folder, $type;
-    open my $recentfh, '>', $recentfile . ".tmp" or
-      warn "Can't output sensor data: $!\n";
+    # Write the measurement to the most recent measure file via
+    # temp-file-and-rename to prevent the web layer from ever
+    # reading a partially written file.
+    my $recentfile = sprintf "%s/%s.txt", $folder, $type;
+    open my $recentfh, '>', $recentfile . ".tmp"
+      or do { warn "Can't output sensor data: $!\n"; next };
     printf $recentfh "%s\t%s\t%s\n",
       $now->rfc3339, $measure->{$type}{value}, $measure->{$type}{unit};
     $recentfh->close;
-    rename $recentfile . ".tmp", $recentfile . ".txt";
+    rename $recentfile . ".tmp", $recentfile;
   }
 };
 
@@ -738,64 +777,199 @@ $_loadDeviceConfig = sub {
   return $config;
 };
 
+# _executeAction
+# Execute a single action for a device. Called from within the child
+# subprocess. The driver is owned by this subprocess exclusively, so
+# all device I/O is safe here regardless of whether it blocks.
+#
+# A busy flag prevents overlapping executions of the same plot.
 $_executeAction = sub {
   my $self = shift;
-  my ($device, $action) = @_;
-  # Skip if a subprocess for this device/action is already running.
-  return if ($self->{busy}{$device}{$action});
-  $self->{busy}{$device}{$action} = 1;
-  Mojo::IOLoop->subprocess->run (
-    sub {
-      # Respond to the action based on its type.
-      if ($action eq 'Calibrate') {
-        $self->$_deviceCalibrate ($device);
-      }
-      elsif ($action eq 'Dispense') {
-        $self->$_deviceDispense ($device);
-      }
-      elsif ($action eq 'Measure') {
-        $self->$_deviceMeasure ($device);
-      }
-      elsif ($action eq 'HistoryPlot') {
-        $self->$_deviceHistoryPlot ($device);
-      }
-      elsif ($action eq 'GaugePlot') {
-        $self->$_deviceGaugePlot ($device);
-      }
-      else {
-        warn sprintf "Unknown action %s for device %s\n", $action, $device;
-      }
-    },
-    sub {
-      my ($subprocess, $err) = @_;
-      $self->{busy}{$device}{$action} = 0;
-      if ($err) {
-        warn sprintf "Error in subprocess for %s/%s: %s\n",
-          $device, $action, $err;
-      }
-    }
-  );
-};
+  my ($device, $driver, $action, $loop) = @_;
 
-$_scheduleAction = sub {
-  my $self = shift;
-  my ($device, $action) = @_;
-  my $config = $self->{config}{Devices}{$device};
-  # Initialize the busy flag for this device/action pair.
-  $self->{busy}{$device}{$action} = 0;
-  if (defined $config->{Actions}{$action}{Interval}) {
-    my $interval = $config->{Actions}{$action}{Interval};
-    # Add the reccuring action to the IO loop.
-    my $id = Mojo::IOLoop->recurring (
-      $interval => sub { $self->$_executeAction ($device, $action); }
+  # Skip a plot that is still being drawn from its last interval.
+  return if ($self->{busy}{$device}{$action});
+
+  if ($action eq 'Calibrate') {
+    $self->$_deviceCalibrate ($device, $driver);
+  }
+  elsif ($action eq 'Dispense') {
+    $self->$_deviceDispense ($device, $driver);
+  }
+  elsif ($action eq 'Measure') {
+    $self->$_deviceMeasure ($device, $driver);
+  }
+  elsif ($action eq 'HistoryPlot') {
+    $self->{busy}{$device}{$action} = 1;
+    Mojo::IOLoop::Subprocess->new (ioloop => $loop)->run (
+      sub { $self->$_deviceHistoryPlot ($device) },
+      sub {
+        my ($subprocess, $err) = @_;
+        warn sprintf "Error in HistoryPlot for %s: %s\n", $device, $err
+          if $err;
+        $self->{busy}{$device}{$action} = 0;
+      }
     );
-    push @{$self->{loopid}{$device}}, $id;
+  }
+  elsif ($action eq 'GaugePlot') {
+    $self->{busy}{$device}{$action} = 1;
+    Mojo::IOLoop::Subprocess->new (ioloop => $loop)->run (
+      sub { $self->$_deviceGaugePlot ($device) },
+      sub {
+        my ($subprocess, $err) = @_;
+        warn sprintf "Error in GaugePlot for %s: %s\n", $device, $err
+          if $err;
+        $self->{busy}{$device}{$action} = 0;
+      }
+    );
   }
   else {
-    Mojo::IOLoop->next_tick (
-      sub { $self->$_executeAction ($device, $action); }
-    );
+    warn sprintf "Unknown action %s for device %s\n", $action, $device;
   }
+};
+
+# _spawnDeviceProcess
+# Fork a persistent subprocess for a single device. The subprocess
+# owns the device driver exclusively and runs its own Mojo::IOLoop
+# to schedule recurring actions. The parent communicates with the
+# subprocess via a Unix socket pair.
+#
+# If the subprocess exits unexpectedly, a recurring watcher in the
+# parent will detect this and restart it automatically.
+$_spawnDeviceProcess = sub {
+  my $self = shift;
+  my ($device) = @_;
+  my $config = $self->{config}{Devices}{$device};
+
+  # Create a Unix socket pair for parent <-> child communication.
+  my ($parent_sock, $child_sock) = IO::Socket->socketpair (
+    AF_UNIX, SOCK_STREAM, 0
+  ) or die "socketpair failed: $!";
+
+  my $pid = fork;
+  die "fork failed: $!" unless defined $pid;
+
+  if ($pid == 0) {
+    ## Child process.
+
+    # Close the parent side of the socket pair.
+    $parent_sock->close;
+
+    # Drop the parent's state for the other devices, so this process
+    # neither holds their sockets open nor signals them in close.
+    $_->close foreach values %{$self->{sockets}};
+    $self->{sockets} = {};
+    $self->{pids} = {};
+    $self->{loopid} = {};
+
+    # Declare $loop early so the signal handler can reference it.
+    my $loop;
+
+    # Replace the parent's handlers so the driver gets closed cleanly.
+    $SIG{INT} = $SIG{TERM} = sub { $loop->stop if defined $loop };
+
+    # Initialize the device driver here in the child. The parent
+    # never holds this handle, so there is no shared fd to corrupt.
+    my $driver;
+    eval {
+      my $type = sprintf "Device::%s", $config->{Driver};
+      $driver = $type->new (@{$config->{Options}});
+    };
+    if ($@) {
+      warn sprintf "Error: Unable to initialize device %s.\n%s",
+        $device, $@;
+      $child_sock->close;
+      POSIX::_exit (1);
+    }
+
+    # Create the device's data folder if needed.
+    make_path ($self->{config}{DataFolder} . '/' . $device);
+
+    # Create a fresh IOLoop instance for the child. Using the
+    # singleton inherited from the parent risks stale state from
+    # before the fork even after reset.
+    $loop = Mojo::IOLoop->new;
+
+    # Watch the socket: when the parent closes it, stop the loop
+    # and exit cleanly. Timeout is set to 0 (unlimited) since this
+    # is a long-lived internal socket, not a client connection —
+    # the default inactivity timeout would kill the loop.
+    my $stream = Mojo::IOLoop::Stream->new ($child_sock);
+    $stream->timeout (0);
+    $stream->on (close => sub { $loop->stop });
+    $stream->on (error => sub {
+      my ($stream, $err) = @_;
+      warn sprintf "Socket error in subprocess for %s: %s\n",
+        $device, $err;
+      $loop->stop;
+    });
+    $loop->stream ($stream);
+
+    # Schedule all configured actions using the child's IOLoop.
+    foreach my $action (@{$config->{DefaultActions}}) {
+      if (defined $config->{Actions}{$action}{Interval}) {
+        my $interval = $config->{Actions}{$action}{Interval};
+        $loop->recurring (
+          $interval => sub {
+            $self->$_executeAction ($device, $driver, $action, $loop);
+          }
+        );
+      }
+      else {
+        $loop->next_tick (sub {
+          $self->$_executeAction ($device, $driver, $action, $loop);
+        });
+      }
+    }
+
+    # Run the child's IOLoop. This blocks until the socket is closed
+    # or the loop is stopped. Blocking I2C calls in the driver are
+    # fine here since this process has nothing else to do.
+    $loop->start unless $loop->is_running;
+
+    # Clean up the driver before exiting.
+    eval { $driver->close if defined $driver };
+    warn sprintf "Error closing device %s: %s", $device, $@ if $@;
+    $child_sock->close;
+    # Skip the END blocks and destructors inherited from the parent.
+    POSIX::_exit (0);
+  }
+
+  ## Parent process.
+
+  # Close the child side of the socket pair.
+  $child_sock->close;
+
+  # Record the child PID and the parent socket.
+  $self->{pids}{$device}    = $pid;
+  $self->{sockets}{$device} = $parent_sock;
+  $self->{loopid}{$device}  = [];
+
+  # Watch for the child exiting unexpectedly and restart it.
+  my $watcher_id = Mojo::IOLoop->recurring (5 => sub {
+    my $result = waitpid ($pid, WNOHANG);
+    if ($result == $pid) {
+      delete $self->{pids}{$device};
+      delete $self->{sockets}{$device};
+      # Remove this watcher before spawning so we do not accumulate
+      # duplicate watchers across restarts.
+      for my $id (@{$self->{loopid}{$device}}) {
+        Mojo::IOLoop->remove ($id);
+      }
+      $self->{loopid}{$device} = [];
+      # Exit status 1 means the driver failed to initialize.
+      if ($? >> 8 == 1) {
+        warn sprintf "Device %s failed to initialize, not restarting.\n",
+          $device;
+        return;
+      }
+      warn sprintf
+        "Device subprocess for %s exited unexpectedly, restarting.\n",
+        $device;
+      $self->$_spawnDeviceProcess ($device);
+    }
+  });
+  push @{$self->{loopid}{$device}}, $watcher_id;
 };
 
 1;
