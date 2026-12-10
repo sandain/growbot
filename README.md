@@ -41,16 +41,19 @@ and [Device::I2C](https://metacpan.org/pod/Device::I2C).
 The devices to monitor are listed in `config.json`, in the directory GrowBot
 runs from.
 
-There are two programs:
-* `growbot-mojo` runs the device manager and the web interface together. For
-  example, `./growbot-mojo daemon -l http://*:3000` serves the web interface on
-  port 3000.
-* `growbot` runs the device manager alone, without the web interface.
+There are two programs, which run side by side:
+* `growbot` runs the device manager: it measures the devices, and writes the
+  data files and plots.
+* `growbot-mojo` runs the web interface, which shows the data files and plots
+  that `growbot` writes. For example, `./growbot-mojo daemon -l http://*:3000`
+  serves the web interface on port 3000.
 
 `sudo make install` creates a `growbot` user, installs GrowBot in
 `/opt/growbot`, installs the `growbot.service` and `growbot-mojo.service`
-systemd units, and enables `growbot.service`. `sudo make update` installs a
-newer copy of the code.
+systemd units, and enables `growbot.service`. The web interface's
+`growbot-mojo.service` isn't enabled, so start it with
+`sudo systemctl enable --now growbot-mojo.service`. `sudo make update` installs
+a newer copy of the code.
 
 ## To do
 * Drivers

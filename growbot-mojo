@@ -13,8 +13,9 @@
 =head1 DESCRIPTION
 
   GrowBot is an environmental monitoring web app for gardens, greenhouses,
-  and fish tanks. This script starts both the device manager and the web
-  interface as a single Mojolicious application.
+  and fish tanks. This script starts the web interface, a Mojolicious
+  application that shows the measurements and plots the growbot script
+  writes.
 
 =head1 DEPENDENCIES
 

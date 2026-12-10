@@ -11,9 +11,9 @@ GrowBot::App
 
 =head1 DESCRIPTION
 
-GrowBot::App is the Mojolicious application class for GrowBot. It initializes
-the device manager, registers hooks and helpers, and defines the application
-routes.
+GrowBot::App is the Mojolicious application class for GrowBot. It loads the
+configuration through the device manager, without starting the devices,
+registers hooks and helpers, and defines the application routes.
 
 =head2 Methods
 
