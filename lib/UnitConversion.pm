@@ -147,6 +147,10 @@ C<MILLIMOLE> (mmol), C<MOLE> (mol), C<KILOMOLE> (kmol)
 
 C<MILLICANDELA> (mcd), C<CANDELA> (cd), C<KILOCANDELA> (kcd)
 
+=item Illuminance
+
+C<MILLILUX> (mlx), C<LUX> (lx), C<KILOLUX> (klx), C<FOOTCANDLE> (fc)
+
 =item Pressure
 
 C<PASCAL> (Pa), C<HECTOPASCAL> (hPa), C<KILOPASCAL> (kPa),
@@ -487,6 +491,34 @@ use constant YOCTOCANDELA  => 'ycd';
 use constant RONTOCANDELA  => 'rcd';
 use constant QUECTOCANDELA => 'qcd';
 
+# Illuminance
+use constant QUETTALUX  => 'Qlx';
+use constant RONNALUX   => 'Rlx';
+use constant YOTTALUX   => 'Ylx';
+use constant ZETTALUX   => 'Zlx';
+use constant EXALUX     => 'Elx';
+use constant PETALUX    => 'Plx';
+use constant TERALUX    => 'Tlx';
+use constant GIGALUX    => 'Glx';
+use constant MEGALUX    => 'Mlx';
+use constant KILOLUX    => 'klx';
+use constant HECTOLUX   => 'hlx';
+use constant DECALUX    => 'dalx';
+use constant LUX        => 'lx';
+use constant DECILUX    => 'dlx';
+use constant CENTILUX   => 'clx';
+use constant MILLILUX   => 'mlx';
+use constant MICROLUX   => 'μlx';
+use constant NANOLUX    => 'nlx';
+use constant PICOLUX    => 'plx';
+use constant FEMTOLUX   => 'flx';
+use constant ATTOLUX    => 'alx';
+use constant ZEPTOLUX   => 'zlx';
+use constant YOCTOLUX   => 'ylx';
+use constant RONTOLUX   => 'rlx';
+use constant QUECTOLUX  => 'qlx';
+use constant FOOTCANDLE => 'fc';
+
 # Pressure
 use constant QUETTAPASCAL      => 'QPa';
 use constant RONNAPASCAL       => 'RPa';
@@ -670,6 +702,7 @@ our @EXPORT_OK = qw (
   PICOAMPERE NANOAMPERE MICROAMPERE MILLIAMPERE AMPERE KILOAMPERE
   PICOMOLE NANOMOLE MICROMOLE MILLIMOLE MOLE KILOMOLE
   MILLICANDELA CANDELA KILOCANDELA
+  MILLILUX LUX KILOLUX FOOTCANDLE
   PASCAL HECTOPASCAL KILOPASCAL MEGAPASCAL MILLIBAR BAR
   ATMOSPHERE PSI INCHMERCURY MILLIMETREMERCURY INCHWATER CENTIMETREWATER
   PICOVOLT NANOVOLT MICROVOLT MILLIVOLT VOLT KILOVOLT
@@ -714,7 +747,7 @@ my @SIUNITS = (
 );
 
 my @SIDERIVED = (
-  PASCAL, VOLT, SIEMENS, WATT, JOULE
+  PASCAL, VOLT, SIEMENS, WATT, JOULE, LUX
 );
 
 my @SICOMPATIBLE = (
@@ -799,6 +832,8 @@ my $_pound2ounce;
 my $_ounce2pound;
 my $_ton2ounce;
 my $_ounce2ton;
+my $_footcandle2lux;
+my $_lux2footcandle;
 my $_bar2pascal;
 my $_pascal2bar;
 my $_atmosphere2pascal;
@@ -1628,6 +1663,21 @@ my %CONVERSION = (
     &TON             => sub { $_ounce2ton->(@_) },
     &POUND           => sub { $_ounce2pound->(@_) }
   },
+  # Illuminance
+  &MILLILUX => {
+    &FOOTCANDLE => sub { $_lux2footcandle->(convertSI (@_, MILLILUX, LUX)) }
+  },
+  &LUX => {
+    &FOOTCANDLE => sub { $_lux2footcandle->(@_) }
+  },
+  &KILOLUX => {
+    &FOOTCANDLE => sub { $_lux2footcandle->(convertSI (@_, KILOLUX, LUX)) }
+  },
+  &FOOTCANDLE => {
+    &MILLILUX => sub { convertSI ($_footcandle2lux->(@_), LUX, MILLILUX) },
+    &LUX      => sub { $_footcandle2lux->(@_) },
+    &KILOLUX  => sub { convertSI ($_footcandle2lux->(@_), LUX, KILOLUX) }
+  },
   # Pressure
   # Equivalent units, used in place of each other: hPa = mbar.
   &PASCAL => {
@@ -2119,6 +2169,12 @@ $_ounce2pound = sub { shift () / 16 };
 
 $_ton2ounce = sub { shift () * 32000 };
 $_ounce2ton = sub { shift () / 32000 };
+
+# Illuminance conversions.
+
+# A lumen per square foot, and a square foot is 0.09290304 m².
+$_footcandle2lux = sub { shift () / 0.09290304 };
+$_lux2footcandle = sub { shift () * 0.09290304 };
 
 # Pressure conversions.
 
