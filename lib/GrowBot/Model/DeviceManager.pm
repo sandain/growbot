@@ -181,7 +181,7 @@ my %SUPPORTED_DEVICES = (
           },
           "total_dissolved_solids" => {
             "Name" => "TDS",
-            "Unit" => "PPM",
+            "Unit" => "ppm",
             "Format" => "%d",
             "Minimum" => 0,
             "Maximum" => 500000
