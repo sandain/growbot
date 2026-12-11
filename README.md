@@ -54,35 +54,3 @@ systemd units, and enables `growbot.service`. The web interface's
 `growbot-mojo.service` isn't enabled, so start it with
 `sudo systemctl enable --now growbot-mojo.service`. `sudo make update` installs
 a newer copy of the code.
-
-## To do
-* Drivers
-    - [ ] Switch current drivers over to [WiringPi](https://github.com/jvolkening/WiringPi-Perl) library.
-    - [ ] Add PWM controller for fans and other PWM controlled devices.
-    - [X] Add missing functionality to the AtlasScientific driver.
-    - [ ] Add a soil moisture driver.
-        * [Vegetronix VH400](https://www.vegetronix.com/Products/VH400/) is one
-          hardware option.
-        * [Here](https://www.instructables.com/Soil-Moisture-Sensor-Raspberry-Pi/)
-          is another option.
-        * [Here](https://www.adafruit.com/product/4026) is one more option.
-    - [ ] Add a driver for using a webcam to produce still and time-lapse style
-          video of the garden.
-* Device manager
-    - [ ] Add the EZO-CO2, EZO-O2, EZO-HUM, EZO-PRS, EZO-FLO, and EZO-RGB
-          devices.
-* User Interface
-    - [ ] Add configuration user interface with authentication.
-    - [ ] Create a theme and make the UI nice to look at.
-    - [ ] Use websockets to update data display. Alternatively, auto-refresh the
-          page periodically.
-* General
-    - [X] Add a unit conversion module.
-    - [ ] Show readings in the units the user chooses.
-    - [ ] Add support for responding to events (e.g., increase fan speed if air
-      temperature gets too high).
-    - [X] Rework device command queue to be more responsive.
-    - [X] Fix the shutdown sequence.
-* Documentation
-    - [ ] Document config.json.
-    - [ ] Add installation instructions.
