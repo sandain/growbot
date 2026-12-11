@@ -3,7 +3,7 @@ GROWBOT_GROUP := growbot
 GROWBOT_HOME := /opt/growbot
 GROWBOT_SERVICE := /etc/systemd/system
 
-.PHONY: install adduser update clean
+.PHONY: install adduser update clean test
 
 install: adduser update
 	systemctl -f enable growbot.service;
@@ -24,3 +24,6 @@ update:
 clean:
 	systemctl -f disable growbot.service;
 	rm -R $(GROWBOT_HOME)
+
+test:
+	prove -l t
