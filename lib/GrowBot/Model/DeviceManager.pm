@@ -93,6 +93,7 @@ use DateTime;
 use File::Path qw (make_path);
 use IO::Socket;
 use POSIX qw (WNOHANG);
+use Storable qw (dclone);
 
 use Device::Bosch280;
 use Device::AtlasScientific;
@@ -753,7 +754,7 @@ $_loadDeviceConfig = sub {
     return;
   }
   # Copy the default configuration for the device.
-  my $config = $SUPPORTED_DEVICES{$d->{Type}};
+  my $config = dclone ($SUPPORTED_DEVICES{$d->{Type}});
   # Copy the device specific configuration.
   $config->{Type} = $d->{Type};
   $config->{Name} = $device;
