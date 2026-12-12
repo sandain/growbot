@@ -1,9 +1,9 @@
 # Don't track custom configurations.
-config.json
+/config.json
 
 # Don't track measurement data.
-data
-data/*
+/data
+/data/*
 
 # Don't track PID files.
 *.pid

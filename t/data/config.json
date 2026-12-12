@@ -1,0 +1,389 @@
+{
+  "AppName": "The GrowBot",
+  "AdminEmail": "admin@example.com",
+  "TimeZone": "UTC",
+  "Devices": {
+    "pH_1": {
+      "Type": "EZO_PH",
+      "Name": "Reservoir",
+      "Options": [
+        "/dev/i2c-1",
+        "0x63"
+      ],
+      "Limits": {
+        "ph": {
+          "Minimum": {
+           "Value": 5.0
+          },
+          "Maximum": {
+            "Value": 7.0
+          },
+          "WarningMinimum": {
+            "ValuePot": 5.5,
+            "Value": 5.8,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              },
+              {
+                "Device": "Pump_2",
+                "Action": "Dispense",
+                "Value": 10,
+                "Delay": 60
+              }
+            ]
+          },
+          "WarningMaximum": {
+            "ValuePot": 6.2,
+            "Value": 6.0,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              },
+              {
+                "Device": "Pump_1",
+                "Action": "Dispense",
+                "Value": 10,
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMinimum": {
+            "Value": 5.5,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMaximum": {
+            "Value": 6.3,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          }
+        }
+      },
+      "Dashboard": [ "ph" ]
+    },
+    "EC_1": {
+      "Type": "EZO_EC",
+      "Name": "Reservoir",
+      "Options": [
+        "/dev/i2c-1",
+        "0x64"
+      ],
+      "Limits": {
+        "conductivity": {
+          "Minimum": {
+            "Value": 0,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "Maximum": {
+            "Value": 5000,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "WarningMinimum": {
+            "Value": 300,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "WarningMaximum": {
+            "Value": 850,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMinimum": {
+            "Value": 100,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMaximum": {
+            "Value": 1000,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          }
+        },
+        "total_dissolved_solids": {
+          "Minimum": {
+            "Value": 0,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "Maximum": {
+            "Value": 1000,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "WarningMinimum": {
+            "Value": 560,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "WarningMaximum": {
+            "Value": 840,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMinimum": {
+            "Value": 500,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMaximum": {
+            "Value": 900,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          }
+        }
+      },
+      "Dashboard": [ "total_dissolved_solids" ]
+    },
+    "Temp_1": {
+      "Type": "EZO_RTD",
+      "Name": "Reservoir",
+      "Options": [
+        "/dev/i2c-1",
+        "0x66"
+      ],
+      "Limits": {
+        "temperature": {
+          "WarningMinimum": {
+            "Value": 18,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "WarningMaximum": {
+            "Value": 21,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMinimum": {
+            "Value": 10,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMaximum": {
+            "Value": 30,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          }
+        }
+      },
+      "Dashboard": [ "temperature" ]
+    },
+    "BME280": {
+      "Type": "BME280",
+      "Name": "Air",
+      "Options": [
+        "/dev/i2c-1",
+        "0x77"
+      ],
+      "Limits": {
+        "humidity": {
+          "WarningMinimum": {
+            "Value": 50,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "WarningMaximum": {
+            "Value": 70,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMinimum": {
+            "Value": 30,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMaximum": {
+            "Value": 80,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          }
+        },
+        "temperature": {
+          "WarningMinimum": {
+            "Value": 15,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "WarningMaximum": {
+            "Value": 21,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMinimum": {
+            "Value": 10,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMaximum": {
+            "Value": 30,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          }
+        }
+      },
+      "Dashboard": [ "humidity", "temperature" ]
+    },
+    "CPU": {
+      "Type": "CPU",
+      "Name": "CPU",
+      "Options": [
+        "cpu_thermal-virtual-0",
+        "temp1",
+        "temp1_input",
+        "temperature",
+        "°C",
+        0,
+        100
+      ],
+      "Limits": {
+        "temperature": {
+          "WarningMinimum": {
+            "Value": 0,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "WarningMaximum": {
+            "Value": 80,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMinimum": {
+            "Value": 0,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          },
+          "ErrorMaximum": {
+            "Value": 85,
+            "Response": [
+              {
+                "Action": "EmailAdmin",
+                "Delay": 60
+              }
+            ]
+          }
+        }
+      },
+      "Dashboard": [ "temperature" ]
+    }
+  }
+}
