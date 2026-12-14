@@ -723,8 +723,9 @@ $_deviceGaugePlot = sub {
 
 $_loadConfig = sub {
   my $self = shift;
-  # Load the default configuration from the DATA section.
-  my $config = $default_config;
+  # Start from a copy of the defaults, so the values from the file are not
+  # written into the defaults themselves.
+  my $config = dclone ($default_config);
   # Load the configuration in the provided file.
   open my $fh, '<', $self->{configFile} or
     die "Error: Unable to open configuration file: $!";

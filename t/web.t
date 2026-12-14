@@ -179,8 +179,6 @@ subtest 'not found' => sub {
   is ($codes{$_}, 404, "$_ is not found") foreach (@urls);
 }
 
-# This comes last: until 1.1 is fixed, its device also shows up in the
-# earlier client.
 {
   my $new = client (Seedling => { Type => 'EZO_PH', Name => 'Seedlings' });
   my @codes = map { $new->ua->get ($_)->res->code } ('/', '/device/Seedling');

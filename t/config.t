@@ -51,8 +51,6 @@ sub device {
   return $manager->{config}{Devices}{$device};
 }
 
-# Each manager shares the defaults with the managers before it, so this test
-# must come first, and the later tests give every device its own name.
 subtest 'defaults' => sub {
   my ($manager, @warnings) = manager ({});
   is ($manager->name, 'GrowBot', 'the name');
@@ -63,8 +61,7 @@ subtest 'defaults' => sub {
   is_deeply (\@warnings, [], 'no warnings');
 };
 
-# The config of a running GrowBot.  This comes second, so that the devices
-# loaded by later tests don't show up in its list.
+# The config of a running GrowBot.
 subtest 'the GrowBot config' => sub {
   my ($manager, @warnings) = load ("$FindBin::Bin/data/config.json");
   is_deeply (\@warnings, [], 'no warnings');
@@ -178,17 +175,14 @@ subtest 'unreadable files' => sub {
   like ($@, qr/^Usage:/, 'no file');
 };
 
-# A known bug, as TODO tests outside a subtest, where prove reports them as
-# passing once it is fixed.
-{
+subtest 'separate managers' => sub {
   my ($first) = manager ({
     AppName => 'First', Devices => { 'First RTD' => { Type => 'EZO_RTD' } }
   });
   my ($second) = manager ({});
-  local $TODO = 'each manager still shares the default config (1.1)';
   is ($second->name, 'GrowBot', 'a later manager has the default name');
   ok (!grep ({ $_ eq 'First RTD' } $second->devices),
     "and not the earlier manager's devices");
-}
+};
 
 done_testing;
