@@ -4,7 +4,7 @@ use utf8;
 use v5.14;
 
 use Test::More;
-use UnitConversion qw (convert convertSI);
+use UnitConversion qw (convert convertSI conversionFactors);
 
 binmode Test::More->builder->$_, ':encoding(UTF-8)'
   foreach (qw (output failure_output todo_output));
@@ -239,6 +239,53 @@ subtest 'lookalike characters' => sub {
   is_close (convert (0, "\x{212A}", '°C'), -273.15, 'the kelvin sign for K');
   is_close (convert (0, "\x{2103}", '°F'), 32, 'the degree Celsius sign');
   is_close (convert (32, "\x{2109}", '°C'), 0, 'the degree Fahrenheit sign');
+};
+
+subtest 'conversion factors' => sub {
+  my @known = (
+    ['°C', '°F', 1.8, 32],
+    ['°F', '°C', 5 / 9, -160 / 9],
+    ['K', '°C', 1, -273.15],
+    ['°R', 'K', 5 / 9, 0],
+    ['L/min', 'gal/h', 60 / 3.785411784, 0],
+    ['km', 'm', 1000, 0],
+    ['uS/cm', 'mS/cm', 0.001, 0]
+  );
+  foreach my $k (@known) {
+    my ($from, $to, $scale, $offset) = @$k;
+    my @factors = conversionFactors ($from, $to);
+    ok (close_to ($factors[0], $scale) && close_to ($factors[1], $offset),
+      "$from to $to") or diag "got (@factors), expected ($scale $offset)";
+  }
+  # Compared as numbers, since 1.7999999999999972 prints as 1.8.
+  my ($scale, $offset) = conversionFactors ('°C', '°F');
+  ok ($scale == 1.8 && $offset == 32,
+    'exactly 1.8 and 32, despite rounding in the offset')
+    or diag sprintf "got %.17g and %.17g", $scale, $offset;
+  # The factors agree with convert, and every scale is positive.
+  my @failures;
+  foreach my $q (sort keys %QUANTITIES) {
+    my @units = map { $symbol{$_} } @{$QUANTITIES{$q}};
+    foreach my $a (@units) {
+      foreach my $b (@units) {
+        my ($scale, $offset) = conversionFactors ($a, $b);
+        push @failures, "$a to $b has scale $scale" unless ($scale > 0);
+        foreach my $x (-40, 0, 1.5, 1000) {
+          my $expected = convert ($x, $a, $b);
+          my $got = $scale * $x + $offset;
+          push @failures, "$x $a in $b is $expected, but the factors give $got"
+            unless (close_to ($got, $expected, 1e-9) ||
+              abs ($got - $expected) < 1e-9);
+        }
+      }
+    }
+  }
+  ok (!@failures, 'the factors agree with convert for every pair')
+    or diag_first (@failures);
+  eval { conversionFactors ('m', 'g') };
+  like ($@, qr/^Cannot convert m to g/, 'units that cannot be converted');
+  eval { conversionFactors ('foo', 'm') };
+  like ($@, qr/^Invalid starting unit foo/, 'an unknown unit');
 };
 
 subtest 'errors' => sub {

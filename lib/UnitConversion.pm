@@ -80,6 +80,16 @@ prefix from quecto (q) to quetta (Q) works, as do powers (for example, m³ to
 cm³, or m⁻¹ to cm⁻¹).  Dies if a unit isn't an SI unit, or if the units or
 their powers differ.
 
+=item C<conversionFactors>
+
+Takes two units, and returns the scale and the offset that convert a value
+from the first to the second: C<convert ($value, $unita, $unitb)> is
+C<$scale * $value + $offset>.  Every conversion here is a scale and an
+offset, and every scale is positive.  The offset is nonzero only between
+temperature units with different zeros (for example, °C to °F gives 1.8 and
+32).  Converting many values with the factors is much faster than calling
+C<convert> for each.  Dies as C<convert> does.
+
 =back
 
 =head2 Constants
@@ -683,6 +693,7 @@ use constant PARTSPERMILLION  => 'ppm';
 our @EXPORT_OK = qw (
   convert
   convertSI
+  conversionFactors
   PICOSECOND NANOSECOND MICROSECOND MILLISECOND SECOND MINUTE HOUR DAY WEEK YEAR
   CELSIUS KELVIN FAHRENHEIT RANKINE
   PICOMETRE NANOMETRE MICROMETRE MILLIMETRE CENTIMETRE METRE KILOMETRE
@@ -767,7 +778,6 @@ my $_splitSI;
 my $_isUnit;
 my $_convertSI;
 my $_tableUnit;
-my $_scale;
 my $_minute2second;
 my $_second2minute;
 my $_hour2second;
@@ -1962,13 +1972,17 @@ sub convert {
     $value = $_convertSI->($value, $tb, $unitb) if ($unitb ne $tb);
     return $value;
   }
-  # A quotient converts part by part (for example, L/min to gal/h).
+  # A quotient converts part by part (for example, L/min to gal/h), if no part
+  # has an offset (as °C to °F does).
   my ($topa, $bottoma) = $unita =~ m{^(.+)/([^/]+)$};
   my ($topb, $bottomb) = $unitb =~ m{^(.+)/([^/]+)$};
   if (defined $topa && defined $topb) {
-    my $top = $_scale->($topa, $topb);
-    my $bottom = $_scale->($bottoma, $bottomb);
-    return $value * $top / $bottom if (defined $top && defined $bottom);
+    my ($top, $topOffset) = eval { conversionFactors ($topa, $topb) };
+    my ($bottom, $bottomOffset) =
+      eval { conversionFactors ($bottoma, $bottomb) };
+    return $value * $top / $bottom if (
+      defined $top && defined $bottom && $topOffset == 0 && $bottomOffset == 0
+    );
   }
   die "Invalid starting unit $unita" unless ($_isUnit->($unita));
   die "Invalid ending unit $unitb" unless ($_isUnit->($unitb));
@@ -1982,6 +1996,16 @@ sub convertSI {
     $_normalizeUnit->($unita),
     $_normalizeUnit->($unitb)
   );
+}
+
+sub conversionFactors {
+  my ($unita, $unitb) = @_;
+  my $offset = convert (0, $unita, $unitb);
+  return (convert (1, $unita, $unitb), 0) if ($offset == 0);
+  # The scale is measured over a large step, so that rounding in the offset
+  # doesn't spoil it: over a step of 1, °C to °F gives 1.7999999999999972.
+  my $step = 1e6;
+  return ((convert ($step, $unita, $unitb) - $offset) / $step, $offset);
 }
 
 ## Private methods
@@ -2049,15 +2073,6 @@ $_tableUnit = sub {
   my $base = substr $unit, length $prefix;
   return $base if (defined $CONVERSION{$base});
   return;
-};
-
-# The factor between two units, or nothing if they don't convert or their zeros
-# differ (for example, °C and °F).
-$_scale = sub {
-  my ($unita, $unitb) = @_;
-  my $scale = eval { convert (1, $unita, $unitb) };
-  return unless (defined $scale && convert (0, $unita, $unitb) == 0);
-  return $scale;
 };
 
 # Time conversions.
