@@ -677,6 +677,7 @@ $_deviceHistoryPlot = sub {
       folder => $self->{config}{DataFolder},
       device => $device,
       type => $type,
+      unit => $unit,
       timeZone => $self->{config}{TimeZone},
       xmlTag => 0,
       xlim => [ $start, $end ],

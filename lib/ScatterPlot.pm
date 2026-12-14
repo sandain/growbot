@@ -18,7 +18,10 @@ ScatterPlot
 
 =item C<new>
 
-Returns a new ScatterPlot.
+Returns a new ScatterPlot. The C<unit> option is the unit to plot in: each
+reading is converted to it from the unit on its line, and a reading that
+can't be converted is skipped, with one warning for the plot. Without a
+unit, the readings are plotted as they are.
 
 =item C<close>
 
@@ -84,6 +87,8 @@ use DateTime::Duration;
 use DateTime::Format::ISO8601;
 use Math::BigFloat;
 use POSIX qw (ceil floor fmod);
+use Scalar::Util qw (looks_like_number);
+use UnitConversion qw (conversionFactors);
 
 use constant DEFAULT_WIDTH  => 1000;
 use constant DEFAULT_HEIGHT => 500;
@@ -129,6 +134,7 @@ sub new {
     device => (defined $options{device} ? $options{device} : undef),
     type => (defined $options{type} ? $options{type} : undef),
     folder => (defined $options{folder} ? $options{folder} : undef),
+    unit => (defined $options{unit} ? $options{unit} : ""),
     timeZone => (defined $options{timeZone} ? $options{timeZone} : "UTC"),
     xmlTag => (defined $options{xmlTag} ? $options{xmlTag} : 1),
     title => (defined $options{title} ? $options{title} : undef),
@@ -216,6 +222,12 @@ $_loadData = sub {
   my $end = $self->{xlim}[1];
   die "Unable to calculate start and end dates"
     unless (defined $start && defined $end);
+  # Lines in another unit than the one plotted are converted to it, with each
+  # unit's scale and offset found once, rather than converting each of a
+  # month of lines.
+  my $display = $self->{unit};
+  my %factors;
+  my $skipped = 0;
   # Load the data.
   my $folder = sprintf "%s/%s", $self->{folder}, $self->{device};
   opendir my $dh, $folder or die "Unable to open data directory: $!";
@@ -238,6 +250,19 @@ $_loadData = sub {
         my ($datetime, $measure, $unit) = split /\t/, $line, 3;
         next unless (defined $datetime and $datetime ne "");
         next unless (defined $measure and $measure ne "");
+        $unit //= "";
+        # A plot without a unit, such as pH, shows the values as they are.
+        if ($display ne "" && $unit ne $display) {
+          unless (exists $factors{$unit}) {
+            my @factors = eval { conversionFactors ($unit, $display) };
+            $factors{$unit} = @factors ? \@factors : undef;
+          }
+          unless (defined $factors{$unit} && looks_like_number ($measure)) {
+            $skipped++;
+            next;
+          }
+          $measure = $factors{$unit}[0] * $measure + $factors{$unit}[1];
+        }
         my $measurement;
         eval {
           $measurement = {
@@ -254,6 +279,9 @@ $_loadData = sub {
     }
   }
   close $dh;
+  # One warning for the whole plot, rather than one for each line.
+  warn sprintf "Skipped %d %s readings of %s that can't be shown in %s.\n",
+    $skipped, $self->{type}, $self->{device}, $display if ($skipped);
 };
 
 $_findClosest = sub {
