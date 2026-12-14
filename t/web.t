@@ -152,17 +152,18 @@ subtest 'not found' => sub {
   $t->get_ok ('/device/Tank/history/temperature.png')->status_is (404);
 };
 
-# Known bugs, as TODO tests outside a subtest, where prove reports them as
-# passing once they are fixed.  Only the checks for the bug are TODO.
-
-{
-  my @links = $t->ua->get ('/device/Tank/history/temperature')->res->dom
-    ->find ('a[href^="/"], img[src^="/"]')
+subtest 'links on the history page' => sub {
+  $t->get_ok ('/device/Tank/history/temperature')
+    ->element_exists ('a[href="/device/Tank/history/temperature.svg"]',
+      'the plot links to its SVG');
+  my @links = $t->tx->res->dom->find ('a[href^="/"], img[src^="/"]')
     ->map (sub { $_->attr ('href') // $_->attr ('src') })->uniq->each;
   my @broken = grep { $t->ua->get ($_)->res->code != 200 } @links;
-  local $TODO = 'the plot link is missing /history (1.3)';
-  is_deeply (\@broken, [], 'every link on the history page returns 200');
-}
+  is_deeply (\@broken, [], 'every link returns 200');
+};
+
+# Known bugs, as TODO tests outside a subtest, where prove reports them as
+# passing once they are fixed.  Only the checks for the bug are TODO.
 
 {
   my @urls = qw (
