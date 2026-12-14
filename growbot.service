@@ -8,10 +8,10 @@ Group=growbot
 # The I2C bus, /dev/i2c-1, belongs to the i2c group.
 SupplementaryGroups=i2c
 WorkingDirectory=/opt/growbot
-PIDFile=/opt/growbot/growbot.pid
 ExecStart=/opt/growbot/growbot
-ExecReload=/opt/growbot/growbot
-KillMode=process
+# SIGTERM goes to the main process, which stops its device processes; any
+# left over are then killed.
+KillMode=mixed
 
 [Install]
 WantedBy=multi-user.target
