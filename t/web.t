@@ -179,12 +179,32 @@ subtest 'not found' => sub {
   is ($codes{$_}, 404, "$_ is not found") foreach (@urls);
 }
 
-{
-  my $new = client (Seedling => { Type => 'EZO_PH', Name => 'Seedlings' });
-  my @codes = map { $new->ua->get ($_)->res->code } ('/', '/device/Seedling');
-  local $TODO = 'pages fail without a reading (1.2)';
-  is ($codes[0], 200, 'the dashboard loads with a device without readings');
-  is ($codes[1], 200, "and so does that device's page");
-}
+subtest 'devices without readings or gauges' => sub {
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  # Bench has a reading, but its gauge isn't drawn yet.
+  reading ('Bench', 'temperature', "2026-12-11T12:00:00Z\t18.5\t°C");
+  my $new = client (
+    Seedling => { Type => 'EZO_PH', Name => 'Seedlings' },
+    Bench => { Type => 'EZO_RTD', Name => 'Bench' }
+  );
+  $new->get_ok ('/')->status_is (200)
+    ->content_like (qr{<p class="text-center text-muted">No reading yet</p>})
+    ->content_like (qr{<p class="text-center">18\.5 °C</p>},
+      'the reading where the gauge is missing');
+  foreach my $page (qw (
+    /device/Seedling /device/Seedling/current /device/Seedling/history
+    /device/Seedling/history/ph
+  )) {
+    $new->get_ok ($page)->status_is (200)
+      ->content_like (qr{<h3>pH: No reading yet</h3>});
+  }
+  $new->get_ok ('/device/Seedling.json')->status_is (200)
+    ->json_is ('/measurements/ph' => {
+      type => 'pH', date => undef, time => undef, measure => undef,
+      unit => undef
+    });
+  is_deeply (\@warnings, [], 'no warnings');
+};
 
 done_testing;

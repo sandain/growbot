@@ -190,6 +190,18 @@ $_registerHelpers = sub {
     };
     if (defined $config->{Devices}{$name}{Actions}{Measure}{Type}) {
       foreach my $m (keys %{$config->{Devices}{$name}{Actions}{Measure}{Type}}) {
+        # There is no file until the first reading, so leave the reading
+        # empty.
+        unless (-e "$folder/$m.txt") {
+          $data->{measurements}{$m} = {
+            "type"    => $config->{Devices}{$name}{Actions}{Measure}{Type}{$m}{Name},
+            "date"    => undef,
+            "time"    => undef,
+            "measure" => undef,
+            "unit"    => undef
+          };
+          next;
+        }
         open my $fh, '<', "$folder/$m.txt" or
           die "Can't open file $folder/$m.txt: $!";
         my $measure = join "", <$fh>;

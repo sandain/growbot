@@ -7,8 +7,12 @@
     <h1><%= $device->{name} %></h1>
     <h2>Driver: <%= $device->{driver} %></h2>
     <h2>Type: <%= $device->{type} %></h2>
+    % if (defined $m->{measure}) {
     <h3><%= sprintf "%s: %s %s", $m->{type}, $m->{measure}, $m->{unit} %></h3>
     <h3><%= sprintf "Last measurement: %s %s", $m->{date}, $m->{time} %></h3>
+    % } else {
+    <h3><%= $m->{type} %>: No reading yet</h3>
+    % }
     <a href="/device/<%= $name %>/<%= $type %>.svg">
       <figure class="figure w-100">
         <img src="/device/<%= $name %>/history/<%= $type %>.svg"/>

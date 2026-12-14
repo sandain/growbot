@@ -17,13 +17,20 @@
               <h6 class="card-subtitle text-center text-muted">
                 <a href="/device/<%= $device %>/history/<%= $type %>"><%= $m->{type} %></a>
               </h6>
+              % my $gauge = current ($device, $type, "svg", 20);
+              % if (defined $gauge) {
               <a href="/device/<%= $device %>/history/<%= $type %>.svg">
                 <div class="text-center">
                   <figure class="figure w-90">
-                    <%== current ($device, $type, "svg", 20) %>
+                    <%== $gauge %>
                   </figure>
                 </div>
               </a>
+              % } elsif (defined $m->{measure}) {
+              <p class="text-center"><%= "$m->{measure} $m->{unit}" %></p>
+              % } else {
+              <p class="text-center text-muted">No reading yet</p>
+              % }
             </div>
           </div>
         </div>
