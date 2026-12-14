@@ -30,6 +30,14 @@ dedicated subprocess that owns the device driver exclusively.
 Closes the GrowBot device input/output. Signals all device
 subprocesses to exit and waits for them to finish.
 
+=item C<currentReading>
+
+Takes a device and one of its measurement types, and returns the latest
+reading as { time, value, unit }, converted to the type's display unit, or
+undef if there is no reading yet. The value is undef if the reading was
+skipped. A type without a unit, such as pH, is returned as read. Dies if the
+device has no such type, or if the reading can't be converted.
+
 =back
 
 =head1 DEPENDENCIES
@@ -93,7 +101,9 @@ use DateTime;
 use File::Path qw (make_path);
 use IO::Socket;
 use POSIX qw (WNOHANG);
+use Scalar::Util qw (looks_like_number);
 use Storable qw (dclone);
+use UnitConversion qw (convert);
 
 use Device::Bosch280;
 use Device::AtlasScientific;
@@ -532,6 +542,38 @@ sub devices {
   return keys %{$self->{config}->{Devices}};
 }
 
+sub currentReading {
+  my $self = shift;
+  my ($device, $type) = @_;
+  my $devices = $self->{config}{Devices};
+  die "Unknown measurement $type of device $device\n" unless (
+    exists $devices->{$device} &&
+    exists $devices->{$device}{Actions}{Measure}{Type}{$type}
+  );
+  my $file = sprintf "%s/%s/%s.txt", $self->{config}{DataFolder}, $device, $type;
+  # There is no file until the first reading.
+  open my $fh, '<', $file or return;
+  my $line = <$fh>;
+  $fh->close;
+  return unless (defined $line && $line =~ /\S/);
+  $line =~ s/[\r\n]+\z//;
+  my ($time, $value, $unit) = split /\t/, $line, -1;
+  # A skipped reading has an empty value.
+  $value = undef unless (defined $value && length $value);
+  $unit //= '';
+  my $display = $devices->{$device}{Actions}{Measure}{Type}{$type}{Unit} // '';
+  # A measurement without a unit, such as pH, is shown as it is.
+  if (defined $value && $display ne '' && $unit ne $display) {
+    die "Reading of $device $type is not a number: $value\n"
+      unless (looks_like_number ($value));
+    my $converted = eval { convert ($value, $unit, $display) };
+    die "Unable to convert $device $type from '$unit' to '$display'\n"
+      unless (defined $converted);
+    $value = $converted;
+  }
+  return { time => $time, value => $value, unit => $display };
+}
+
 ## Private methods.
 
 $_deviceCalibrate = sub {
@@ -687,25 +729,25 @@ $_deviceGaugePlot = sub {
     my $format = "%s";
     $format = $config->{Actions}{Measure}{Type}{$type}{Format}
       if (defined $config->{Actions}{Measure}{Type}{$type}{Format});
-    # Read the last measured value. Skip if the file does not yet
-    # exist (e.g. on first run before Measure has completed).
-    my $recentfile = sprintf "%s/%s.txt", $folder, $type;
-    unless (-s $recentfile) {
+    # Read the last measured value, in the display unit. Skip if there is
+    # no reading yet (e.g. on first run before Measure has completed), or
+    # if it can't be converted.
+    my $reading = eval { $self->currentReading ($device, $type) };
+    if ($@) {
+      warn sprintf "Skipping GaugePlot for %s/%s: %s", $device, $type, $@;
+      next;
+    }
+    unless (defined $reading) {
       warn sprintf "Skipping GaugePlot for %s/%s: no data file yet.\n",
         $device, $type;
       next;
     }
-    open my $recentfh, '<', $recentfile
-      or do { warn "Can't read sensor data: $!\n"; next };
-    my $line = <$recentfh>;
-    $recentfh->close;
-    my (undef, $value) = split "\t", $line;
     # Create a gauge plot.
     my $painter = GaugePlot->new (
       title => $name,
       desc => $desc,
       xmlTag => 0,
-      value => sprintf ($format, $value),
+      value => sprintf ($format, $reading->{value} // ''),
       unit => $unit,
       lim => [$min,$max],
       warnLim => [$warnMin,$warnMax],
