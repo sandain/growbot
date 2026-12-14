@@ -243,11 +243,11 @@ $_registerHelpers = sub {
   });
 
   # Helper: device
-  # Return device data as a JSON string.
+  # Return device data as a JSON string, with each measurement's latest
+  # reading in its display unit and format.
   $self->helper ('device' => sub {
     my ($c, $name) = @_;
     my $config = $dm->{config};
-    my $folder  = sprintf "%s/%s", $dm->dataFolder, $name;
     my $data = {
       "name"      => $config->{Devices}{$name}{Name},
       "driver"    => $config->{Devices}{$name}{Driver},
@@ -256,11 +256,19 @@ $_registerHelpers = sub {
     };
     if (defined $config->{Devices}{$name}{Actions}{Measure}{Type}) {
       foreach my $m (keys %{$config->{Devices}{$name}{Actions}{Measure}{Type}}) {
-        # There is no file until the first reading, so leave the reading
-        # empty.
-        unless (-e "$folder/$m.txt") {
+        my $settings = $config->{Devices}{$name}{Actions}{Measure}{Type}{$m};
+        # The latest reading, in the display unit.
+        my $reading = eval { $dm->currentReading ($name, $m) };
+        if (my $error = $@) {
+          # Mojolicious turns a die into an exception object, with context.
+          $error = $error->message if (ref $error);
+          $c->app->log->warn ("Unable to show $name $m: $error");
+        }
+        # There is no reading until the first measurement, or none that can
+        # be shown, so leave the reading empty.
+        unless (defined $reading) {
           $data->{measurements}{$m} = {
-            "type"    => $config->{Devices}{$name}{Actions}{Measure}{Type}{$m}{Name},
+            "type"    => $settings->{Name},
             "date"    => undef,
             "time"    => undef,
             "measure" => undef,
@@ -268,26 +276,24 @@ $_registerHelpers = sub {
           };
           next;
         }
-        open my $fh, '<', "$folder/$m.txt" or
-          die "Can't open file $folder/$m.txt: $!";
-        my $measure = join "", <$fh>;
-        close $fh;
-        $measure =~ s/[\r\n]+//;
-        my @measure = split /\t/, $measure;
         my ($date, $time);
         eval {
-          my $dt = DateTime::Format::ISO8601->parse_datetime ($measure[0]);
+          my $dt = DateTime::Format::ISO8601->parse_datetime ($reading->{time});
           $dt->set_time_zone ($config->{TimeZone});
           $date = $dt->ymd;
           $time = $dt->hms;
         } or printf STDERR "Error: Unable to parse datetime '%s'.\n%s",
-          $measure[0], $@;
+          $reading->{time}, $@;
+        # A skipped reading has no value to format.
+        my $value = $reading->{value};
+        $value = sprintf ($settings->{Format}, $value)
+          if (defined $value && defined $settings->{Format});
         $data->{measurements}{$m} = {
-          "type"    => $config->{Devices}{$name}{Actions}{Measure}{Type}{$m}{Name},
+          "type"    => $settings->{Name},
           "date"    => $date,
           "time"    => $time,
-          "measure" => $measure[1],
-          "unit"    => ($measure[2] // "")
+          "measure" => $value,
+          "unit"    => $reading->{unit}
         };
       }
     }

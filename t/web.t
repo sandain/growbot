@@ -128,20 +128,20 @@ subtest 'device page' => sub {
     ->text_is (h1 => 'Reservoir')
     ->content_like (qr{<h2>Driver: AtlasScientific</h2>})
     ->content_like (qr{<h2>Type: EZO_RTD</h2>})
-    ->content_like (qr{<h3>Temperature: 21\.5 °C</h3>})
+    ->content_like (qr{<h3>Temperature: 21 °C</h3>})
     ->content_like (qr{<h3>Last measurement: 2026-12-11 05:00:00</h3>},
       'the time in the configured time zone')
     ->element_exists ('img[src="/device/Tank/history/temperature.svg"]');
   $t->get_ok ('/device/Air')->status_is (200)
-    ->content_like (qr{<h3>Humidity: 55\.0 %</h3>})
-    ->content_like (qr{<h3>Pressure: 1013\.2 hPa</h3>})
-    ->content_like (qr{<h3>Temperature: 19\.25 °C</h3>});
+    ->content_like (qr{<h3>Humidity: 55 %</h3>})
+    ->content_like (qr{<h3>Pressure: 1013 hPa</h3>})
+    ->content_like (qr{<h3>Temperature: 19 °C</h3>});
   $t->get_ok ('/device/Tank/current')->status_is (200)
     ->element_exists ('img[src="/device/Tank/current/temperature.svg"]');
   $t->get_ok ('/device/Tank/history')->status_is (200)
     ->element_exists ('img[src="/device/Tank/history/temperature.svg"]');
   $t->get_ok ('/device/Tank/history/temperature')->status_is (200)
-    ->content_like (qr{<h3>Temperature: 21\.5 °C</h3>});
+    ->content_like (qr{<h3>Temperature: 21 °C</h3>});
 };
 
 subtest 'device JSON' => sub {
@@ -153,7 +153,7 @@ subtest 'device JSON' => sub {
     ->json_is ('/dashboard' => ['temperature'])
     ->json_is ('/measurements/temperature' => {
       type => 'Temperature', date => '2026-12-11', time => '05:00:00',
-      measure => '21.5', unit => '°C'
+      measure => '21', unit => '°C'
     });
 };
 
@@ -173,7 +173,7 @@ subtest 'current readings' => sub {
       { time => '2026-12-11T12:00:00Z', value => 55, unit => '%' })
     ->json_has ('/pressure')->json_has ('/temperature');
   $t->get_ok ('/device/Tank/current/temperature')->status_is (200)
-    ->content_like (qr{<h3>Temperature: 21\.5 °C</h3>})
+    ->content_like (qr{<h3>Temperature: 21 °C</h3>})
     ->element_exists ('a[href="/device/Tank/history/temperature"]')
     ->element_exists ('img[src="/device/Tank/current/temperature.svg"]');
 };
@@ -257,6 +257,49 @@ subtest 'unknown devices, measurements, and plots' => sub {
   is_deeply (\@warnings, [], 'no warnings');
 };
 
+subtest 'readings in the display unit' => sub {
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  my $t = "2026-12-11T12:00:00Z";
+  reading ('Warm', 'temperature', "$t\t21.5\t°C");
+  reading ('Damp', 'humidity', "$t\t55\t%");
+  reading ('Acid', 'ph', "$t\t6.02\tpH");
+  my $units = client (
+    Warm => {
+      Type => 'EZO_RTD', Limits => { temperature => { Unit => { Value => '°F' } } }
+    },
+    Damp => {
+      Type => 'BME280', Limits => { humidity => { Unit => { Value => '°F' } } }
+    },
+    Acid => { Type => 'EZO_PH' }
+  );
+  # Collect what the app logs, rather than printing it.
+  my @logged;
+  my $log = $units->app->log;
+  $log->level ('warn');
+  $log->unsubscribe ('message');
+  $log->on (message => sub { my ($log, $level, @lines) = @_; push @logged, @lines });
+  $units->get_ok ('/device/Warm')->status_is (200)
+    ->content_like (qr{<h3>Temperature: 70 °F</h3>},
+      '21.5 °C in °F, in the format for the type');
+  $units->get_ok ('/device/Warm.json')->status_is (200)
+    ->json_is ('/measurements/temperature/measure' => '70')
+    ->json_is ('/measurements/temperature/unit' => '°F');
+  $units->get_ok ('/')->status_is (200)
+    ->content_like (qr{<p class="text-center">70 °F</p>},
+      'on the dashboard, where the gauge is missing');
+  $units->get_ok ('/device/Acid')->status_is (200)
+    ->content_like (qr{<h3>pH: 6\.02 </h3>}, 'pH is shown as read');
+  @logged = ();
+  $units->get_ok ('/device/Damp')->status_is (200)
+    ->content_like (qr{<h3>Humidity: No reading yet</h3>},
+      'a reading that cannot be converted is not shown');
+  is_deeply (\@logged,
+    ["Unable to show Damp humidity: Unable to convert Damp humidity from '%' to '°F'\n"],
+    'and is logged');
+  is_deeply (\@warnings, [], 'no warnings');
+};
+
 subtest 'devices without readings or gauges' => sub {
   my @warnings;
   local $SIG{__WARN__} = sub { push @warnings, @_ };
@@ -268,7 +311,7 @@ subtest 'devices without readings or gauges' => sub {
   );
   $new->get_ok ('/')->status_is (200)
     ->content_like (qr{<p class="text-center text-muted">No reading yet</p>})
-    ->content_like (qr{<p class="text-center">18\.5 °C</p>},
+    ->content_like (qr{<p class="text-center">18 °C</p>},
       'the reading where the gauge is missing');
   foreach my $page (qw (
     /device/Seedling /device/Seedling/current /device/Seedling/history
