@@ -5,6 +5,8 @@ Documentation=https://github.com/sandain/growbot
 [Service]
 User=growbot
 Group=growbot
+# The I2C bus, /dev/i2c-1, belongs to the i2c group.
+SupplementaryGroups=i2c
 WorkingDirectory=/opt/growbot
 PIDFile=/opt/growbot/growbot.pid
 ExecStart=/opt/growbot/growbot
