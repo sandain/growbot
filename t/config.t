@@ -178,15 +178,17 @@ subtest 'unreadable files' => sub {
   like ($@, qr/^Usage:/, 'no file');
 };
 
-subtest 'separate managers' => sub {
-  local $TODO = 'each manager still shares the default config';
+# A known bug, as TODO tests outside a subtest, where prove reports them as
+# passing once it is fixed.
+{
   my ($first) = manager ({
     AppName => 'First', Devices => { 'First RTD' => { Type => 'EZO_RTD' } }
   });
   my ($second) = manager ({});
+  local $TODO = 'each manager still shares the default config (1.1)';
   is ($second->name, 'GrowBot', 'a later manager has the default name');
   ok (!grep ({ $_ eq 'First RTD' } $second->devices),
     "and not the earlier manager's devices");
-};
+}
 
 done_testing;
