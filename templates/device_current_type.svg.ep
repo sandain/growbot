@@ -1,2 +1,2 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-%== current ($name, $type, "svg", 0);
+%== $svg;

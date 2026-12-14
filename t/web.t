@@ -238,23 +238,24 @@ subtest 'links on the history page' => sub {
   is_deeply (\@broken, [], 'every link returns 200');
 };
 
-# Known bugs, as TODO tests outside a subtest, where prove reports them as
-# passing once they are fixed.  Only the checks for the bug are TODO.
-
-{
-  my @urls = qw (
-    /device/Nosuch /device/Nosuch.json /device/Tank/history/nosuch
-    /device/Tank/history/nosuch.svg /device/Air/current/pressure.svg
-  );
-  my %codes;
-  {
-    # Until then, the templates warn about the missing values.
-    local $SIG{__WARN__} = sub {};
-    %codes = map { $_ => $t->ua->get ($_)->res->code } @urls;
+subtest 'unknown devices, measurements, and plots' => sub {
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  foreach my $url (qw (
+    /device/Nosuch /device/Nosuch.json /device/Nosuch/current
+    /device/Nosuch/current.json /device/Nosuch/history
+    /device/Nosuch/history.json /device/Nosuch/current/temperature.json
+    /device/Tank/current/nosuch /device/Tank/current/nosuch.json
+    /device/Tank/current/nosuch.txt /device/Tank/current/nosuch.svg
+    /device/Tank/history/nosuch /device/Tank/history/nosuch.json
+    /device/Tank/history/nosuch.svg /device/Tank/history/nosuch.txt?days=x
+    /device/Air/current/pressure.svg
+  )) {
+    $t->get_ok ($url)->status_is (404, "$url is not found")
+      ->content_like (qr/Content not found: 404/);
   }
-  local $TODO = 'unknown devices and types return 200 (1.8)';
-  is ($codes{$_}, 404, "$_ is not found") foreach (@urls);
-}
+  is_deeply (\@warnings, [], 'no warnings');
+};
 
 subtest 'devices without readings or gauges' => sub {
   my @warnings;
@@ -289,6 +290,10 @@ subtest 'devices without readings or gauges' => sub {
     ->json_is ('' => []);
   $new->get_ok ('/device/Seedling/history/ph.txt')->status_is (200)
     ->content_is ('');
+  # Plots not drawn yet.
+  $new->get_ok ('/device/Seedling/current/ph.svg')->status_is (404);
+  $new->get_ok ('/device/Seedling/history/ph.svg')->status_is (404);
+  $new->get_ok ('/device/Bench/current/temperature.svg')->status_is (404);
   is_deeply (\@warnings, [], 'no warnings');
 };
 

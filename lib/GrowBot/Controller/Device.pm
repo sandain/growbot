@@ -11,7 +11,9 @@ GrowBot::Controller::Device
 =head1 DESCRIPTION
 
 Controller for GrowBot device pages, providing views of current readings
-and historical data for each device.
+and historical data for each device. Each action returns 404 Not Found if the
+device isn't configured, if the device has no such measurement type, or if an
+SVG plot hasn't been drawn yet.
 
 =head2 Actions
 
@@ -95,6 +97,32 @@ use Mojo::Base 'Mojolicious::Controller';
 use constant DEFAULT_DAYS => 1;
 use constant MAX_DAYS => 31;
 
+# Whether the URL names a configured device and, if it names a measurement,
+# one the device has.
+my $_known = sub {
+  my $self = shift;
+  my $name = $self->stash ('name');
+  my $type = $self->stash ('type');
+  my $devices = $self->gb_config->{Devices};
+  return 0 unless (exists $devices->{$name});
+  return 1 unless (defined $type);
+  return defined $devices->{$name}{Actions}{Measure}{Type}{$type};
+};
+
+# Stash the SVG plot drawn by the given helper, current or history, when the
+# format is svg.  Returns false if the plot hasn't been drawn yet.
+my $_plot = sub {
+  my $self = shift;
+  my ($helper) = @_;
+  return 1 unless ($self->stash ('format') eq 'svg');
+  my $svg = $self->helpers->$helper (
+    $self->stash ('name'), $self->stash ('type'), 'svg', 0
+  );
+  return 0 unless (defined $svg);
+  $self->stash (svg => $svg);
+  return 1;
+};
+
 =head2 Actions
 
 =head3 show
@@ -105,6 +133,7 @@ use constant MAX_DAYS => 31;
 
 sub show {
   my $self = shift;
+  return $self->reply->not_found unless ($self->$_known);
   $self->render (template => 'device');
 }
 
@@ -116,6 +145,7 @@ sub show {
 
 sub current {
   my $self = shift;
+  return $self->reply->not_found unless ($self->$_known);
   $self->render (template => 'device_current');
 }
 
@@ -127,6 +157,8 @@ sub current {
 
 sub current_type {
   my $self = shift;
+  return $self->reply->not_found
+    unless ($self->$_known && $self->$_plot ('current'));
   $self->render (template => 'device_current_type');
 }
 
@@ -138,6 +170,7 @@ sub current_type {
 
 sub history {
   my $self = shift;
+  return $self->reply->not_found unless ($self->$_known);
   $self->render (template => 'device_history');
 }
 
@@ -149,6 +182,8 @@ sub history {
 
 sub history_type {
   my $self = shift;
+  return $self->reply->not_found
+    unless ($self->$_known && $self->$_plot ('history'));
   # The readings as JSON or text cover the number of days in ?days=.
   if (grep { $_ eq $self->stash ('format') } ('json', 'txt')) {
     my $days = $self->param ('days') // DEFAULT_DAYS;
