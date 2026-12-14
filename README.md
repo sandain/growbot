@@ -27,6 +27,8 @@ change settings or control devices.
     - A dashboard, and a page for each device with its current and historical
       readings.
     - Each device's readings are also available as JSON, SVG plots, or text.
+      The history as JSON or text covers the last day, or up to 31 days with
+      `?days=`, for example `/device/<name>/history/<type>.json?days=7`.
 * Unit conversion
     - `UnitConversion` converts between SI and US customary units, but isn't
       used by the web interface yet.

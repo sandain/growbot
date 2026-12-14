@@ -1,1 +1,4 @@
-%== current ($name, $type, "txt", 0);
+% my $r = reading ($name, $type);
+% if (defined $r) {
+<%= join "\t", $r->{time}, $r->{value} // '', $r->{unit} %>
+% }

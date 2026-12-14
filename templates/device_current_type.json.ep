@@ -1,1 +1,2 @@
-%== current ($name, $type, "json", 0);
+% use Mojo::JSON qw (to_json);
+%== to_json (json_reading (reading ($name, $type)));

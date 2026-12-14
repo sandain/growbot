@@ -1,1 +1,20 @@
 % layout 'default';
+% use Mojo::JSON qw (from_json);
+% my $device = from_json device ($name);
+% my $m = $device->{measurements}{$type};
+% title sprintf "%s - %s", $name, $m->{type};
+% content_for description => sprintf "Current %s from device %s", $m->{type}, $name;
+    <h1><%= $device->{name} %></h1>
+    <h2>Driver: <%= $device->{driver} %></h2>
+    <h2>Type: <%= $device->{type} %></h2>
+    % if (defined $m->{measure}) {
+    <h3><%= sprintf "%s: %s %s", $m->{type}, $m->{measure}, $m->{unit} %></h3>
+    <h3><%= sprintf "Last measurement: %s %s", $m->{date}, $m->{time} %></h3>
+    % } else {
+    <h3><%= $m->{type} %>: No reading yet</h3>
+    % }
+    <a href="/device/<%= $name %>/history/<%= $type %>">
+      <figure class="figure w-100">
+        <img src="/device/<%= $name %>/current/<%= $type %>.svg"/>
+      </figure>
+    </a>

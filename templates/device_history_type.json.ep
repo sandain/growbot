@@ -1,1 +1,2 @@
-%== history ($name, $type, "json", 0);
+% use Mojo::JSON qw (to_json);
+%== to_json ([ map { json_reading ($_) } @{readings ($name, $type, $days)} ]);

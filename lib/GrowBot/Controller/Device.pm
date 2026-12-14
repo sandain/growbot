@@ -35,7 +35,9 @@ Renders the history for a device.
 
 =item C<history_type>
 
-Renders the history for a specific device action type.
+Renders the history for a specific device action type. As JSON or text, it
+lists the readings of the last C<days> days, given as a query parameter: 1 by
+default, and at most 31.
 
 =back
 
@@ -87,6 +89,11 @@ Email sandain@hotmail.com
 package GrowBot::Controller::Device;
 
 use Mojo::Base 'Mojolicious::Controller';
+
+# The period of the history readings, in days: the default and the maximum.
+# The maximum matches the month shown in the history plot.
+use constant DEFAULT_DAYS => 1;
+use constant MAX_DAYS => 31;
 
 =head2 Actions
 
@@ -142,6 +149,16 @@ sub history {
 
 sub history_type {
   my $self = shift;
+  # The readings as JSON or text cover the number of days in ?days=.
+  if (grep { $_ eq $self->stash ('format') } ('json', 'txt')) {
+    my $days = $self->param ('days') // DEFAULT_DAYS;
+    return $self->render (
+      text => sprintf ("days must be a whole number from 1 to %d\n", MAX_DAYS),
+      format => 'txt',
+      status => 400
+    ) unless ($days =~ /^\d+\z/ && $days >= 1 && $days <= MAX_DAYS);
+    $self->stash (days => $days);
+  }
   $self->render (template => 'device_history_type');
 }
 

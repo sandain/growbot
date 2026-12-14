@@ -80,6 +80,8 @@ use Mojo::Base 'Mojolicious', -signatures;
 use Mojo::JSON qw (to_json);
 use DateTime;
 use DateTime::Format::ISO8601;
+use Scalar::Util qw (looks_like_number);
+use Time::Local qw (timegm);
 
 use GrowBot::Model::DeviceManager;
 
@@ -88,6 +90,8 @@ has 'device_manager';
 # Private methods. Defined below.
 my $_registerHelpers;
 my $_registerRoutes;
+my $_parseReading;
+my $_epoch;
 
 ## Public methods.
 
@@ -143,13 +147,14 @@ $_registerHelpers = sub {
   });
 
   # Helper: current
-  # Return current measurement for a given device and measurement type.
+  # Return the gauge plot for a given device and measurement type.  Only
+  # SVG plots are drawn; the readings come from the reading helper.
   $self->helper ('current' => sub {
     my ($c, $device, $measurement, $type, $indent) = @_;
     # Sanity check arguments.
     return unless (grep { $_ eq $device } $dm->devices);
     return unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
-    return unless (grep { $_ eq $type } ("txt", "json", "html", "svg"));
+    return unless ($type eq "svg");
     my $filepath = sprintf "%s/%s/%s-gauge.%s",
       $dm->dataFolder, $device, $measurement, $type;
     return unless (-s $filepath);
@@ -160,13 +165,14 @@ $_registerHelpers = sub {
   });
 
   # Helper: history
-  # Return measurement history for a given device and measurement type.
+  # Return the history plot for a given device and measurement type.  Only
+  # SVG plots are drawn; the readings come from the readings helper.
   $self->helper ('history' => sub {
     my ($c, $device, $measurement, $type, $indent) = @_;
     # Sanity check arguments.
     return unless (grep { $_ eq $device } $dm->devices);
     return unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
-    return unless (grep { $_ eq $type } ("txt", "json", "html", "svg"));
+    return unless ($type eq "svg");
     my $filepath = sprintf "%s/%s/%s-history.%s",
       $dm->dataFolder, $device, $measurement, $type;
     return unless (-s $filepath);
@@ -174,6 +180,66 @@ $_registerHelpers = sub {
     my $data = join " " x $indent, <$fh>;
     close $fh;
     return $data;
+  });
+
+  # Helper: reading
+  # Return the latest reading for a given device and measurement type, as
+  # { time, value, unit }, or undef if there is none.
+  $self->helper ('reading' => sub {
+    my ($c, $device, $measurement) = @_;
+    return unless (grep { $_ eq $device } $dm->devices);
+    return unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
+    my $file = sprintf "%s/%s/%s.txt", $dm->dataFolder, $device, $measurement;
+    open my $fh, '<', $file or return;
+    my $line = <$fh>;
+    close $fh;
+    return $self->$_parseReading ($line);
+  });
+
+  # Helper: readings
+  # Return the readings of the last given number of days for a given device
+  # and measurement type, oldest first.
+  $self->helper ('readings' => sub {
+    my ($c, $device, $measurement, $days) = @_;
+    return [] unless (grep { $_ eq $device } $dm->devices);
+    return [] unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
+    my $now = DateTime->now (time_zone => $dm->timeZone);
+    my $start = $now->clone->subtract (days => $days);
+    my $since = $start->epoch;
+    # Each day's readings are in their own file, named by the date in the
+    # configured time zone.
+    my @readings;
+    for (
+      my $date = $start->clone->truncate (to => 'day');
+      $date <= $now;
+      $date->add (days => 1)
+    ) {
+      my $file = sprintf "%s/%s/%s-%s.txt",
+        $dm->dataFolder, $device, $measurement, $date->ymd;
+      open my $fh, '<', $file or next;
+      while (my $line = <$fh>) {
+        my $reading = $self->$_parseReading ($line) or next;
+        my $epoch = $self->$_epoch ($reading->{time});
+        push @readings, $reading if (defined $epoch && $epoch >= $since);
+      }
+      close $fh;
+    }
+    return \@readings;
+  });
+
+  # Helper: json_reading
+  # Return a reading as it is sent in JSON: the value as a number, and every
+  # field null when there is no reading.
+  $self->helper ('json_reading' => sub {
+    my ($c, $reading) = @_;
+    return { time => undef, value => undef, unit => undef }
+      unless (defined $reading);
+    my $value = $reading->{value};
+    return {
+      time => $reading->{time},
+      value => (looks_like_number ($value) ? 0 + $value : undef),
+      unit => $reading->{unit}
+    };
   });
 
   # Helper: device
@@ -275,6 +341,37 @@ $_registerRoutes = sub {
     '/device/:name/history/:type',
     [format => ['html', 'json', 'svg', 'txt']]
   )->to ('Device#history_type', format => 'html');
+};
+
+# Split a line of a data file, "time TAB value TAB unit", into a reading.
+# An empty value, written for a skipped measurement, is undef.
+$_parseReading = sub {
+  my $self = shift;
+  my ($line) = @_;
+  return unless (defined $line);
+  $line =~ s/[\r\n]+\z//;
+  my ($time, $value, $unit) = split /\t/, $line, -1;
+  return unless (defined $time && length $time);
+  return {
+    time => $time,
+    value => ((defined $value && length $value) ? $value : undef),
+    unit => $unit // ""
+  };
+};
+
+# The epoch seconds of an RFC 3339 time, as written in the data files.
+# Parsing with DateTime would be too slow for a month of readings.
+$_epoch = sub {
+  my $self = shift;
+  my ($time) = @_;
+  my ($y, $mo, $d, $h, $mi, $s, $zone) = $time =~
+    /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)\z/i
+    or return;
+  my $epoch = timegm ($s, $mi, $h, $d, $mo - 1, $y);
+  return $epoch if (uc $zone eq 'Z');
+  my ($sign, $oh, $om) = $zone =~ /^([+-])(\d\d):(\d\d)\z/;
+  my $offset = ($oh * 60 + $om) * 60;
+  return $sign eq '+' ? $epoch - $offset : $epoch + $offset;
 };
 
 1;

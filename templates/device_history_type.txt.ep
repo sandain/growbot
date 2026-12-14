@@ -1,1 +1,3 @@
-%== history ($name, $type, "txt", 0);
+% foreach my $r (@{readings ($name, $type, $days)}) {
+<%= join "\t", $r->{time}, $r->{value} // '', $r->{unit} %>
+% }

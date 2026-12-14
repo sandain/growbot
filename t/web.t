@@ -14,6 +14,7 @@ BEGIN {
   }
 }
 
+use DateTime;
 use File::Temp qw (tempdir);
 use Mojo::File qw (path);
 use Mojo::JSON qw (encode_json);
@@ -59,7 +60,33 @@ sub plot {
   );
 }
 
+# Readings in the day files, given as [hours ago, value, unit], oldest first.
+# Returns their times.  As growbot does, the times and the file names are in
+# the configured time zone.
+sub day_readings {
+  my ($device, $type, @readings) = @_;
+  my $now = DateTime->now (time_zone => 'America/Denver');
+  my @times;
+  foreach my $r (@readings) {
+    my ($hours, $value, $unit) = @$r;
+    my $time = $now->clone->subtract (hours => $hours);
+    my $file = $data->child ($device)->make_path
+      ->child (sprintf "%s-%s.txt", $type, $time->ymd);
+    open my $fh, '>>:encoding(UTF-8)', $file or die "Unable to write $file: $!";
+    print $fh join ("\t", $time->rfc3339, $value, $unit), "\n";
+    close $fh;
+    push @times, $time->rfc3339;
+  }
+  return @times;
+}
+
 reading ('Tank', 'temperature', "2026-12-11T12:00:00Z\t21.5\t°C");
+# The reading two hours ago was skipped, so its value is empty.  The one 20
+# hours ago is in the last day only if the time zone offset is read right.
+my @history = day_readings ('Tank', 'temperature',
+  [24 * 40, '19.0', '°C'], [72, '20.50', '°C'], [30, '20.3', '°C'],
+  [20, '20.8', '°C'], [2, '', '°C'], [1, '21.0', '°C']
+);
 reading ('Air', 'temperature', "2026-12-11T12:00:00Z\t19.25\t°C");
 reading ('Air', 'pressure', "2026-12-11T12:00:00Z\t1013.2\thPa");
 reading ('Air', 'humidity', "2026-12-11T12:00:00Z\t55.0\t%");
@@ -128,6 +155,55 @@ subtest 'device JSON' => sub {
       type => 'Temperature', date => '2026-12-11', time => '05:00:00',
       measure => '21.5', unit => '°C'
     });
+};
+
+subtest 'current readings' => sub {
+  my $tank = { time => '2026-12-11T12:00:00Z', value => 21.5, unit => '°C' };
+  $t->get_ok ('/device/Tank/current/temperature.json')->status_is (200)
+    ->content_type_like (qr{^application/json})
+    ->json_is ('' => $tank)
+    ->content_like (qr/"value":21\.5\b/, 'the value is a number');
+  $t->get_ok ('/device/Tank/current/temperature.txt')->status_is (200)
+    ->content_type_like (qr{^text/plain})
+    ->content_is ("2026-12-11T12:00:00Z\t21.5\t°C\n");
+  $t->get_ok ('/device/Tank/current.json')->status_is (200)
+    ->json_is ('' => { temperature => $tank });
+  $t->get_ok ('/device/Air/current.json')->status_is (200)
+    ->json_is ('/humidity' =>
+      { time => '2026-12-11T12:00:00Z', value => 55, unit => '%' })
+    ->json_has ('/pressure')->json_has ('/temperature');
+  $t->get_ok ('/device/Tank/current/temperature')->status_is (200)
+    ->content_like (qr{<h3>Temperature: 21\.5 °C</h3>})
+    ->element_exists ('a[href="/device/Tank/history/temperature"]')
+    ->element_exists ('img[src="/device/Tank/current/temperature.svg"]');
+};
+
+subtest 'history readings' => sub {
+  my @json = (
+    { time => $history[1], value => 20.5, unit => '°C' },
+    { time => $history[2], value => 20.3, unit => '°C' },
+    { time => $history[3], value => 20.8, unit => '°C' },
+    { time => $history[4], value => undef, unit => '°C' },
+    { time => $history[5], value => 21, unit => '°C' }
+  );
+  $t->get_ok ('/device/Tank/history/temperature.json')->status_is (200)
+    ->content_type_like (qr{^application/json})
+    ->json_is ('' => [@json[2 .. 4]], 'the last day by default');
+  $t->get_ok ('/device/Tank/history/temperature.json?days=2')
+    ->json_is ('' => [@json[1 .. 4]], 'the last two days');
+  $t->get_ok ('/device/Tank/history/temperature.json?days=31')
+    ->json_is ('' => \@json, 'at most 31 days');
+  $t->get_ok ('/device/Tank/history/temperature.txt?days=7')->status_is (200)
+    ->content_type_like (qr{^text/plain})
+    ->content_is (join ('', map { "$_\n" }
+      "$history[1]\t20.50\t°C", "$history[2]\t20.3\t°C",
+      "$history[3]\t20.8\t°C", "$history[4]\t\t°C", "$history[5]\t21.0\t°C"
+    ), 'the values as they were written');
+  foreach my $days (qw (0 32 1.5 x)) {
+    $t->get_ok ("/device/Tank/history/temperature.json?days=$days")
+      ->status_is (400, "days=$days is refused")
+      ->content_is ("days must be a whole number from 1 to 31\n");
+  }
 };
 
 subtest 'plots' => sub {
@@ -205,6 +281,14 @@ subtest 'devices without readings or gauges' => sub {
       type => 'pH', date => undef, time => undef, measure => undef,
       unit => undef
     });
+  $new->get_ok ('/device/Seedling/current/ph.json')->status_is (200)
+    ->json_is ('' => { time => undef, value => undef, unit => undef });
+  $new->get_ok ('/device/Seedling/current/ph.txt')->status_is (200)
+    ->content_is ('');
+  $new->get_ok ('/device/Seedling/history/ph.json')->status_is (200)
+    ->json_is ('' => []);
+  $new->get_ok ('/device/Seedling/history/ph.txt')->status_is (200)
+    ->content_is ('');
   is_deeply (\@warnings, [], 'no warnings');
 };
 
