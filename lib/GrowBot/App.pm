@@ -82,6 +82,7 @@ use DateTime;
 use DateTime::Format::ISO8601;
 use Scalar::Util qw (looks_like_number);
 use Time::Local qw (timegm);
+use UnitConversion qw (conversionFactors);
 
 use GrowBot::Model::DeviceManager;
 
@@ -184,28 +185,36 @@ $_registerHelpers = sub {
 
   # Helper: reading
   # Return the latest reading for a given device and measurement type, as
-  # { time, value, unit }, or undef if there is none.
+  # { time, value, unit } in the display unit, or undef if there is none, or
+  # none that can be shown.
   $self->helper ('reading' => sub {
     my ($c, $device, $measurement) = @_;
     return unless (grep { $_ eq $device } $dm->devices);
     return unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
-    my $file = sprintf "%s/%s/%s.txt", $dm->dataFolder, $device, $measurement;
-    open my $fh, '<', $file or return;
-    my $line = <$fh>;
-    close $fh;
-    return $self->$_parseReading ($line);
+    my $reading = eval { $dm->currentReading ($device, $measurement) };
+    if (my $error = $@) {
+      # Mojolicious turns a die into an exception object, with context.
+      $error = $error->message if (ref $error);
+      $c->app->log->warn ("Unable to show $device $measurement: $error");
+    }
+    return $reading;
   });
 
   # Helper: readings
   # Return the readings of the last given number of days for a given device
-  # and measurement type, oldest first.
+  # and measurement type, oldest first, in the display unit.
   $self->helper ('readings' => sub {
     my ($c, $device, $measurement, $days) = @_;
     return [] unless (grep { $_ eq $device } $dm->devices);
     return [] unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
+    my $display = $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement}{Unit} // '';
     my $now = DateTime->now (time_zone => $dm->timeZone);
     my $start = $now->clone->subtract (days => $days);
     my $since = $start->epoch;
+    # The scale and offset from each unit to the display unit, worked out
+    # once per unit; empty if the unit can't be converted.
+    my %factors;
+    my $skipped = 0;
     # Each day's readings are in their own file, named by the date in the
     # configured time zone.
     my @readings;
@@ -220,10 +229,28 @@ $_registerHelpers = sub {
       while (my $line = <$fh>) {
         my $reading = $self->$_parseReading ($line) or next;
         my $epoch = $self->$_epoch ($reading->{time});
-        push @readings, $reading if (defined $epoch && $epoch >= $since);
+        next unless (defined $epoch && $epoch >= $since);
+        # As currentReading does: a measurement without a unit, such as pH,
+        # and a reading already in the display unit are kept as written.
+        my $unit = $reading->{unit};
+        if (defined $reading->{value} && $display ne '' && $unit ne $display) {
+          $factors{$unit} = [ eval { conversionFactors ($unit, $display) } ]
+            unless (exists $factors{$unit});
+          unless (@{$factors{$unit}} && looks_like_number ($reading->{value})) {
+            $skipped++;
+            next;
+          }
+          my ($scale, $offset) = @{$factors{$unit}};
+          $reading->{value} = $reading->{value} * $scale + $offset;
+        }
+        $reading->{unit} = $display;
+        push @readings, $reading;
       }
       close $fh;
     }
+    $c->app->log->warn (sprintf
+      "Skipped %d %s readings of %s that can't be shown in %s.\n",
+      $skipped, $measurement, $device, $display) if ($skipped);
     return \@readings;
   });
 
@@ -258,12 +285,7 @@ $_registerHelpers = sub {
       foreach my $m (keys %{$config->{Devices}{$name}{Actions}{Measure}{Type}}) {
         my $settings = $config->{Devices}{$name}{Actions}{Measure}{Type}{$m};
         # The latest reading, in the display unit.
-        my $reading = eval { $dm->currentReading ($name, $m) };
-        if (my $error = $@) {
-          # Mojolicious turns a die into an exception object, with context.
-          $error = $error->message if (ref $error);
-          $c->app->log->warn ("Unable to show $name $m: $error");
-        }
+        my $reading = $c->reading ($name, $m);
         # There is no reading until the first measurement, or none that can
         # be shown, so leave the reading empty.
         unless (defined $reading) {

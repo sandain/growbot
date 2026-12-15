@@ -267,6 +267,10 @@ subtest 'readings in the display unit' => sub {
   reading ('Acid', 'ph', "$t\t6.02\tpH");
   reading ('Salt', 'conductivity', "$t\t1413.6\tμS/cm");
   reading ('Salt', 'specific_gravity', "$t\t1.025\t");
+  # The history: a unit that can't be shown in °F, then in °C, skipped, and
+  # already in °F.
+  my @warm = day_readings ('Warm', 'temperature',
+    [4, '100', 'lx'], [3, '20.0', '°C'], [2, '', '°C'], [1, '68.0', '°F']);
   my $units = client (
     Warm => {
       Type => 'EZO_RTD', Measurements => { temperature => { Unit => '°F' } }
@@ -303,6 +307,37 @@ subtest 'readings in the display unit' => sub {
   is_deeply (\@logged,
     ["Unable to show Damp humidity: Unable to convert Damp humidity from 'lx' to '%'\n"],
     'and is logged');
+
+  # The readings as JSON and text.
+  @logged = ();
+  $units->get_ok ('/device/Warm/current/temperature.json')->status_is (200)
+    ->json_is ('' => { time => $t, value => 70.7, unit => '°F' },
+      'the current reading in °F');
+  $units->get_ok ('/device/Warm/current/temperature.txt')->status_is (200)
+    ->content_is ("$t\t70.7\t°F\n");
+  $units->get_ok ('/device/Warm/current.json')->status_is (200)
+    ->json_is ('/temperature' => { time => $t, value => 70.7, unit => '°F' });
+  $units->get_ok ('/device/Acid/current/ph.json')->status_is (200)
+    ->json_is ('' => { time => $t, value => 6.02, unit => '' },
+      'pH has no display unit');
+  $units->get_ok ('/device/Damp/current/humidity.json')->status_is (200)
+    ->json_is ('' => { time => undef, value => undef, unit => undef },
+      'a reading that cannot be shown');
+  $units->get_ok ('/device/Warm/history/temperature.json')->status_is (200)
+    ->json_is ('' => [
+      { time => $warm[1], value => 68, unit => '°F' },
+      { time => $warm[2], value => undef, unit => '°F' },
+      { time => $warm[3], value => 68, unit => '°F' }
+    ], 'the history in °F, without the reading that cannot be shown');
+  $units->get_ok ('/device/Warm/history/temperature.txt')->status_is (200)
+    ->content_is (join ('', map { "$_\n" }
+      "$warm[1]\t68\t°F", "$warm[2]\t\t°F", "$warm[3]\t68.0\t°F"
+    ), 'a reading already in °F as it was written');
+  my $skipped = "Skipped 1 temperature readings of Warm that can't be shown in °F.\n";
+  is_deeply (\@logged, [
+    "Unable to show Damp humidity: Unable to convert Damp humidity from 'lx' to '%'\n",
+    $skipped, $skipped
+  ], 'what cannot be shown is logged');
   is_deeply (\@warnings, [], 'no warnings');
 };
 
