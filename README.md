@@ -30,8 +30,9 @@ change settings or control devices.
       The history as JSON or text covers the last day, or up to 31 days with
       `?days=`, for example `/device/<name>/history/<type>.json?days=7`.
 * Unit conversion
-    - `UnitConversion` converts between SI and US customary units, but isn't
-      used by the web interface yet.
+    - `UnitConversion` converts between SI and US customary units. Each
+      measurement is shown in its display unit, which can be chosen in
+      `config.json` (see [Measurement settings](#measurement-settings)).
 
 ## Running
 GrowBot needs Perl 5.14 or later, and these Perl modules:
@@ -56,3 +57,99 @@ systemd units, and enables `growbot.service`. The web interface's
 `growbot-mojo.service` isn't enabled, so start it with
 `sudo systemctl enable --now growbot-mojo.service`. `sudo make update` installs
 a newer copy of the code.
+
+## Measurement settings
+Each device in `config.json` may have a `Measurements` object, keyed by
+measurement type, to change how that measurement is shown:
+
+```json
+"Air": {
+  "Type": "BME280",
+  "Name": "Greenhouse air",
+  "Options": ["/dev/i2c-1", "0x77"],
+  "Measurements": {
+    "temperature": {
+      "Unit": "°F",
+      "Format": "%.1f",
+      "Minimum": 32,
+      "Maximum": 122,
+      "WarningMinimum": 59,
+      "WarningMaximum": 70,
+      "ErrorMinimum": 50,
+      "ErrorMaximum": 86
+    },
+    "pressure": { "Unit": "inHg", "Format": "%.2f" }
+  }
+}
+```
+
+Every setting is optional:
+* `Name`: the name shown for the measurement.
+* `Unit`: the display unit. The data files keep the unit the device
+  reported, and each reading is converted when it is shown: on the gauge,
+  the history plot, the pages, and in the JSON and text. So the unit can be
+  changed at any time, without changing the data.
+* `Format`: the format of the value on the gauge and the pages, a `sprintf`
+  format with one conversion, such as `%.1f`.
+* `Minimum` and `Maximum`: the range of the gauge and the history plot. When
+  `Unit` is changed, the default range is converted into it.
+* `WarningMinimum`, `WarningMaximum`, `ErrorMinimum`, and `ErrorMaximum`:
+  the limits shown on the gauge and the history plot, which rules can watch.
+
+Numbers given here are in the chosen unit. A setting that can't be used,
+such as a unit the default unit can't be converted to, gives a warning when
+GrowBot starts, and the default is kept. If `Unit` is refused, so are the
+limits given with it. So are unknown settings, and measurement types the
+device doesn't have.
+
+The measurement types, and the units each can be shown in. Any other prefix
+of an SI unit also works, such as kPa or mV.
+
+| Device types | Measurement type | Default unit | Can be shown in |
+|---|---|---|---|
+| `EZO_RTD`, `BME280`, `BMP280`, `CPU` | `temperature` | °C | K, °F, °R |
+| `EZO_PH` | `ph` | none | |
+| `EZO_EC` | `conductivity` | μS/cm | mS/cm, dS/m, S/m |
+| `EZO_EC` | `total_dissolved_solids` | ppm | ppt, % |
+| `EZO_EC` | `salinity` | PSU | |
+| `EZO_EC` | `specific_gravity` | none | |
+| `EZO_ORP` | `oxidation_reduction_potential` | mV | μV, V |
+| `EZO_DO` | `dissolved_oxygen` | mg/L | any mass per volume, such as g/L or mg/gal |
+| `EZO_DO` | `saturation` | % | ppt, ppm |
+| `BME280` | `humidity` | % | ppt, ppm |
+| `BME280`, `BMP280` | `pressure` | hPa | Pa, kPa, mbar, bar, atm, psi, inHg, mmHg, inH₂O, cmH₂O |
+
+## Rules
+`Rules`, beside `Devices` in `config.json`, lists what to do when a reading
+passes one of a measurement's limits. GrowBot reads and checks the rules,
+but doesn't act on them yet.
+
+```json
+"Rules": [
+  {
+    "Device": "pH_1",
+    "Measurement": "ph",
+    "Limit": "WarningMinimum",
+    "Responses": [
+      { "Action": "EmailAdmin", "Delay": 60 },
+      { "Action": "Dispense", "Device": "Pump_2", "Value": 10, "Delay": 60 }
+    ]
+  }
+]
+```
+
+* `Device` and `Measurement`: the measurement to watch.
+* `Limit`: the limit, by name: `Minimum`, `Maximum`, `WarningMinimum`,
+  `WarningMaximum`, `ErrorMinimum`, or `ErrorMaximum`. Its value comes from
+  the measurement's settings. A rule on a minimum fires below it, and one on
+  a maximum above it.
+* `Hysteresis` (optional): how far back past the limit the reading must
+  return, in the display unit, before the rule can fire again.
+* `MinimumInterval` (optional): the shortest time between two firings, in
+  seconds.
+* `Responses`: what to do. `EmailAdmin` emails `AdminEmail`. `Dispense`
+  doses `Value` mL from the pump `Device`. `Delay` (optional) is how long, in
+  seconds, the reading must stay past the limit before the response runs.
+
+A rule or response that can't be used, such as one naming a device that
+isn't configured, gives a warning when GrowBot starts, and is left out.
