@@ -131,6 +131,17 @@ sub startup {
     $self->device_manager->start;
   });
 
+  # Hook: refuse the prefork servers, which the prefork command and
+  # hypnotoad run. They don't start the devices, so the readings would
+  # stop, and if they did, their workers would share the device processes'
+  # sockets. The server isn't listening yet.
+  $self->hook (before_server_start => sub {
+    my ($server) = @_;
+    die "GrowBot runs as one process: use the daemon command, or run " .
+      "growbot with no command.\n"
+      if ($server->isa ('Mojo::Server::Prefork'));
+  });
+
   # Remove the default Mojolicious favicon.
   delete $self->static->extra->{'favicon.ico'};
 

@@ -108,6 +108,11 @@ subtest 'the web server' => sub {
   $ua->server->app ($app);
   $ua->get ('/nowhere');
   is_deeply ($manager->{pids}, {}, 'nor does the test client');
+  eval { $run->('prefork', '-l', 'http://127.0.0.1:' .
+    Mojo::IOLoop::Server->generate_port) };
+  like ($@, qr/^GrowBot runs as one process: use the daemon command/,
+    'the prefork command is refused');
+  is_deeply ($manager->{pids}, {}, 'and starts no devices');
 
   # Once the devices are running, ask the daemon for a page at the address
   # in config.json, then stop it with SIGTERM, as systemd does.
