@@ -21,8 +21,9 @@ change settings or control devices.
     - Measures each configured device on a schedule, saves the readings to
       daily data files, and draws history and gauge plots as SVG images.
     - Supported device types: `EZO_RTD`, `EZO_PH`, `EZO_EC`, `EZO_ORP`,
-      `EZO_DO`, `EZO_PMP`, `EZO_PMPL`, `BME280`, `BMP280`, and `CPU`. The
-      drivers for the other Atlas Scientific devices can't be configured yet.
+      `EZO_DO`, `EZO_CO2`, `EZO_PMP`, `EZO_PMPL`, `BME280`, `BMP280`, and
+      `CPU`. The drivers for the other Atlas Scientific devices can't be
+      configured yet.
 * Web interface
     - A dashboard, and a page for each device with its current and historical
       readings. Only the measurements in a device's latest reading are shown,
@@ -108,7 +109,7 @@ of an SI unit also works, such as kPa or mV.
 
 | Device types | Measurement type | Default unit | Can be shown in |
 |---|---|---|---|
-| `EZO_RTD`, `BME280`, `BMP280`, `CPU` | `temperature` | °C | K, °F, °R |
+| `EZO_RTD`, `EZO_CO2`, `BME280`, `BMP280`, `CPU` | `temperature` | °C | K, °F, °R |
 | `EZO_PH` | `ph` | none | |
 | `EZO_EC` | `conductivity` | μS/cm | mS/cm, dS/m, S/m |
 | `EZO_EC` | `total_dissolved_solids` | ppm | ppt, % |
@@ -117,6 +118,7 @@ of an SI unit also works, such as kPa or mV.
 | `EZO_ORP` | `oxidation_reduction_potential` | mV | μV, V |
 | `EZO_DO` | `dissolved_oxygen` | mg/L | any mass per volume, such as g/L or mg/gal |
 | `EZO_DO` | `saturation` | % | ppt, ppm |
+| `EZO_CO2` | `carbon_dioxide` | ppm | ppt, % |
 | `BME280` | `humidity` | % | ppt, ppm |
 | `BME280`, `BMP280` | `pressure` | hPa | Pa, kPa, mbar, bar, atm, psi, inHg, mmHg, inH₂O, cmH₂O |
 

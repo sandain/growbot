@@ -165,6 +165,32 @@ subtest 'devices' => sub {
     [0, 50], 'limits do not change the defaults for later devices');
 };
 
+subtest 'device types' => sub {
+  # Each device type, its measurement types as [name, unit, format, minimum,
+  # maximum], and its dashboard.
+  my @cases = (
+    [ 'EZO_CO2',
+      {
+        carbon_dioxide => ['Carbon dioxide', 'ppm', '%.0f', 0, 10000],
+        temperature => ['Temperature', '°C', '%.1f', -20, 50]
+      },
+      ['carbon_dioxide'] ]
+  );
+  foreach my $case (@cases) {
+    my ($type, $measurements, $dashboard) = @{$case};
+    my ($manager, @warnings) = manager ({ Devices => { Test => { Type => $type } } });
+    is_deeply (\@warnings, [], "$type: no warnings");
+    my $device = device ($manager, 'Test');
+    is ($device->{Driver}, 'AtlasScientific', "$type: the driver");
+    my %settings = map {
+      my $m = $device->{Actions}{Measure}{Type}{$_};
+      $_ => [@{$m}{qw (Name Unit Format Minimum Maximum)}];
+    } keys %{$device->{Actions}{Measure}{Type}};
+    is_deeply (\%settings, $measurements, "$type: the measurement types");
+    is_deeply ($device->{Dashboard}, $dashboard, "$type: the dashboard");
+  }
+};
+
 # The measurement settings of a device of the given type, and the warnings.
 sub measurements {
   my ($type, $measurements) = @_;
@@ -193,6 +219,10 @@ subtest 'measurement settings' => sub {
         Unit => '°F', Minimum => 50, Maximum => 122,
         WarningMaximum => 80, ErrorMaximum => 90
       } },
+      [] ],
+    [ 'carbon dioxide in percent', 'EZO_CO2',
+      { carbon_dioxide => { Unit => '%' } },
+      { carbon_dioxide => { Unit => '%', Minimum => 0, Maximum => 1 } },
       [] ],
     [ 'a prefixed unit', 'EZO_EC',
       { conductivity => { Unit => 'mS/cm', ErrorMaximum => 1.2 } },

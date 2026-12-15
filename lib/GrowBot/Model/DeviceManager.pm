@@ -302,6 +302,44 @@ my %SUPPORTED_DEVICES = (
     ],
     "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
   },
+  "EZO_CO2" => {
+    "Driver" => "AtlasScientific",
+    "Actions" => {
+      "Measure" => {
+        "Type" => {
+          "carbon_dioxide" => {
+            "Name" => "Carbon dioxide",
+            "Unit" => "ppm",
+            "Format" => "%.0f",
+            "Minimum" => 0,
+            "Maximum" => 10000
+          },
+          # The board's internal temperature, reported only if its output
+          # is turned on.
+          "temperature" => {
+            "Name" => "Temperature",
+            "Unit" => "°C",
+            "Format" => "%.1f",
+            "Minimum" => -20,
+            "Maximum" => 50
+          }
+        },
+        "Interval" => 30
+      },
+      "Calibrate" => {
+      },
+      "HistoryPlot" => {
+        "Interval" => 60
+      },
+      "GaugePlot" => {
+        "Interval" => 30
+      }
+    },
+    "Dashboard" => [
+      "carbon_dioxide"
+    ],
+    "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
+  },
   "EZO_PMP" => {
     "Driver" => "AtlasScientific",
     "Actions" => {
