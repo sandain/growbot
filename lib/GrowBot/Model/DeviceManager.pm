@@ -340,6 +340,44 @@ my %SUPPORTED_DEVICES = (
     ],
     "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
   },
+  "EZO_O2" => {
+    "Driver" => "AtlasScientific",
+    "Actions" => {
+      "Measure" => {
+        # The same quantity in two units (1% is 10 ppt), each reported only
+        # if its output is turned on.
+        "Type" => {
+          "oxygen" => {
+            "Name" => "Oxygen",
+            "Unit" => "ppt",
+            "Format" => "%.1f",
+            "Minimum" => 0,
+            "Maximum" => 420
+          },
+          "percent" => {
+            "Name" => "Oxygen",
+            "Unit" => "%",
+            "Format" => "%.2f",
+            "Minimum" => 0,
+            "Maximum" => 42
+          }
+        },
+        "Interval" => 30
+      },
+      "Calibrate" => {
+      },
+      "HistoryPlot" => {
+        "Interval" => 60
+      },
+      "GaugePlot" => {
+        "Interval" => 30
+      }
+    },
+    "Dashboard" => [
+      "percent"
+    ],
+    "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
+  },
   "EZO_PMP" => {
     "Driver" => "AtlasScientific",
     "Actions" => {

@@ -21,9 +21,9 @@ change settings or control devices.
     - Measures each configured device on a schedule, saves the readings to
       daily data files, and draws history and gauge plots as SVG images.
     - Supported device types: `EZO_RTD`, `EZO_PH`, `EZO_EC`, `EZO_ORP`,
-      `EZO_DO`, `EZO_CO2`, `EZO_PMP`, `EZO_PMPL`, `BME280`, `BMP280`, and
-      `CPU`. The drivers for the other Atlas Scientific devices can't be
-      configured yet.
+      `EZO_DO`, `EZO_CO2`, `EZO_O2`, `EZO_PMP`, `EZO_PMPL`, `BME280`,
+      `BMP280`, and `CPU`. The drivers for the other Atlas Scientific devices
+      can't be configured yet.
 * Web interface
     - A dashboard, and a page for each device with its current and historical
       readings. Only the measurements in a device's latest reading are shown,
@@ -119,6 +119,8 @@ of an SI unit also works, such as kPa or mV.
 | `EZO_DO` | `dissolved_oxygen` | mg/L | any mass per volume, such as g/L or mg/gal |
 | `EZO_DO` | `saturation` | % | ppt, ppm |
 | `EZO_CO2` | `carbon_dioxide` | ppm | ppt, % |
+| `EZO_O2` | `oxygen` | ppt | ppm, % |
+| `EZO_O2` | `percent` | % | ppt, ppm |
 | `BME280` | `humidity` | % | ppt, ppm |
 | `BME280`, `BMP280` | `pressure` | hPa | Pa, kPa, mbar, bar, atm, psi, inHg, mmHg, inH₂O, cmH₂O |
 

@@ -174,7 +174,13 @@ subtest 'device types' => sub {
         carbon_dioxide => ['Carbon dioxide', 'ppm', '%.0f', 0, 10000],
         temperature => ['Temperature', '°C', '%.1f', -20, 50]
       },
-      ['carbon_dioxide'] ]
+      ['carbon_dioxide'] ],
+    [ 'EZO_O2',
+      {
+        oxygen => ['Oxygen', 'ppt', '%.1f', 0, 420],
+        percent => ['Oxygen', '%', '%.2f', 0, 42]
+      },
+      ['percent'] ]
   );
   foreach my $case (@cases) {
     my ($type, $measurements, $dashboard) = @{$case};
