@@ -1,17 +1,24 @@
 [Unit]
 Description=GrowBot
 Documentation=https://github.com/sandain/growbot
+After=network.target
 
 [Service]
+Type=simple
 User=growbot
 Group=growbot
 # The I2C bus, /dev/i2c-1, belongs to the i2c group.
 SupplementaryGroups=i2c
 WorkingDirectory=/opt/growbot
+# Log at the info level, not every request, and show no error details on the
+# pages.
+Environment=MOJO_MODE=production
 ExecStart=/opt/growbot/growbot
 # SIGTERM goes to the main process, which stops its device processes; any
 # left over are then killed.
 KillMode=mixed
+Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target

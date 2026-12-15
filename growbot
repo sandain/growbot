@@ -6,13 +6,24 @@
 
 =head1 SYNOPSIS
 
+  growbot
+  growbot daemon -l http://*:3000
+  growbot routes
 
 =head1 DESCRIPTION
 
+GrowBot is an environmental monitoring web app for gardens, greenhouses,
+and fish tanks. This script measures the devices listed in config.json and
+serves the web interface.
+
+With no command, it runs the daemon command, which starts a process for
+each device and serves the web interface at the address given by Listen in
+config.json. It stops the devices when it gets SIGINT or SIGTERM. The other
+Mojolicious commands, such as routes, don't start the devices.
 
 =head1 DEPENDENCIES
 
-GrowBot requires Perl version 5.14 or later.
+GrowBot requires Perl version 5.14 or later, and Mojolicious.
 
 =head1 FEEDBACK
 
@@ -56,45 +67,16 @@ Email sandain@hotmail.com
 
 use strict;
 use warnings;
-use utf8;
-use open qw (:std :utf8);
-use v5.14;
 
-use lib qw (lib);
-use GrowBot::Model::DeviceManager;
+use FindBin;
+BEGIN { unshift @INC, "$FindBin::Bin/lib" }
+
+use Mojolicious::Commands;
 
 # Set the script name.
 $0 = "growbot";
 
-# The configuration file to load.
-my $configFile = "config.json";
+# With no command, measure the devices and serve the web interface.
+@ARGV = ('daemon') unless (@ARGV);
 
-# The PID file to create.
-my $pidFile = "growbot.pid";
-
-# Create a new GrowBot using the configuration file.
-my $growbot = GrowBot::Model::DeviceManager->new ($configFile);
-
-# Capture SIGINT, and SIGTERM to allow for a graceful exit.
-$SIG{INT} = $SIG{TERM} = sub { $growbot->close };
-
-printf "%s %s\n", $growbot->name, $growbot->version;
-
-# Create a PID file.
-open my $pid, ">", $pidFile or die "Could not write to PID file: $!";
-print $pid "$$\n";
-close $pid;
-
-# Start the GrowBot.
-$growbot->start;
-
-# Wait for the Growbot to finish.
-$growbot->wait;
-
-# Close the GrowBot.
-$growbot->close;
-
-# Remove the PID file.
-unlink $pidFile or die "Count not remove PID file: $!";
-
-printf "Done.\n";
+Mojolicious::Commands->start_app ('GrowBot::App');

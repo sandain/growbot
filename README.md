@@ -42,25 +42,19 @@ GrowBot needs Perl 5.14 or later, and these Perl modules:
 [DateTime::Format::ISO8601](https://metacpan.org/pod/DateTime::Format::ISO8601),
 and [Device::I2C](https://metacpan.org/pod/Device::I2C).
 
-The devices to monitor are listed in `config.json`, in the directory GrowBot
-runs from.
+The devices to monitor are listed in `config.json`, in the directory of the
+`growbot` script.
 
-There are two programs, which run side by side:
-* `growbot` runs the device manager: it measures the devices, and writes the
-  data files and plots.
-* `growbot-mojo` runs the web interface, which shows the data files and plots
-  that `growbot` writes. For example, `./growbot-mojo daemon` serves the web
-  interface at the address given by `Listen` in `config.json`: a URL, or a
-  list of them, such as `"Listen": "http://*:3000"`. The default is
-  `http://*:8080`, on port 8080. The `daemon` command also measures the
-  devices, so don't run it while `growbot` is running.
+`./growbot` measures the devices, writes the data files and plots, and serves
+the web interface at the address given by `Listen` in `config.json`: a URL,
+or a list of them, such as `"Listen": "http://*:3000"`. The default is
+`http://*:8080`, on port 8080. It runs the Mojolicious `daemon` command, so
+`./growbot daemon -l http://*:3000` also works. Other commands, such as
+`./growbot routes`, don't measure the devices.
 
 `sudo make install` creates a `growbot` user, installs GrowBot in
-`/opt/growbot`, installs the `growbot.service` and `growbot-mojo.service`
-systemd units, and enables `growbot.service`. The web interface's
-`growbot-mojo.service` isn't enabled, so start it with
-`sudo systemctl enable --now growbot-mojo.service`. `sudo make update` installs
-a newer copy of the code.
+`/opt/growbot`, and installs and enables the `growbot.service` systemd unit.
+`sudo make update` installs a newer copy of the code.
 
 ## Measurement settings
 Each device in `config.json` may have a `Measurements` object, keyed by
