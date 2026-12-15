@@ -1,0 +1,81 @@
+use strict;
+use warnings;
+use utf8;
+use v5.14;
+
+use FindBin;
+use lib "$FindBin::Bin/lib";
+
+use Test::More;
+
+BEGIN {
+  foreach my $module (qw (Mojo::IOLoop DateTime)) {
+    eval "require $module; 1" or plan skip_all => "$module is not installed";
+  }
+}
+
+# Record the signals the device manager sends. This must be in place before
+# the device manager is compiled.
+my @signals;
+BEGIN {
+  *CORE::GLOBAL::kill = sub { push @signals, $_[0]; CORE::kill (@_) };
+}
+
+use File::Temp qw (tempdir);
+use JSON::PP;
+use GrowBot::Model::DeviceManager;
+
+binmode Test::More->builder->$_, ':encoding(UTF-8)'
+  foreach (qw (output failure_output todo_output));
+
+my $dir = tempdir (CLEANUP => 1);
+
+# A fake sensors program, found first in the PATH, so that CPU devices run
+# without hardware.
+open my $fh, '>', "$dir/sensors" or die "Unable to write the fake sensors: $!";
+print $fh <<"SCRIPT";
+#!$^X
+if ("\@ARGV" eq '-v') {
+  print "sensors version 3.6.0 with libsensors version 3.6.0\\n";
+  exit 0;
+}
+print '{"cpu_thermal-virtual-0":{"temp1":{"temp1_input":48.686}}}';
+SCRIPT
+close $fh;
+chmod 0755, "$dir/sensors";
+local $ENV{PATH} = "$dir:$ENV{PATH}";
+
+my @cpu = ('cpu_thermal-virtual-0', 'temp1', 'temp1_input', 'temperature',
+  '°C', 0, 85);
+open $fh, '>:raw', "$dir/config.json" or die $!;
+print $fh JSON::PP->new->utf8->encode ({
+  DataFolder => "$dir/data",
+  Devices => {
+    CPU1 => { Type => 'CPU', Options => \@cpu },
+    CPU2 => { Type => 'CPU', Options => \@cpu }
+  }
+});
+close $fh;
+
+subtest 'close' => sub {
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  my $manager = GrowBot::Model::DeviceManager->new ("$dir/config.json");
+  $manager->start;
+  my @pids = values %{$manager->{pids}};
+  is (scalar @pids, 2, 'a process for each device');
+  # Close once the devices are running.
+  my @running;
+  Mojo::IOLoop->timer (1 => sub {
+    @running = grep { CORE::kill (0, $_) } @pids;
+    $manager->close;
+    Mojo::IOLoop->stop;
+  });
+  Mojo::IOLoop->start;
+  is (scalar @running, 2, 'the processes ran');
+  is_deeply ([grep { CORE::kill (0, $_) } @pids], [], 'and are gone');
+  is_deeply ([sort @signals], [qw (TERM TERM)], 'each was sent only SIGTERM');
+  is_deeply (\@warnings, [], 'no warnings');
+};
+
+done_testing;

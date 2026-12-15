@@ -508,15 +508,19 @@ sub close {
     if (defined $self->{pids}{$device}) {
       my $pid = $self->{pids}{$device};
       kill 'TERM', $pid;
-      my $waited = 0;
-      while ($waited < 5) {
-        my $result = waitpid ($pid, WNOHANG);
-        last if $result == $pid;
+      # A SIGCHLD from any child cuts a sleep short, so wait until a time
+      # rather than for a number of sleeps. waitpid returns 0 while the child
+      # runs, its PID once reaped, and -1 if it is no longer our child.
+      my $deadline = time + 5;
+      my $exited;
+      while (1) {
+        $exited = waitpid ($pid, WNOHANG) != 0;
+        last if ($exited || time >= $deadline);
         sleep 1;
-        $waited++;
       }
-      # If the child is still running after 5 seconds, force kill it.
-      if (waitpid ($pid, WNOHANG) != $pid) {
+      # Force kill only a child that is still running: once it has been
+      # reaped, its PID may belong to another process.
+      unless ($exited) {
         warn sprintf "Forcing kill of device subprocess for %s\n",
           $device;
         kill 'KILL', $pid;
