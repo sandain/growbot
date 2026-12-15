@@ -57,6 +57,7 @@ subtest 'defaults' => sub {
   is ($manager->version, 0.3, 'the version');
   is ($manager->timeZone, 'UTC', 'the time zone');
   is ($manager->dataFolder, getcwd . '/data', 'the data folder');
+  is_deeply ([$manager->listen], ['http://*:8080'], 'the listen address');
   is_deeply ([$manager->devices], [], 'no devices');
   is_deeply (\@warnings, [], 'no warnings');
 };
@@ -119,6 +120,25 @@ subtest 'settings' => sub {
   is ($manager->timeZone, 'America/Denver', 'the time zone');
   is ($manager->dataFolder, "$dir/data", 'the data folder');
   is ($manager->{config}{AdminEmail}, 'admin@example.com', 'the admin email');
+
+  # Listen: the URLs given, or a warning and the default.
+  my @cases = (
+    [ 'one URL', 'http://*:3000', ['http://*:3000'], [] ],
+    [ 'a list of URLs', ['http://*:80', 'https://*:443'],
+      ['http://*:80', 'https://*:443'], [] ],
+    [ 'not a URL', 'port 3000', ['http://*:8080'],
+      ["Listen is not a URL or a list of URLs, ignored\n"] ],
+    [ 'a list with something else', ['http://*:3000', { port => 80 }],
+      ['http://*:8080'], ["Listen is not a URL or a list of URLs, ignored\n"] ],
+    [ 'an empty list', [], ['http://*:8080'],
+      ["Listen is not a URL or a list of URLs, ignored\n"] ]
+  );
+  foreach my $case (@cases) {
+    my ($name, $listen, $expected, $warnings) = @{$case};
+    my ($manager, @warnings) = manager ({ Listen => $listen });
+    is_deeply ([$manager->listen], $expected, "Listen: $name");
+    is_deeply (\@warnings, $warnings, "Listen: $name: the warnings");
+  }
 };
 
 subtest 'devices' => sub {

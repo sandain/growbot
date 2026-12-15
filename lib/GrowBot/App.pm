@@ -124,8 +124,11 @@ sub startup {
   # processes don't inherit its socket.
   $self->hook (before_command => sub {
     my ($command) = @_;
-    $self->device_manager->start
-      if ($command->isa ('Mojolicious::Command::daemon'));
+    return unless ($command->isa ('Mojolicious::Command::daemon'));
+    # Listen where config.json says, unless MOJO_LISTEN or the daemon's -l
+    # option says otherwise.
+    $ENV{MOJO_LISTEN} //= join ',', $self->device_manager->listen;
+    $self->device_manager->start;
   });
 
   # Remove the default Mojolicious favicon.

@@ -45,6 +45,10 @@ measurement, sorted. A device may report only some of its types, such as
 the outputs turned on in an Atlas Scientific device. Returns nothing before
 the first reading.
 
+=item C<listen>
+
+Returns the URLs the web server listens on, from C<Listen> in config.json.
+
 =back
 
 =head1 DEPENDENCIES
@@ -124,6 +128,7 @@ my $default_config = {
   "Version"    => 0.3,
   "TimeZone"   => "UTC",
   "DataFolder" => getcwd . "/data",
+  "Listen"     => [ "http://*:8080" ],
   "Devices"    => { },
   "Rules"      => [ ]
 };
@@ -843,6 +848,11 @@ sub timeZone {
   return $self->{config}{TimeZone};
 }
 
+sub listen {
+  my $self = shift;
+  return @{$self->{config}{Listen}};
+}
+
 sub devices {
   my $self = shift;
   return keys %{$self->{config}->{Devices}};
@@ -1093,6 +1103,16 @@ $_loadConfig = sub {
   $config->{Version} = $c->{Version} if (defined $c->{Version});
   $config->{TimeZone} = $c->{TimeZone} if (defined $c->{TimeZone});
   $config->{DataFolder} = $c->{DataFolder} if (defined $c->{DataFolder});
+  # Where the web server listens: one URL, or a list of them.
+  if (defined $c->{Listen}) {
+    my @listen = ref $c->{Listen} eq 'ARRAY' ? @{$c->{Listen}} : ($c->{Listen});
+    if (@listen && !grep { ref $_ || !m{\Ahttps?://} } @listen) {
+      $config->{Listen} = \@listen;
+    }
+    else {
+      warn "Listen is not a URL or a list of URLs, ignored\n";
+    }
+  }
   if (defined $c->{Devices}) {
     foreach my $device (keys %{$c->{Devices}}) {
       my $dconfig = $self->$_loadDeviceConfig ($device, $c->{Devices}{$device});

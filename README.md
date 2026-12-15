@@ -49,8 +49,11 @@ There are two programs, which run side by side:
 * `growbot` runs the device manager: it measures the devices, and writes the
   data files and plots.
 * `growbot-mojo` runs the web interface, which shows the data files and plots
-  that `growbot` writes. For example, `./growbot-mojo daemon -l http://*:3000`
-  serves the web interface on port 3000.
+  that `growbot` writes. For example, `./growbot-mojo daemon` serves the web
+  interface at the address given by `Listen` in `config.json`: a URL, or a
+  list of them, such as `"Listen": "http://*:3000"`. The default is
+  `http://*:8080`, on port 8080. The `daemon` command also measures the
+  devices, so don't run it while `growbot` is running.
 
 `sudo make install` creates a `growbot` user, installs GrowBot in
 `/opt/growbot`, installs the `growbot.service` and `growbot-mojo.service`

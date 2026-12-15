@@ -45,11 +45,15 @@ close $fh;
 chmod 0755, "$dir/sensors";
 local $ENV{PATH} = "$dir:$ENV{PATH}";
 
+# The address the web server listens on.
+my $port = Mojo::IOLoop::Server->generate_port;
+
 my @cpu = ('cpu_thermal-virtual-0', 'temp1', 'temp1_input', 'temperature',
   '°C', 0, 85);
 open $fh, '>:raw', "$dir/config.json" or die $!;
 print $fh JSON::PP->new->utf8->encode ({
   DataFolder => "$dir/data",
+  Listen => "http://127.0.0.1:$port",
   Devices => {
     CPU1 => { Type => 'CPU', Options => \@cpu },
     CPU2 => { Type => 'CPU', Options => \@cpu }
@@ -81,13 +85,13 @@ subtest 'close' => sub {
 subtest 'the web server' => sub {
   plan skip_all => 'Mojolicious is not installed'
     unless (eval { require Mojolicious; 1 });
-  require Mojo::IOLoop::Server;
   require Mojo::Server;
   require Mojo::UserAgent;
   my @warnings;
   local $SIG{__WARN__} = sub { push @warnings, @_ };
   # The app reads config.json from its home folder.
   local $ENV{MOJO_HOME} = $dir;
+  local $ENV{MOJO_LISTEN};
   my $app = Mojo::Server->new->build_app ('GrowBot::App');
   $app->log->level ('fatal');
   my $manager = $app->device_manager;
@@ -105,18 +109,24 @@ subtest 'the web server' => sub {
   $ua->get ('/nowhere');
   is_deeply ($manager->{pids}, {}, 'nor does the test client');
 
-  # Stop the daemon with SIGTERM, as systemd does, once the devices are
-  # running.
-  my $port = Mojo::IOLoop::Server->generate_port;
-  my (%running, @pids);
+  # Once the devices are running, ask the daemon for a page at the address
+  # in config.json, then stop it with SIGTERM, as systemd does.
+  my (%running, @pids, $code);
+  my $client = Mojo::UserAgent->new;
   Mojo::IOLoop->timer (1 => sub {
     @pids = values %{$manager->{pids}};
     %running = map { $_ => CORE::kill (0, $manager->{pids}{$_}) }
       keys %{$manager->{pids}};
-    CORE::kill ('TERM', $$);
+    $client->get ("http://127.0.0.1:$port/nowhere" => sub {
+      $code = pop->res->code;
+      CORE::kill ('TERM', $$);
+    });
   });
+  # Stop it anyway if there is no answer.
+  Mojo::IOLoop->timer (10 => sub { CORE::kill ('TERM', $$) });
   @signals = ();
-  $run->('daemon', '-l', "http://127.0.0.1:$port");
+  $run->('daemon');
+  is ($code, 404, 'the daemon listens at the address in config.json');
   is_deeply (\%running, { CPU1 => 1, CPU2 => 1 },
     'the daemon command starts a process for each device');
   is_deeply ([grep { CORE::kill (0, $_) } @pids], [],
