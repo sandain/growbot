@@ -128,7 +128,7 @@ my %SUPPORTED_DEVICES = (
           "temperature" => {
             "Name" => "Temperature",
             "Unit" => "°C",
-            "Format" => "%d",
+            "Format" => "%.1f",
             "Minimum" => 0,
             "Maximum" => 50
           }
@@ -186,14 +186,14 @@ my %SUPPORTED_DEVICES = (
           "conductivity" => {
             "Name" => "EC",
             "Unit" => "μS/cm",
-            "Format" => "%d",
+            "Format" => "%.0f",
             "Minimum" => 0.07,
             "Maximum" => 500000
           },
           "total_dissolved_solids" => {
             "Name" => "TDS",
             "Unit" => "ppm",
-            "Format" => "%d",
+            "Format" => "%.0f",
             "Minimum" => 0,
             "Maximum" => 500000
           },
@@ -335,21 +335,21 @@ my %SUPPORTED_DEVICES = (
           "temperature" => {
             "Name" => "Temperature",
             "Unit" => "°C",
-            "Format" => "%d",
+            "Format" => "%.1f",
             "Minimum" => 0,
             "Maximum" => 50
           },
           "pressure" => {
             "Name" => "Pressure",
             "Unit" => "hPa",
-            "Format" => "%d",
+            "Format" => "%.1f",
             "Minimum" => 300,
             "Maximum" => 1100
           },
           "humidity" => {
             "Name" => "Humidity",
             "Unit" => "%",
-            "Format" => "%d",
+            "Format" => "%.1f",
             "Minimum" => 0,
             "Maximum" => 100
           }
@@ -376,14 +376,14 @@ my %SUPPORTED_DEVICES = (
           "temperature" => {
             "Name" => "Temperature",
             "Unit" => "°C",
-            "Format" => "%d",
+            "Format" => "%.1f",
             "Minimum" => 0,
             "Maximum" => 50
           },
           "pressure" => {
             "Name" => "Pressure",
             "Unit" => "hPa",
-            "Format" => "%d",
+            "Format" => "%.1f",
             "Minimum" => 300,
             "Maximum" => 1100
           }
@@ -410,7 +410,7 @@ my %SUPPORTED_DEVICES = (
           "temperature" => {
             "Name" => "Temperature",
             "Unit" => "°C",
-            "Format" => "%d",
+            "Format" => "%.1f",
             "Minimum" => 0,
             "Maximum" => 100
           }
