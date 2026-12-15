@@ -6,6 +6,9 @@
     <h1><%= $device->{name} %></h1>
     <h2>Driver: <%= $device->{driver} %></h2>
     <h2>Type: <%= $device->{type} %></h2>
+    % if (defined $device->{measurements} && !%{$device->{measurements}}) {
+    <h3>No reading yet</h3>
+    % }
     % foreach my $type (sort keys %{$device->{measurements}}) {
     %  my $m = $device->{measurements}{$type};
     % if (defined $m->{measure}) {

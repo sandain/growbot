@@ -25,7 +25,8 @@ change settings or control devices.
       drivers for the other Atlas Scientific devices can't be configured yet.
 * Web interface
     - A dashboard, and a page for each device with its current and historical
-      readings.
+      readings. Only the measurements in a device's latest reading are shown,
+      so an output turned off on an Atlas Scientific device isn't.
     - Each device's readings are also available as JSON, SVG plots, or text.
       The history as JSON or text covers the last day, or up to 31 days with
       `?days=`, for example `/device/<name>/history/<type>.json?days=7`.

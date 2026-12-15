@@ -254,6 +254,13 @@ $_registerHelpers = sub {
     return \@readings;
   });
 
+  # Helper: reported_types
+  # Return the measurement types in a device's latest measurement.
+  $self->helper ('reported_types' => sub {
+    my ($c, $device) = @_;
+    return $dm->reportedTypes ($device);
+  });
+
   # Helper: json_reading
   # Return a reading as it is sent in JSON: the value as a number, and every
   # field null when there is no reading.
@@ -270,10 +277,12 @@ $_registerHelpers = sub {
   });
 
   # Helper: device
-  # Return device data as a JSON string, with each measurement's latest
-  # reading in its display unit and format.
+  # Return device data as a JSON string, with the latest reading of each of
+  # the given measurement types in its display unit and format.  Without
+  # types, the types in the device's latest measurement, so that an output
+  # turned off on the device isn't shown.
   $self->helper ('device' => sub {
-    my ($c, $name) = @_;
+    my ($c, $name, @types) = @_;
     my $config = $dm->{config};
     my $data = {
       "name"      => $config->{Devices}{$name}{Name},
@@ -282,7 +291,10 @@ $_registerHelpers = sub {
       "dashboard" => $config->{Devices}{$name}{Dashboard}
     };
     if (defined $config->{Devices}{$name}{Actions}{Measure}{Type}) {
-      foreach my $m (keys %{$config->{Devices}{$name}{Actions}{Measure}{Type}}) {
+      @types = $dm->reportedTypes ($name) unless (@types);
+      # Empty until the first reading.
+      $data->{measurements} = {};
+      foreach my $m (@types) {
         my $settings = $config->{Devices}{$name}{Actions}{Measure}{Type}{$m};
         # The latest reading, in the display unit.
         my $reading = $c->reading ($name, $m);

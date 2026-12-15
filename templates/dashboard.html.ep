@@ -6,18 +6,25 @@
       <div class="row g-2">
       % foreach my $device (gb_devices) {
       %   my $d = from_json device ($device);
-      %   foreach my $type (sort @{$d->{dashboard}}) {
-      %     my $m = $d->{measurements}{$type};
+      %   # Only the types in the latest measurement, so an output turned off
+      %   # on the device isn't shown.
+      %   my @types = grep { exists $d->{measurements}{$_} } sort @{$d->{dashboard} // []};
+      %   # Before the first reading, one card says so.
+      %   my $none = !%{$d->{measurements} // {}} && @{$d->{dashboard} // []};
+      %   foreach my $type ($none ? (undef) : @types) {
+      %     my $m = defined $type ? $d->{measurements}{$type} : {};
         <div class="col-lg-4 portfolio-item">
           <div class="card h-100">
             <div class="card-body">
               <h5 class="card-title text-center" id="device-<%= $device %>">
                 <a href="/device/<%= $device %>"><%= $d->{name} %></a>
               </h5>
+              % if (defined $type) {
               <h6 class="card-subtitle text-center text-muted">
                 <a href="/device/<%= $device %>/history/<%= $type %>"><%= $m->{type} %></a>
               </h6>
-              % my $gauge = current ($device, $type, "svg", 20);
+              % }
+              % my $gauge = defined $type ? current ($device, $type, "svg", 20) : undef;
               % if (defined $gauge) {
               <a href="/device/<%= $device %>/history/<%= $type %>.svg">
                 <div class="text-center">

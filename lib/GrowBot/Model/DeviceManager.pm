@@ -38,6 +38,13 @@ undef if there is no reading yet. The value is undef if the reading was
 skipped. A type without a unit, such as pH, is returned as read. Dies if the
 device has no such type, or if the reading can't be converted.
 
+=item C<reportedTypes>
+
+Takes a device, and returns its measurement types that were in its latest
+measurement, sorted. A device may report only some of its types, such as
+the outputs turned on in an Atlas Scientific device. Returns nothing before
+the first reading.
+
 =back
 
 =head1 DEPENDENCIES
@@ -98,6 +105,7 @@ use Mojo::IOLoop::Subprocess;
 use Mojo::JSON qw (from_json);
 use Cwd;
 use DateTime;
+use DateTime::Format::ISO8601;
 use File::Path qw (make_path);
 use IO::Socket;
 use POSIX qw (WNOHANG);
@@ -469,6 +477,7 @@ my $_loadRules;
 my $_loadResponse;
 my $_executeAction;
 my $_spawnDeviceProcess;
+my $_latestLine;
 
 
 ## Public methods.
@@ -580,14 +589,7 @@ sub currentReading {
     exists $devices->{$device} &&
     exists $devices->{$device}{Actions}{Measure}{Type}{$type}
   );
-  my $file = sprintf "%s/%s/%s.txt", $self->{config}{DataFolder}, $device, $type;
-  # There is no file until the first reading.
-  open my $fh, '<', $file or return;
-  my $line = <$fh>;
-  $fh->close;
-  return unless (defined $line && $line =~ /\S/);
-  $line =~ s/[\r\n]+\z//;
-  my ($time, $value, $unit) = split /\t/, $line, -1;
+  my ($time, $value, $unit) = $self->$_latestLine ($device, $type) or return;
   # A skipped reading has an empty value.
   $value = undef unless (defined $value && length $value);
   $unit //= '';
@@ -602,6 +604,23 @@ sub currentReading {
     $value = $converted;
   }
   return { time => $time, value => $value, unit => $display };
+}
+
+sub reportedTypes {
+  my $self = shift;
+  my ($device) = @_;
+  my $types = $self->{config}{Devices}{$device}{Actions}{Measure}{Type} // {};
+  # One measurement writes all of its types with the same time, so a type
+  # with an older latest reading is one the device no longer reports.
+  my %epoch;
+  foreach my $type (keys %{$types}) {
+    my ($time) = $self->$_latestLine ($device, $type) or next;
+    my $epoch = eval { DateTime::Format::ISO8601->parse_datetime ($time)->epoch };
+    $epoch{$type} = $epoch if (defined $epoch);
+  }
+  return () unless (%epoch);
+  my ($latest) = sort { $b <=> $a } values %epoch;
+  return sort grep { $epoch{$_} == $latest } keys %epoch;
 }
 
 ## Private methods.
@@ -660,7 +679,8 @@ $_deviceHistoryPlot = sub {
   my $config = $self->{config}{Devices}{$device};
   my $folder = $self->{config}{DataFolder} . '/' . $device;
   my $now = DateTime->now (time_zone => $self->{config}{TimeZone});
-  foreach my $type (sort keys %{$config->{Actions}{Measure}{Type}}) {
+  # Only the types the device reports, so an output turned off isn't drawn.
+  foreach my $type ($self->reportedTypes ($device)) {
     # Determine the default name to be used for the title.
     my $name = $type;
     $name = $config->{Actions}{Measure}{Type}{$type}{Name}
@@ -730,7 +750,8 @@ $_deviceGaugePlot = sub {
   my ($device) = @_;
   my $config = $self->{config}{Devices}{$device};
   my $folder = $self->{config}{DataFolder} . '/' . $device;
-  foreach my $type (sort keys %{$config->{Actions}{Measure}{Type}}) {
+  # Only the types the device reports, so an output turned off isn't drawn.
+  foreach my $type ($self->reportedTypes ($device)) {
     # Determine the name to be used for the title.
     my $name = $type;
     $name = $config->{Actions}{Measure}{Type}{$type}{Name}
@@ -760,19 +781,14 @@ $_deviceGaugePlot = sub {
     my $format = "%s";
     $format = $config->{Actions}{Measure}{Type}{$type}{Format}
       if (defined $config->{Actions}{Measure}{Type}{$type}{Format});
-    # Read the last measured value, in the display unit. Skip if there is
-    # no reading yet (e.g. on first run before Measure has completed), or
-    # if it can't be converted.
+    # Read the last measured value, in the display unit. Skip if it can't be
+    # converted.
     my $reading = eval { $self->currentReading ($device, $type) };
     if ($@) {
       warn sprintf "Skipping GaugePlot for %s/%s: %s", $device, $type, $@;
       next;
     }
-    unless (defined $reading) {
-      warn sprintf "Skipping GaugePlot for %s/%s: no data file yet.\n",
-        $device, $type;
-      next;
-    }
+    next unless (defined $reading);
     # Create a gauge plot.
     my $painter = GaugePlot->new (
       title => $name,
@@ -1236,6 +1252,22 @@ $_spawnDeviceProcess = sub {
     }
   });
   push @{$self->{loopid}{$device}}, $watcher_id;
+};
+
+# _latestLine
+# Returns the time, value, and unit of a type's latest reading, as written,
+# or nothing if there is no reading.
+$_latestLine = sub {
+  my $self = shift;
+  my ($device, $type) = @_;
+  my $file = sprintf "%s/%s/%s.txt", $self->{config}{DataFolder}, $device, $type;
+  # There is no file until the first reading.
+  open my $fh, '<', $file or return;
+  my $line = <$fh>;
+  $fh->close;
+  return unless (defined $line && $line =~ /\S/);
+  $line =~ s/[\r\n]+\z//;
+  return split /\t/, $line, -1;
 };
 
 1;

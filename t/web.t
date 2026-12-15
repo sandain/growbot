@@ -356,16 +356,16 @@ subtest 'devices without readings or gauges' => sub {
       'the reading where the gauge is missing');
   foreach my $page (qw (
     /device/Seedling /device/Seedling/current /device/Seedling/history
-    /device/Seedling/history/ph
   )) {
     $new->get_ok ($page)->status_is (200)
-      ->content_like (qr{<h3>pH: No reading yet</h3>});
+      ->content_like (qr{<h3>No reading yet</h3>});
   }
+  $new->get_ok ('/device/Seedling/history/ph')->status_is (200)
+    ->content_like (qr{<h3>pH: No reading yet</h3>});
   $new->get_ok ('/device/Seedling.json')->status_is (200)
-    ->json_is ('/measurements/ph' => {
-      type => 'pH', date => undef, time => undef, measure => undef,
-      unit => undef
-    });
+    ->json_is ('/measurements' => {});
+  $new->get_ok ('/device/Seedling/current.json')->status_is (200)
+    ->json_is ('' => {});
   $new->get_ok ('/device/Seedling/current/ph.json')->status_is (200)
     ->json_is ('' => { time => undef, value => undef, unit => undef });
   $new->get_ok ('/device/Seedling/current/ph.txt')->status_is (200)
@@ -378,6 +378,43 @@ subtest 'devices without readings or gauges' => sub {
   $new->get_ok ('/device/Seedling/current/ph.svg')->status_is (404);
   $new->get_ok ('/device/Seedling/history/ph.svg')->status_is (404);
   $new->get_ok ('/device/Bench/current/temperature.svg')->status_is (404);
+  is_deeply (\@warnings, [], 'no warnings');
+};
+
+subtest 'only the types in the latest measurement' => sub {
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  # Pressure was turned off after an earlier measurement, and humidity has
+  # never been reported.
+  reading ('Shed', 'temperature', "2026-12-11T12:00:00Z\t15.0\t°C");
+  reading ('Shed', 'pressure', "2026-12-11T11:59:30Z\t1010.0\thPa");
+  my $shed = client (
+    Shed => {
+      Type => 'BME280', Name => 'Shed',
+      Dashboard => ['temperature', 'pressure', 'humidity']
+    }
+  );
+  $shed->get_ok ('/')->status_is (200)
+    ->content_like (qr{<p class="text-center">15\.0 °C</p>})
+    ->element_exists_not ('a[href="/device/Shed/history/pressure"]')
+    ->element_exists_not ('a[href="/device/Shed/history/humidity"]');
+  is ($shed->tx->res->dom->find ('.card')->size, 1, 'one card');
+  foreach my $page (qw (/device/Shed /device/Shed/current /device/Shed/history)) {
+    $shed->get_ok ($page)->status_is (200)
+      ->content_like (qr{<h3>Temperature: 15\.0 °C</h3>})
+      ->content_unlike (qr{Pressure|Humidity|No reading yet});
+  }
+  $shed->get_ok ('/device/Shed.json')->status_is (200)
+    ->json_is ('/measurements/temperature/measure' => '15.0')
+    ->json_hasnt ('/measurements/pressure')
+    ->json_hasnt ('/measurements/humidity');
+  $shed->get_ok ('/device/Shed/current.json')->status_is (200)
+    ->json_has ('/temperature')
+    ->json_hasnt ('/pressure')
+    ->json_hasnt ('/humidity');
+  $shed->get_ok ('/device/Shed/current/pressure')->status_is (200)
+    ->content_like (qr{<h3>Pressure: 1010\.0 hPa</h3>},
+      'the last reading of a type turned off is still at its own address');
   is_deeply (\@warnings, [], 'no warnings');
 };
 

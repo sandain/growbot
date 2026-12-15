@@ -44,7 +44,8 @@ print $fh JSON::PP->new->utf8->encode ({
     'Bench' => { Type => 'EZO_RTD' },
     'EC' => { Type => 'EZO_EC' },
     'pH' => { Type => 'EZO_PH' },
-    'Air' => { Type => 'BME280' }
+    'Air' => { Type => 'BME280' },
+    'Weather' => { Type => 'BME280' }
   }
 });
 close $fh;
@@ -103,6 +104,21 @@ subtest 'errors' => sub {
   eval { $manager->currentReading ('Nosuch', 'temperature') };
   like ($@, qr/^Unknown measurement/, 'an unknown device');
   ok (!grep ({ $_ eq 'Nosuch' } $manager->devices), 'which is not added');
+};
+
+subtest 'reported types' => sub {
+  is_deeply ([$manager->reportedTypes ('Weather')], [], 'none before a reading');
+  reading ('Weather', 'temperature', "2026-12-11T12:00:00Z\t15.0\t°C");
+  reading ('Weather', 'pressure', "2026-12-11T05:00:00-07:00\t1010.0\thPa");
+  is_deeply ([$manager->reportedTypes ('Weather')], ['pressure', 'temperature'],
+    'the types in the latest measurement, at the same time in another zone');
+  reading ('Weather', 'temperature', "2026-12-11T12:00:30Z\t15.1\t°C");
+  is_deeply ([$manager->reportedTypes ('Weather')], ['temperature'],
+    'not a type with an older reading');
+  reading ('Weather', 'humidity', "not a time\t50\t%");
+  is_deeply ([$manager->reportedTypes ('Weather')], ['temperature'],
+    'not a reading with a time that cannot be read');
+  is_deeply ([$manager->reportedTypes ('Nosuch')], [], 'an unknown device');
 };
 
 done_testing;
