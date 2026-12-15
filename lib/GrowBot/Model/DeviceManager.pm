@@ -378,6 +378,49 @@ my %SUPPORTED_DEVICES = (
     ],
     "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
   },
+  "EZO_HUM" => {
+    "Driver" => "AtlasScientific",
+    "Actions" => {
+      "Measure" => {
+        # The temperature and dew point are reported only if their outputs
+        # are turned on.
+        "Type" => {
+          "humidity" => {
+            "Name" => "Humidity",
+            "Unit" => "%",
+            "Format" => "%.0f",
+            "Minimum" => 0,
+            "Maximum" => 100
+          },
+          "temperature" => {
+            "Name" => "Temperature",
+            "Unit" => "°C",
+            "Format" => "%.1f",
+            "Minimum" => -20,
+            "Maximum" => 50
+          },
+          "dew_point" => {
+            "Name" => "Dew point",
+            "Unit" => "°C",
+            "Format" => "%.1f",
+            "Minimum" => -20,
+            "Maximum" => 50
+          }
+        },
+        "Interval" => 30
+      },
+      "HistoryPlot" => {
+        "Interval" => 60
+      },
+      "GaugePlot" => {
+        "Interval" => 30
+      }
+    },
+    "Dashboard" => [
+      "humidity", "temperature"
+    ],
+    "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
+  },
   "EZO_PMP" => {
     "Driver" => "AtlasScientific",
     "Actions" => {

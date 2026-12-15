@@ -180,7 +180,14 @@ subtest 'device types' => sub {
         oxygen => ['Oxygen', 'ppt', '%.1f', 0, 420],
         percent => ['Oxygen', '%', '%.2f', 0, 42]
       },
-      ['percent'] ]
+      ['percent'] ],
+    [ 'EZO_HUM',
+      {
+        humidity => ['Humidity', '%', '%.0f', 0, 100],
+        temperature => ['Temperature', '°C', '%.1f', -20, 50],
+        dew_point => ['Dew point', '°C', '%.1f', -20, 50]
+      },
+      ['humidity', 'temperature'] ]
   );
   foreach my $case (@cases) {
     my ($type, $measurements, $dashboard) = @{$case};
