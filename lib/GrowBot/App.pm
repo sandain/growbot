@@ -28,6 +28,11 @@ Returns a new GrowBot.
 
 Initializes the GrowBot application. Called automatically by Mojolicious.
 
+=item C<start>
+
+Runs a command, as Mojolicious does, then stops the devices. The daemon
+command returns when it gets SIGINT or SIGTERM.
+
 =back
 
 =head1 DEPENDENCIES
@@ -131,6 +136,17 @@ sub startup {
 
   # Set up routes.
   $self->$_registerRoutes;
+}
+
+sub start {
+  my $self = shift;
+  # Run the command, then stop the devices: the daemon returns when it gets
+  # SIGINT or SIGTERM. Stop them also if the command dies.
+  my @result = eval { $self->SUPER::start (@_) };
+  my $error = $@;
+  $self->device_manager->close;
+  die $error if ($error);
+  return wantarray ? @result : $result[0];
 }
 
 ## Private methods.

@@ -105,19 +105,24 @@ subtest 'the web server' => sub {
   $ua->get ('/nowhere');
   is_deeply ($manager->{pids}, {}, 'nor does the test client');
 
-  # Stop the daemon once the devices are running.
+  # Stop the daemon with SIGTERM, as systemd does, once the devices are
+  # running.
   my $port = Mojo::IOLoop::Server->generate_port;
-  my %running;
+  my (%running, @pids);
   Mojo::IOLoop->timer (1 => sub {
+    @pids = values %{$manager->{pids}};
     %running = map { $_ => CORE::kill (0, $manager->{pids}{$_}) }
       keys %{$manager->{pids}};
-    Mojo::IOLoop->stop;
+    CORE::kill ('TERM', $$);
   });
+  @signals = ();
   $run->('daemon', '-l', "http://127.0.0.1:$port");
   is_deeply (\%running, { CPU1 => 1, CPU2 => 1 },
     'the daemon command starts a process for each device');
-  $manager->close;
-  is_deeply (\@warnings, [], 'no warnings');
+  is_deeply ([grep { CORE::kill (0, $_) } @pids], [],
+    'SIGTERM stops the device processes');
+  is_deeply ([sort @signals], [qw (TERM TERM)], 'each was sent SIGTERM');
+  is_deeply (\@warnings, [], 'no warnings, so none was killed');
 };
 
 done_testing;
