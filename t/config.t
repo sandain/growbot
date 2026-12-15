@@ -64,7 +64,10 @@ subtest 'defaults' => sub {
 # The config of a running GrowBot.
 subtest 'the GrowBot config' => sub {
   my ($manager, @warnings) = load ("$FindBin::Bin/data/config.json");
-  is_deeply (\@warnings, [], 'no warnings');
+  is_deeply (\@warnings, [
+    "Rule 1 response 2: no device 'Pump_2', ignored\n",
+    "Rule 2 response 2: no device 'Pump_1', ignored\n"
+  ], 'warnings only for the pumps, which are not configured');
   is ($manager->name, 'The GrowBot', 'the name');
   is ($manager->timeZone, 'UTC', 'the time zone');
   is_deeply ([sort $manager->devices], [qw (BME280 CPU EC_1 Temp_1 pH_1)],
@@ -93,6 +96,17 @@ subtest 'the GrowBot config' => sub {
     'a measurement without limits keeps the defaults');
   is_deeply (device ($manager, 'BME280')->{Dashboard}, [qw (humidity temperature)],
     'the dashboard');
+
+  my $rules = $manager->{config}{Rules};
+  is (scalar @{$rules}, 32, 'every rule');
+  is_deeply ($rules->[0], {
+    Device => 'pH_1', Measurement => 'ph', Limit => 'WarningMinimum',
+    Responses => [ { Action => 'EmailAdmin', Delay => 60 } ]
+  }, 'a rule, without the response for the missing pump');
+  is_deeply ($rules->[4], {
+    Device => 'EC_1', Measurement => 'conductivity', Limit => 'Minimum',
+    Responses => [ { Action => 'EmailAdmin', Delay => 60 } ]
+  }, 'a rule on the range of the plot');
 };
 
 subtest 'settings' => sub {
@@ -256,6 +270,106 @@ subtest 'measurement settings' => sub {
     'a device type without measurements gets none');
   is_deeply (\@warnings, ["Device Pump has no measurement volume, ignored\n"],
     'and warns');
+};
+
+subtest 'rules' => sub {
+  my $devices = {
+    Tank => { Type => 'EZO_PH', Measurements => { ph => { WarningMinimum => 5.8 } } },
+    Air  => { Type => 'BME280' },
+    Pump => { Type => 'EZO_PMP' }
+  };
+  my $email = { Action => 'EmailAdmin', Delay => 60 };
+  my $dose = { Action => 'Dispense', Device => 'Pump', Value => 10, Delay => 60 };
+  my %low = (Device => 'Tank', Measurement => 'ph', Limit => 'WarningMinimum');
+  # A rule watching the low pH warning, with the given changes.
+  my $rule = sub { return { %low, Responses => [$email], @_ } };
+  # The name of each case, its rules, the rules loaded, and the warnings.
+  my @cases = (
+    [ 'a rule', [ $rule->() ], [ $rule->() ], [] ],
+    [ 'every setting',
+      [ $rule->(Hysteresis => 0.1, MinimumInterval => 600,
+        Responses => [ $email, $dose ]) ],
+      [ $rule->(Hysteresis => 0.1, MinimumInterval => 600,
+        Responses => [ $email, $dose ]) ],
+      [] ],
+    [ 'a response without a delay',
+      [ $rule->(Responses => [ { Action => 'EmailAdmin' } ]) ],
+      [ $rule->(Responses => [ { Action => 'EmailAdmin' } ]) ],
+      [] ],
+    [ 'a rule on the range of the plot',
+      [ $rule->(Device => 'Air', Measurement => 'humidity', Limit => 'Maximum') ],
+      [ $rule->(Device => 'Air', Measurement => 'humidity', Limit => 'Maximum') ],
+      [] ],
+    [ 'an unknown setting',
+      [ $rule->(ValuePot => 5.5) ],
+      [ $rule->() ],
+      [ "Rule 1: unknown setting ValuePot, ignored\n" ] ],
+    [ 'an unknown device',
+      [ $rule->(Device => 'Nosuch'), $rule->() ],
+      [ $rule->() ],
+      [ "Rule 1: no device 'Nosuch', ignored\n" ] ],
+    [ 'an unknown measurement',
+      [ $rule->(Measurement => 'humidity') ],
+      [],
+      [ "Rule 1: device Tank has no measurement 'humidity', ignored\n" ] ],
+    [ 'a device without measurements',
+      [ $rule->(Device => 'Pump', Measurement => 'volume') ],
+      [],
+      [ "Rule 1: device Pump has no measurement 'volume', ignored\n" ] ],
+    [ 'a limit that does not exist',
+      [ $rule->(Limit => 'Lowest') ],
+      [],
+      [ "Rule 1: 'Lowest' is not a limit, ignored\n" ] ],
+    [ 'a limit that is not set',
+      [ $rule->(Limit => 'ErrorMinimum') ],
+      [],
+      [ "Rule 1: Tank ph has no ErrorMinimum, ignored\n" ] ],
+    [ 'a bad hysteresis and interval',
+      [ $rule->(Hysteresis => -1, MinimumInterval => 'often') ],
+      [ $rule->() ],
+      [ "Rule 1: Hysteresis is not a number of 0 or more, ignored\n",
+        "Rule 1: MinimumInterval is not a number of 0 or more, ignored\n" ] ],
+    [ 'no responses',
+      [ $rule->(Responses => []), $rule->(Responses => $email) ],
+      [],
+      [ "Rule 1: no responses, ignored\n", "Rule 2: no responses, ignored\n" ] ],
+    [ 'bad responses',
+      [ $rule->(Responses => [
+        'EmailAdmin',
+        { Action => 'Shout' },
+        { %{$email}, Delay => -5 },
+        { %{$email}, Volume => 10 },
+        { %{$dose}, Device => 'Pump_9' },
+        { %{$dose}, Device => 'Air' },
+        { %{$dose}, Value => 0 },
+        { Action => 'Dispense', Value => 10 }
+      ]) ],
+      [ $rule->(Responses => [ $email ]) ],
+      [ "Rule 1 response 1 is not an object, ignored\n",
+        "Rule 1 response 2: unknown action 'Shout', ignored\n",
+        "Rule 1 response 3: Delay is not a number of 0 or more, ignored\n",
+        "Rule 1 response 4: unknown setting Volume, ignored\n",
+        "Rule 1 response 5: no device 'Pump_9', ignored\n",
+        "Rule 1 response 6: device Air can't dispense, ignored\n",
+        "Rule 1 response 7: Value is not a number above 0, ignored\n",
+        "Rule 1 response 8: no device '', ignored\n" ] ],
+    [ 'a rule that is not an object',
+      [ 'Tank' ],
+      [],
+      [ "Rule 1 is not an object, ignored\n" ] ],
+    [ 'rules that are not a list',
+      { Tank => $rule->() },
+      [],
+      [ "Rules is not a list, ignored\n" ] ]
+  );
+  foreach my $case (@cases) {
+    my ($name, $rules, $expected, $warnings) = @{$case};
+    my ($manager, @warnings) = manager ({ Devices => $devices, Rules => $rules });
+    is_deeply ($manager->{config}{Rules}, $expected, $name);
+    is_deeply (\@warnings, $warnings, "$name: the warnings");
+  }
+  my ($manager) = manager ({ Devices => $devices });
+  is_deeply ($manager->{config}{Rules}, [], 'no rules');
 };
 
 subtest 'bad entries' => sub {

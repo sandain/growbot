@@ -116,7 +116,8 @@ my $default_config = {
   "Version"    => 0.3,
   "TimeZone"   => "UTC",
   "DataFolder" => getcwd . "/data",
-  "Devices"    => { }
+  "Devices"    => { },
+  "Rules"      => [ ]
 };
 
 my %SUPPORTED_DEVICES = (
@@ -437,6 +438,23 @@ my %MEASUREMENT_SETTINGS = map { $_ => 1 } qw (
   WarningMinimum WarningMaximum ErrorMinimum ErrorMaximum
 );
 
+# The limits of a measurement that a rule may watch.
+my %RULE_LIMITS = map { $_ => 1 } qw (
+  Minimum Maximum WarningMinimum WarningMaximum ErrorMinimum ErrorMaximum
+);
+
+# The settings of a rule.
+my %RULE_SETTINGS = map { $_ => 1 } qw (
+  Device Measurement Limit Hysteresis MinimumInterval Responses
+);
+
+# The settings of each kind of response. Delay is the number of seconds the
+# reading must stay past the limit before the response runs.
+my %RESPONSE_SETTINGS = (
+  EmailAdmin => { map { $_ => 1 } qw (Action Delay) },
+  Dispense   => { map { $_ => 1 } qw (Action Device Value Delay) }
+);
+
 our @EXPORT_OK = qw ();
 
 # Private methods. Defined below.
@@ -447,6 +465,8 @@ my $_deviceHistoryPlot;
 my $_deviceGaugePlot;
 my $_loadConfig;
 my $_loadDeviceConfig;
+my $_loadRules;
+my $_loadResponse;
 my $_executeAction;
 my $_spawnDeviceProcess;
 
@@ -786,12 +806,16 @@ $_loadConfig = sub {
   $config->{Version} = $c->{Version} if (defined $c->{Version});
   $config->{TimeZone} = $c->{TimeZone} if (defined $c->{TimeZone});
   $config->{DataFolder} = $c->{DataFolder} if (defined $c->{DataFolder});
-  return $config unless (defined $c->{Devices});
-  foreach my $device (keys %{$c->{Devices}}) {
-    my $dconfig = $self->$_loadDeviceConfig ($device, $c->{Devices}{$device});
-    next unless (defined $dconfig);
-    $config->{Devices}{$device} = $dconfig;
+  if (defined $c->{Devices}) {
+    foreach my $device (keys %{$c->{Devices}}) {
+      my $dconfig = $self->$_loadDeviceConfig ($device, $c->{Devices}{$device});
+      next unless (defined $dconfig);
+      $config->{Devices}{$device} = $dconfig;
+    }
   }
+  # The rules name devices, so they are loaded after them.
+  $config->{Rules} = $self->$_loadRules ($c->{Rules}, $config->{Devices})
+    if (defined $c->{Rules});
   return $config;
 };
 
@@ -888,6 +912,131 @@ $_loadDeviceConfig = sub {
     }
   }
   return $config;
+};
+
+# _loadRules
+# Check the rules in config.json against the loaded devices, and return the
+# ones that can be used. A rule watches one limit of a measurement, and runs
+# its responses when the reading passes that limit.
+$_loadRules = sub {
+  my $self = shift;
+  my ($rules, $devices) = @_;
+  unless (ref $rules eq 'ARRAY') {
+    warn "Rules is not a list, ignored\n";
+    return [];
+  }
+  my @loaded;
+  foreach my $n (1 .. @{$rules}) {
+    my $rule = $rules->[$n - 1];
+    my $what = "Rule $n";
+    unless (ref $rule eq 'HASH') {
+      warn "$what is not an object, ignored\n";
+      next;
+    }
+    foreach my $key (sort keys %{$rule}) {
+      warn "$what: unknown setting $key, ignored\n"
+        unless ($RULE_SETTINGS{$key});
+    }
+    my ($device, $type, $limit) =
+      map { $rule->{$_} // '' } qw (Device Measurement Limit);
+    unless (exists $devices->{$device}) {
+      warn "$what: no device '$device', ignored\n";
+      next;
+    }
+    # A device type without measurements, such as a pump, has no Measure.
+    my $measure = $devices->{$device}{Actions}{Measure};
+    unless ($measure && exists $measure->{Type}{$type}) {
+      warn "$what: device $device has no measurement '$type', ignored\n";
+      next;
+    }
+    unless ($RULE_LIMITS{$limit}) {
+      warn "$what: '$limit' is not a limit, ignored\n";
+      next;
+    }
+    unless (defined $measure->{Type}{$type}{$limit}) {
+      warn "$what: $device $type has no $limit, ignored\n";
+      next;
+    }
+    my %loaded = (Device => $device, Measurement => $type, Limit => $limit);
+    # The hysteresis is in the measurement's display unit; the shortest time
+    # between triggers is in seconds.
+    foreach my $key (qw (Hysteresis MinimumInterval)) {
+      next unless (defined $rule->{$key});
+      if (!ref $rule->{$key} && looks_like_number ($rule->{$key}) &&
+          $rule->{$key} >= 0) {
+        $loaded{$key} = $rule->{$key};
+      }
+      else {
+        warn "$what: $key is not a number of 0 or more, ignored\n";
+      }
+    }
+    my @given = ref $rule->{Responses} eq 'ARRAY' ? @{$rule->{Responses}} : ();
+    my @responses;
+    foreach my $i (1 .. @given) {
+      my $response =
+        $self->$_loadResponse ("$what response $i", $given[$i - 1], $devices);
+      push @responses, $response if (defined $response);
+    }
+    unless (@responses) {
+      warn "$what: no responses, ignored\n";
+      next;
+    }
+    $loaded{Responses} = \@responses;
+    push @loaded, \%loaded;
+  }
+  return \@loaded;
+};
+
+# _loadResponse
+# Check one response of a rule, and return it, or undef if it can't be used.
+$_loadResponse = sub {
+  my $self = shift;
+  my ($what, $response, $devices) = @_;
+  unless (ref $response eq 'HASH') {
+    warn "$what is not an object, ignored\n";
+    return;
+  }
+  my $action = $response->{Action} // '';
+  my $settings = $RESPONSE_SETTINGS{$action};
+  unless (!ref $action && $settings) {
+    warn "$what: unknown action '$action', ignored\n";
+    return;
+  }
+  foreach my $key (sort keys %{$response}) {
+    warn "$what: unknown setting $key, ignored\n" unless ($settings->{$key});
+  }
+  my %loaded = (Action => $action);
+  if ($settings->{Device}) {
+    my $device = $response->{Device} // '';
+    unless (exists $devices->{$device}) {
+      warn "$what: no device '$device', ignored\n";
+      return;
+    }
+    unless (exists $devices->{$device}{Actions}{Dispense}) {
+      warn "$what: device $device can't dispense, ignored\n";
+      return;
+    }
+    $loaded{Device} = $device;
+  }
+  if ($settings->{Value}) {
+    my $value = $response->{Value};
+    unless (defined $value && !ref $value && looks_like_number ($value) &&
+        $value > 0) {
+      warn "$what: Value is not a number above 0, ignored\n";
+      return;
+    }
+    $loaded{Value} = $value;
+  }
+  # A response with a bad delay is dropped, rather than run without waiting.
+  if (defined $response->{Delay}) {
+    my $delay = $response->{Delay};
+    unless (!ref $delay && looks_like_number ($delay) && $delay >= 0) {
+      warn "$what: Delay is not a number of 0 or more, ignored\n";
+      return;
+    }
+    $loaded{Delay} = $delay;
+  }
+  return \%loaded;
 };
 
 # _executeAction
