@@ -452,6 +452,42 @@ my %SUPPORTED_DEVICES = (
     ],
     "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
   },
+  "EZO_FLO" => {
+    "Driver" => "AtlasScientific",
+    "Actions" => {
+      "Measure" => {
+        # The device's default units. Readings in another unit the device is
+        # set to are converted when they are shown.
+        "Type" => {
+          "total_volume" => {
+            "Name" => "Total volume",
+            "Unit" => "L",
+            "Format" => "%.2f",
+            "Minimum" => 0,
+            "Maximum" => 100000
+          },
+          "flow_rate" => {
+            "Name" => "Flow rate",
+            "Unit" => "L/min",
+            "Format" => "%.2f",
+            "Minimum" => 0,
+            "Maximum" => 1000
+          }
+        },
+        "Interval" => 30
+      },
+      "HistoryPlot" => {
+        "Interval" => 60
+      },
+      "GaugePlot" => {
+        "Interval" => 30
+      }
+    },
+    "Dashboard" => [
+      "flow_rate", "total_volume"
+    ],
+    "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
+  },
   "EZO_PMP" => {
     "Driver" => "AtlasScientific",
     "Actions" => {

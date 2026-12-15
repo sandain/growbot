@@ -190,7 +190,13 @@ subtest 'device types' => sub {
       ['humidity', 'temperature'] ],
     [ 'EZO_PRS',
       { pressure => ['Pressure', 'psi', '%.2f', -14.7, 65] },
-      ['pressure'] ]
+      ['pressure'] ],
+    [ 'EZO_FLO',
+      {
+        total_volume => ['Total volume', 'L', '%.2f', 0, 100000],
+        flow_rate => ['Flow rate', 'L/min', '%.2f', 0, 1000]
+      },
+      ['flow_rate', 'total_volume'] ]
   );
   foreach my $case (@cases) {
     my ($type, $measurements, $dashboard) = @{$case};
