@@ -265,6 +265,8 @@ subtest 'readings in the display unit' => sub {
   reading ('Warm', 'temperature', "$t\t21.5\t°C");
   reading ('Damp', 'humidity', "$t\t55\t%");
   reading ('Acid', 'ph', "$t\t6.02\tpH");
+  reading ('Salt', 'conductivity', "$t\t1413.6\tμS/cm");
+  reading ('Salt', 'specific_gravity', "$t\t1.025\t");
   my $units = client (
     Warm => {
       Type => 'EZO_RTD', Limits => { temperature => { Unit => { Value => '°F' } } }
@@ -272,7 +274,8 @@ subtest 'readings in the display unit' => sub {
     Damp => {
       Type => 'BME280', Limits => { humidity => { Unit => { Value => '°F' } } }
     },
-    Acid => { Type => 'EZO_PH' }
+    Acid => { Type => 'EZO_PH' },
+    Salt => { Type => 'EZO_EC' }
   );
   # Collect what the app logs, rather than printing it.
   my @logged;
@@ -291,6 +294,10 @@ subtest 'readings in the display unit' => sub {
       'on the dashboard, where the gauge is missing');
   $units->get_ok ('/device/Acid')->status_is (200)
     ->content_like (qr{<h3>pH: 6\.02 </h3>}, 'pH is shown as read');
+  $units->get_ok ('/device/Salt')->status_is (200)
+    ->content_like (qr{<h3>EC: 1414 μS/cm</h3>}, 'conductivity rounded')
+    ->content_like (qr{<h3>Specific Gravity: 1\.025 </h3>},
+      'specific gravity to three places');
   @logged = ();
   $units->get_ok ('/device/Damp')->status_is (200)
     ->content_like (qr{<h3>Humidity: No reading yet</h3>},

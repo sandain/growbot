@@ -207,7 +207,7 @@ my %SUPPORTED_DEVICES = (
           "specific_gravity" => {
             "Name" => "Specific Gravity",
             "Unit" => "",
-            "Format" => "%.1f",
+            "Format" => "%.3f",
             "Minimum" => 1.00,
             "Maximum" => 1.30
           }
