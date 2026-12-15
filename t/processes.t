@@ -78,4 +78,46 @@ subtest 'close' => sub {
   is_deeply (\@warnings, [], 'no warnings');
 };
 
+subtest 'the web server' => sub {
+  plan skip_all => 'Mojolicious is not installed'
+    unless (eval { require Mojolicious; 1 });
+  require Mojo::IOLoop::Server;
+  require Mojo::Server;
+  require Mojo::UserAgent;
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  # The app reads config.json from its home folder.
+  local $ENV{MOJO_HOME} = $dir;
+  my $app = Mojo::Server->new->build_app ('GrowBot::App');
+  $app->log->level ('fatal');
+  my $manager = $app->device_manager;
+  # Run a command, without printing what it prints.
+  my $run = sub {
+    local *STDOUT;
+    open STDOUT, '>', \my $output or die $!;
+    $app->start (@_);
+  };
+
+  $run->('routes');
+  is_deeply ($manager->{pids}, {}, 'another command starts no devices');
+  my $ua = Mojo::UserAgent->new;
+  $ua->server->app ($app);
+  $ua->get ('/nowhere');
+  is_deeply ($manager->{pids}, {}, 'nor does the test client');
+
+  # Stop the daemon once the devices are running.
+  my $port = Mojo::IOLoop::Server->generate_port;
+  my %running;
+  Mojo::IOLoop->timer (1 => sub {
+    %running = map { $_ => CORE::kill (0, $manager->{pids}{$_}) }
+      keys %{$manager->{pids}};
+    Mojo::IOLoop->stop;
+  });
+  $run->('daemon', '-l', "http://127.0.0.1:$port");
+  is_deeply (\%running, { CPU1 => 1, CPU2 => 1 },
+    'the daemon command starts a process for each device');
+  $manager->close;
+  is_deeply (\@warnings, [], 'no warnings');
+};
+
 done_testing;

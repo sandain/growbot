@@ -12,8 +12,9 @@ GrowBot::App
 =head1 DESCRIPTION
 
 GrowBot::App is the Mojolicious application class for GrowBot. It loads the
-configuration through the device manager, without starting the devices,
-registers hooks and helpers, and defines the application routes.
+configuration through the device manager, registers hooks and helpers, and
+defines the application routes. The devices are started only by the daemon
+command, before it starts listening.
 
 =head2 Methods
 
@@ -109,6 +110,17 @@ sub startup {
   $self->hook (before_dispatch => sub {
     my $c = shift;
     $c->res->headers->server ($self->device_manager->name);
+  });
+
+  # Hook: start the devices for the daemon command only. Other commands
+  # (routes, get) and the test client must not measure, and the prefork
+  # servers would share the device processes' sockets between their
+  # workers. The hook runs before the daemon listens, so the device
+  # processes don't inherit its socket.
+  $self->hook (before_command => sub {
+    my ($command) = @_;
+    $self->device_manager->start
+      if ($command->isa ('Mojolicious::Command::daemon'));
   });
 
   # Remove the default Mojolicious favicon.
