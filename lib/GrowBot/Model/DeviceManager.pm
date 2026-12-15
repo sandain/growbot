@@ -488,6 +488,87 @@ my %SUPPORTED_DEVICES = (
     ],
     "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
   },
+  "EZO_RGB" => {
+    "Driver" => "AtlasScientific",
+    "Actions" => {
+      "Measure" => {
+        # Each group is reported only if its output is turned on: the color
+        # (RGB), the lux, and the CIE color; the color match only if color
+        # matching is turned on.
+        "Type" => {
+          "red" => {
+            "Name" => "Red",
+            "Unit" => "",
+            "Format" => "%.0f",
+            "Minimum" => 0,
+            "Maximum" => 255
+          },
+          "green" => {
+            "Name" => "Green",
+            "Unit" => "",
+            "Format" => "%.0f",
+            "Minimum" => 0,
+            "Maximum" => 255
+          },
+          "blue" => {
+            "Name" => "Blue",
+            "Unit" => "",
+            "Format" => "%.0f",
+            "Minimum" => 0,
+            "Maximum" => 255
+          },
+          "lux" => {
+            "Name" => "Illuminance",
+            "Unit" => "lx",
+            "Format" => "%.0f",
+            "Minimum" => 0,
+            "Maximum" => 65535
+          },
+          "cie_x" => {
+            "Name" => "CIE x",
+            "Unit" => "",
+            "Format" => "%.3f",
+            "Minimum" => 0,
+            "Maximum" => 1
+          },
+          "cie_y" => {
+            "Name" => "CIE y",
+            "Unit" => "",
+            "Format" => "%.3f",
+            "Minimum" => 0,
+            "Maximum" => 1
+          },
+          "cie_luminance" => {
+            "Name" => "CIE luminance",
+            "Unit" => "",
+            "Format" => "%.0f",
+            "Minimum" => 0,
+            "Maximum" => 65535
+          },
+          "color_match" => {
+            "Name" => "Color match",
+            "Unit" => "",
+            "Format" => "%.0f",
+            "Minimum" => 0,
+            "Maximum" => 1
+          }
+        },
+        "Interval" => 30
+      },
+      "Calibrate" => {
+      },
+      "HistoryPlot" => {
+        "Interval" => 60
+      },
+      "GaugePlot" => {
+        "Interval" => 30
+      }
+    },
+    "Dashboard" => [
+      "lux"
+    ],
+    "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
+  },
   "EZO_PMP" => {
     "Driver" => "AtlasScientific",
     "Actions" => {

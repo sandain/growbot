@@ -196,7 +196,19 @@ subtest 'device types' => sub {
         total_volume => ['Total volume', 'L', '%.2f', 0, 100000],
         flow_rate => ['Flow rate', 'L/min', '%.2f', 0, 1000]
       },
-      ['flow_rate', 'total_volume'] ]
+      ['flow_rate', 'total_volume'] ],
+    [ 'EZO_RGB',
+      {
+        red => ['Red', '', '%.0f', 0, 255],
+        green => ['Green', '', '%.0f', 0, 255],
+        blue => ['Blue', '', '%.0f', 0, 255],
+        lux => ['Illuminance', 'lx', '%.0f', 0, 65535],
+        cie_x => ['CIE x', '', '%.3f', 0, 1],
+        cie_y => ['CIE y', '', '%.3f', 0, 1],
+        cie_luminance => ['CIE luminance', '', '%.0f', 0, 65535],
+        color_match => ['Color match', '', '%.0f', 0, 1]
+      },
+      ['lux'] ]
   );
   foreach my $case (@cases) {
     my ($type, $measurements, $dashboard) = @{$case};

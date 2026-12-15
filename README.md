@@ -22,8 +22,7 @@ change settings or control devices.
       daily data files, and draws history and gauge plots as SVG images.
     - Supported device types: `EZO_RTD`, `EZO_PH`, `EZO_EC`, `EZO_ORP`,
       `EZO_DO`, `EZO_CO2`, `EZO_O2`, `EZO_HUM`, `EZO_PRS`, `EZO_FLO`,
-      `EZO_PMP`, `EZO_PMPL`, `BME280`, `BMP280`, and `CPU`. The driver for
-      the EZO-RGB can't be configured yet.
+      `EZO_RGB`, `EZO_PMP`, `EZO_PMPL`, `BME280`, `BMP280`, and `CPU`.
 * Web interface
     - A dashboard, and a page for each device with its current and historical
       readings. Only the measurements in a device's latest reading are shown,
@@ -125,6 +124,10 @@ of an SI unit also works, such as kPa or mV.
 | `EZO_PRS` | `pressure` | psi | Pa, hPa, kPa, mbar, bar, atm, inHg, mmHg, inH₂O, cmH₂O |
 | `EZO_FLO` | `total_volume` | L | any volume, such as mL, gal, or m³ |
 | `EZO_FLO` | `flow_rate` | L/min | any volume per time, such as L/h, gal/min, or m³/h |
+| `EZO_RGB` | `red`, `green`, `blue` | none | |
+| `EZO_RGB` | `lux` | lx | fc |
+| `EZO_RGB` | `cie_x`, `cie_y`, `cie_luminance` | none | |
+| `EZO_RGB` | `color_match` | none | |
 | `EZO_HUM`, `BME280` | `humidity` | % | ppt, ppm |
 | `BME280`, `BMP280` | `pressure` | hPa | Pa, kPa, mbar, bar, atm, psi, inHg, mmHg, inH₂O, cmH₂O |
 
