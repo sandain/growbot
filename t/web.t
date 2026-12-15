@@ -263,17 +263,15 @@ subtest 'readings in the display unit' => sub {
   local $SIG{__WARN__} = sub { push @warnings, @_ };
   my $t = "2026-12-11T12:00:00Z";
   reading ('Warm', 'temperature', "$t\t21.5\t°C");
-  reading ('Damp', 'humidity', "$t\t55\t%");
+  reading ('Damp', 'humidity', "$t\t55\tlx");
   reading ('Acid', 'ph', "$t\t6.02\tpH");
   reading ('Salt', 'conductivity', "$t\t1413.6\tμS/cm");
   reading ('Salt', 'specific_gravity', "$t\t1.025\t");
   my $units = client (
     Warm => {
-      Type => 'EZO_RTD', Limits => { temperature => { Unit => { Value => '°F' } } }
+      Type => 'EZO_RTD', Measurements => { temperature => { Unit => '°F' } }
     },
-    Damp => {
-      Type => 'BME280', Limits => { humidity => { Unit => { Value => '°F' } } }
-    },
+    Damp => { Type => 'BME280' },
     Acid => { Type => 'EZO_PH' },
     Salt => { Type => 'EZO_EC' }
   );
@@ -303,7 +301,7 @@ subtest 'readings in the display unit' => sub {
     ->content_like (qr{<h3>Humidity: No reading yet</h3>},
       'a reading that cannot be converted is not shown');
   is_deeply (\@logged,
-    ["Unable to show Damp humidity: Unable to convert Damp humidity from '%' to '°F'\n"],
+    ["Unable to show Damp humidity: Unable to convert Damp humidity from 'lx' to '%'\n"],
     'and is logged');
   is_deeply (\@warnings, [], 'no warnings');
 };

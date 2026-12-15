@@ -431,6 +431,12 @@ my %SUPPORTED_DEVICES = (
   }
 );
 
+# The settings of a measurement type that config.json may change.
+my %MEASUREMENT_SETTINGS = map { $_ => 1 } qw (
+  Name Unit Format Minimum Maximum
+  WarningMinimum WarningMaximum ErrorMinimum ErrorMaximum
+);
+
 our @EXPORT_OK = qw ();
 
 # Private methods. Defined below.
@@ -806,16 +812,78 @@ $_loadDeviceConfig = sub {
   $config->{Options} = $d->{Options} if (defined $d->{Options});
   $config->{Dashboard} = $d->{Dashboard}
       if (defined $d->{Dashboard} && ref $d->{Dashboard} eq 'ARRAY');
-  return $config unless (defined $d->{Limits});
-  foreach my $type (keys %{$d->{Limits}}) {
-    foreach my $value (keys %{$d->{Limits}{$type}}) {
-      $config->{Actions}{Measure}{Type}{$type}{$value} =
-        $d->{Limits}{$type}{$value}{Value};
-      # XXX Load responses.
-      if (defined $d->{Limits}{$type}{$value}{Response}) {
-        foreach my $resp (@{$d->{Limits}{$type}{$value}{Response}}) {
-
+  return $config unless (defined $d->{Measurements});
+  unless (ref $d->{Measurements} eq 'HASH') {
+    warn "Device $device: Measurements is not an object, ignored\n";
+    return $config;
+  }
+  # A device type without measurements, such as a pump, has no Measure.
+  my $types = $config->{Actions}{Measure} && $config->{Actions}{Measure}{Type};
+  foreach my $type (sort keys %{$d->{Measurements}}) {
+    my $given = $d->{Measurements}{$type};
+    # Checked with exists, so that an unknown type isn't added.
+    unless ($types && exists $types->{$type}) {
+      warn "Device $device has no measurement $type, ignored\n";
+      next;
+    }
+    unless (ref $given eq 'HASH') {
+      warn "Device $device $type is not an object, ignored\n";
+      next;
+    }
+    my $settings = $types->{$type};
+    # The unit comes first, as the numbers given are in it.
+    my $unitOk = 1;
+    if (defined $given->{Unit} && $given->{Unit} ne $settings->{Unit}) {
+      my ($default, $unit) = ($settings->{Unit}, $given->{Unit});
+      if ($default eq '' || !eval { convert (0, $default, $unit); 1 }) {
+        warn "Device $device $type: unable to convert '$default' to '$unit'; " .
+          "keeping '$default' and the default limits\n";
+        $unitOk = 0;
+      }
+      else {
+        # The default range, in the chosen unit (0 to 50 °C is 32 to 122 °F).
+        $settings->{$_} = convert ($settings->{$_}, $default, $unit)
+          foreach (qw (Minimum Maximum));
+        $settings->{Unit} = $unit;
+      }
+    }
+    foreach my $key (sort keys %{$given}) {
+      my $value = $given->{$key};
+      if (!$MEASUREMENT_SETTINGS{$key}) {
+        warn "Device $device $type: unknown setting $key, ignored\n";
+      }
+      elsif ($key eq 'Unit') {
+        # Done above.
+      }
+      elsif ($key eq 'Name') {
+        if (defined $value && !ref $value && length $value) {
+          $settings->{Name} = $value;
         }
+        else {
+          warn "Device $device $type: Name is not text, ignored\n";
+        }
+      }
+      elsif ($key eq 'Format') {
+        # One conversion for the value; %% is a percent sign.
+        (my $conversions = $value // '') =~ s/%%//g;
+        if (!ref $value &&
+            $conversions =~ /\A[^%]*%[-+ 0#]*\d*(?:\.\d+)?[diufFeEgGs][^%]*\z/) {
+          $settings->{Format} = $value;
+        }
+        else {
+          warn "Device $device $type: Format '" . ($value // '') .
+            "' needs one % conversion; keeping '$settings->{Format}'\n";
+        }
+      }
+      # The limits, which are in the chosen unit.
+      elsif (!$unitOk) {
+        # Already warned about the unit.
+      }
+      elsif (defined $value && !ref $value && looks_like_number ($value)) {
+        $settings->{$key} = $value;
+      }
+      else {
+        warn "Device $device $type: $key is not a number, ignored\n";
       }
     }
   }

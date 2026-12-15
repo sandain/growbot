@@ -112,11 +112,12 @@ subtest 'devices' => sub {
     Devices => {
       'Tank RTD' => {
         Type => 'EZO_RTD', Name => 'Réservoir', Options => ['/dev/i2c-1', '0x66'],
-        Limits => { temperature => {
-          Minimum => { Value => 15 }, Maximum => { Value => 30 }
-        } }
+        Measurements => { temperature => { Minimum => 15, Maximum => 30 } }
       },
       'Air RTD' => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', '0x68'] },
+      'Shed RTD' => {
+        Type => 'EZO_RTD', Measurements => { temperature => { Unit => '°F' } }
+      },
       'Pi' => { Type => 'CPU', Dashboard => 'temperature' }
     }
   });
@@ -134,6 +135,10 @@ subtest 'devices' => sub {
   is_deeply (
     [@{$air->{Actions}{Measure}{Type}{temperature}}{qw (Minimum Maximum)}],
     [0, 50], "another device of the same type keeps the defaults");
+  is_deeply (
+    [map { device ($manager, $_)->{Actions}{Measure}{Type}{temperature}{Unit} }
+      ('Tank RTD', 'Shed RTD')],
+    ['°C', '°F'], 'devices of the same type with different units');
   is_deeply (device ($manager, 'Pi')->{Dashboard}, ['temperature'],
     'a dashboard that is not a list is ignored');
 
@@ -144,6 +149,113 @@ subtest 'devices' => sub {
     [@{device ($second, 'Spare RTD')->{Actions}{Measure}{Type}{temperature}}
       {qw (Minimum Maximum)}],
     [0, 50], 'limits do not change the defaults for later devices');
+};
+
+# The measurement settings of a device of the given type, and the warnings.
+sub measurements {
+  my ($type, $measurements) = @_;
+  my ($manager, @warnings) = manager ({ Devices => { Test => {
+    Type => $type,
+    (defined $measurements ? (Measurements => $measurements) : ())
+  } } });
+  return (device ($manager, 'Test')->{Actions}{Measure}{Type}, @warnings);
+}
+
+subtest 'measurement settings' => sub {
+  my $unit = "Device Test %s: unable to convert '%s' to '%s'; " .
+    "keeping '%s' and the default limits\n";
+  # The name of each case, the device type, its Measurements, the settings
+  # that differ from the defaults for the type, and the warnings.
+  my @cases = (
+    [ 'a unit', 'EZO_RTD',
+      { temperature => { Unit => '°F' } },
+      { temperature => { Unit => '°F', Minimum => 32, Maximum => 122 } },
+      [] ],
+    [ 'limits in the chosen unit', 'EZO_RTD',
+      { temperature => {
+        Unit => '°F', Minimum => 50, WarningMaximum => 80, ErrorMaximum => 90
+      } },
+      { temperature => {
+        Unit => '°F', Minimum => 50, Maximum => 122,
+        WarningMaximum => 80, ErrorMaximum => 90
+      } },
+      [] ],
+    [ 'a prefixed unit', 'EZO_EC',
+      { conductivity => { Unit => 'mS/cm', ErrorMaximum => 1.2 } },
+      { conductivity => {
+        Unit => 'mS/cm', Minimum => 0.00007, Maximum => 500, ErrorMaximum => 1.2
+      } },
+      [] ],
+    [ 'the default unit', 'EZO_RTD',
+      { temperature => { Unit => '°C', Maximum => 40 } },
+      { temperature => { Maximum => 40 } },
+      [] ],
+    [ 'a name and a format', 'BME280',
+      { humidity => { Name => 'Relative humidity', Format => '%.0f%%' } },
+      { humidity => { Name => 'Relative humidity', Format => '%.0f%%' } },
+      [] ],
+    [ 'a unit that cannot be converted', 'BME280',
+      { humidity => { Unit => 'lx', WarningMinimum => 40, Format => '%.0f' } },
+      { humidity => { Format => '%.0f' } },
+      [ sprintf ($unit, 'humidity', '%', 'lx', '%') ] ],
+    [ 'a unit for a type without one', 'EZO_PH',
+      { ph => { Unit => 'pH', WarningMinimum => 5.8 } },
+      {},
+      [ sprintf ($unit, 'ph', '', 'pH', '') ] ],
+    [ 'an unknown measurement', 'EZO_RTD',
+      { humidity => { Unit => '%' }, temperature => { Maximum => 40 } },
+      { temperature => { Maximum => 40 } },
+      [ "Device Test has no measurement humidity, ignored\n" ] ],
+    [ 'an unknown setting', 'EZO_PH',
+      { ph => { ValuePot => 5.5, WarningMinimum => 5.8 } },
+      { ph => { WarningMinimum => 5.8 } },
+      [ "Device Test ph: unknown setting ValuePot, ignored\n" ] ],
+    [ 'limits that are not numbers', 'EZO_RTD',
+      { temperature => { Minimum => 'cold', Maximum => [40] } },
+      {},
+      [ "Device Test temperature: Maximum is not a number, ignored\n",
+        "Device Test temperature: Minimum is not a number, ignored\n" ] ],
+    [ 'a name that is not text', 'EZO_RTD',
+      { temperature => { Name => '' } },
+      {},
+      [ "Device Test temperature: Name is not text, ignored\n" ] ],
+    [ 'a format with two conversions', 'EZO_RTD',
+      { temperature => { Format => '%d of %d' } },
+      {},
+      [ "Device Test temperature: Format '%d of %d' needs one % conversion; " .
+        "keeping '%.1f'\n" ] ],
+    [ 'a format without a conversion', 'EZO_RTD',
+      { temperature => { Format => '%%' } },
+      {},
+      [ "Device Test temperature: Format '%%' needs one % conversion; " .
+        "keeping '%.1f'\n" ] ],
+    [ 'a measurement that is not an object', 'EZO_RTD',
+      { temperature => 40 },
+      {},
+      [ "Device Test temperature is not an object, ignored\n" ] ],
+    [ 'Measurements that is not an object', 'EZO_RTD',
+      [ 'temperature' ],
+      {},
+      [ "Device Test: Measurements is not an object, ignored\n" ] ]
+  );
+  foreach my $case (@cases) {
+    my ($name, $type, $measurements, $changes, $warnings) = @{$case};
+    my ($expected) = measurements ($type);
+    foreach my $m (keys %{$changes}) {
+      $expected->{$m}{$_} = $changes->{$m}{$_} foreach (keys %{$changes->{$m}});
+    }
+    my ($settings, @warnings) = measurements ($type, $measurements);
+    is_deeply ($settings, $expected, $name);
+    is_deeply (\@warnings, $warnings, "$name: the warnings");
+  }
+
+  my ($manager, @warnings) = manager ({ Devices => {
+    Pump => { Type => 'EZO_PMP', Measurements => { volume => {} } }
+  } });
+  ok (!exists device ($manager, 'Pump')->{Actions}{Measure},
+    'a device type without measurements gets none');
+  is_deeply (\@warnings, ["Device Pump has no measurement volume, ignored\n"],
+    'and warns');
 };
 
 subtest 'bad entries' => sub {

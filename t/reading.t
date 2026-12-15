@@ -34,18 +34,17 @@ sub reading {
   close $fh;
 }
 
-# A display unit, set as the Limits in config.json allow.
-sub unit { return { Unit => { Value => $_[0] } } }
-
 open my $fh, '>:raw', "$dir/config.json" or die $!;
 print $fh JSON::PP->new->utf8->encode ({
   DataFolder => $data,
   Devices => {
-    'Tank' => { Type => 'EZO_RTD', Limits => { temperature => unit ('°F') } },
+    'Tank' => {
+      Type => 'EZO_RTD', Measurements => { temperature => { Unit => '°F' } }
+    },
     'Bench' => { Type => 'EZO_RTD' },
     'EC' => { Type => 'EZO_EC' },
     'pH' => { Type => 'EZO_PH' },
-    'Air' => { Type => 'BME280', Limits => { humidity => unit ('°F') } }
+    'Air' => { Type => 'BME280' }
   }
 });
 close $fh;
@@ -90,9 +89,9 @@ subtest 'skipped and missing readings' => sub {
 };
 
 subtest 'errors' => sub {
-  reading ('Air', 'humidity', "$t\t55\t%");
+  reading ('Air', 'humidity', "$t\t55\tlx");
   eval { $manager->currentReading ('Air', 'humidity') };
-  is ($@, "Unable to convert Air humidity from '%' to '°F'\n",
+  is ($@, "Unable to convert Air humidity from 'lx' to '%'\n",
     'a unit that cannot be converted to the display unit');
   reading ('Tank', 'temperature', "$t\tabc\t°C");
   eval { $manager->currentReading ('Tank', 'temperature') };
