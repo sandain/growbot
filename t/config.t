@@ -187,7 +187,10 @@ subtest 'device types' => sub {
         temperature => ['Temperature', '°C', '%.1f', -20, 50],
         dew_point => ['Dew point', '°C', '%.1f', -20, 50]
       },
-      ['humidity', 'temperature'] ]
+      ['humidity', 'temperature'] ],
+    [ 'EZO_PRS',
+      { pressure => ['Pressure', 'psi', '%.2f', -14.7, 65] },
+      ['pressure'] ]
   );
   foreach my $case (@cases) {
     my ($type, $measurements, $dashboard) = @{$case};

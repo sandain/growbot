@@ -421,6 +421,37 @@ my %SUPPORTED_DEVICES = (
     ],
     "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
   },
+  "EZO_PRS" => {
+    "Driver" => "AtlasScientific",
+    "Actions" => {
+      "Measure" => {
+        # The device's default unit. A reading in another unit the device is
+        # set to is converted when it is shown.
+        "Type" => {
+          "pressure" => {
+            "Name" => "Pressure",
+            "Unit" => "psi",
+            "Format" => "%.2f",
+            "Minimum" => -14.7,
+            "Maximum" => 65
+          }
+        },
+        "Interval" => 30
+      },
+      "Calibrate" => {
+      },
+      "HistoryPlot" => {
+        "Interval" => 60
+      },
+      "GaugePlot" => {
+        "Interval" => 30
+      }
+    },
+    "Dashboard" => [
+      "pressure"
+    ],
+    "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
+  },
   "EZO_PMP" => {
     "Driver" => "AtlasScientific",
     "Actions" => {
