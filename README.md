@@ -54,7 +54,8 @@ or a list of them, such as `"Listen": "http://*:3000"`. The default is
 
 `sudo make install` creates a `growbot` user, installs GrowBot in
 `/opt/growbot`, and installs and enables the `growbot.service` systemd unit.
-`sudo make update` installs a newer copy of the code.
+`sudo make update` installs a newer copy of the code; then run
+`sudo systemctl restart growbot` to use it.
 
 ## Measurement settings
 Each device in `config.json` may have a `Measurements` object, keyed by
