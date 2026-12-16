@@ -42,11 +42,12 @@ C<args> are passed to the command in order.
 
 =item A reply, from a device process
 
-  {"id": 17, "result": 1}
+  {"id": 17, "result": [1]}
   {"id": 17, "error": "Invalid calibration point: mdi"}
 
 Each command gets one reply, with the command's C<id>, and either a
-C<result> or an C<error>.
+C<result> or an C<error>. The C<result> is the list of values the command
+returned, which may be empty.
 
 =item An event, from a device process
 

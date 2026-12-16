@@ -117,6 +117,7 @@ use Scalar::Util qw (looks_like_number);
 use Storable qw (dclone);
 use UnitConversion qw (convert);
 
+use GrowBot::Model::Message qw (encodeMessage decodeMessages);
 use Device::Bosch280;
 use Device::AtlasScientific;
 use Device::lm_sensors;
@@ -133,6 +134,13 @@ my $default_config = {
   "Rules"      => [ ]
 };
 
+# The device types. An action with Arguments can be sent to the device process
+# as a command. Arguments lists how many values the command may have, and the
+# driver checks the values. A command that takes a setting returns the current
+# one when it has no arguments. CalibrationImport takes the strings from
+# CalibrationExport, and how many there are depends on the device. Timeout is
+# how many seconds to wait for the answer, if not 10. A calibration import waits
+# for the device to restart, then reads the calibration back.
 my %SUPPORTED_DEVICES = (
   "EZO_RTD" => {
     "Driver" => "AtlasScientific",
@@ -149,8 +157,9 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => {
-      },
+      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
+      "CalibrationExport" => { "Arguments" => [ 0 ], "Timeout" => 30 },
+      "CalibrationImport" => { "Arguments" => [ 1 .. 99 ], "Timeout" => 60 },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -178,8 +187,9 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => {
-      },
+      "Calibrate" => { "Arguments" => [ 0, 1, 2 ], "Timeout" => 30 },
+      "CalibrationExport" => { "Arguments" => [ 0 ], "Timeout" => 30 },
+      "CalibrationImport" => { "Arguments" => [ 1 .. 99 ], "Timeout" => 60 },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -228,8 +238,9 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => {
-      },
+      "Calibrate" => { "Arguments" => [ 0, 1, 2 ], "Timeout" => 30 },
+      "CalibrationExport" => { "Arguments" => [ 0 ], "Timeout" => 30 },
+      "CalibrationImport" => { "Arguments" => [ 1 .. 99 ], "Timeout" => 60 },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -257,8 +268,9 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => {
-      },
+      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
+      "CalibrationExport" => { "Arguments" => [ 0 ], "Timeout" => 30 },
+      "CalibrationImport" => { "Arguments" => [ 1 .. 99 ], "Timeout" => 60 },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -293,8 +305,9 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => {
-      },
+      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
+      "CalibrationExport" => { "Arguments" => [ 0 ], "Timeout" => 30 },
+      "CalibrationImport" => { "Arguments" => [ 1 .. 99 ], "Timeout" => 60 },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -331,8 +344,7 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => {
-      },
+      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -369,8 +381,7 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => {
-      },
+      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -443,8 +454,7 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => {
-      },
+      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -560,8 +570,8 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => {
-      },
+      # Calibrates at once: the device has no way to ask if it is calibrated.
+      "Calibrate" => { "Arguments" => [ 0 ], "Timeout" => 30 },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -577,10 +587,14 @@ my %SUPPORTED_DEVICES = (
   "EZO_PMP" => {
     "Driver" => "AtlasScientific",
     "Actions" => {
-      "Calibrate" => {
-      },
-      "Dispense" => {
-      },
+      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
+      "Dispense" => { "Arguments" => [ 0, 1, 2 ] },
+      # A rate needs a time: the driver takes a rate alone as a question.
+      "DispenseConstant" => { "Arguments" => [ 0, 2 ] },
+      "DispensePause" => { "Arguments" => [ 0 ] },
+      "DispensePauseStatus" => { "Arguments" => [ 0 ] },
+      "DispenseStop" => { "Arguments" => [ 0 ] },
+      "DispensedTotalVolume" => { "Arguments" => [ 0 ] },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -594,10 +608,14 @@ my %SUPPORTED_DEVICES = (
   "EZO_PMPL" => {
     "Driver" => "AtlasScientific",
     "Actions" => {
-      "Calibrate" => {
-      },
-      "Dispense" => {
-      },
+      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
+      "Dispense" => { "Arguments" => [ 0, 1, 2 ] },
+      # A rate needs a time: the driver takes a rate alone as a question.
+      "DispenseConstant" => { "Arguments" => [ 0, 2 ] },
+      "DispensePause" => { "Arguments" => [ 0 ] },
+      "DispensePauseStatus" => { "Arguments" => [ 0 ] },
+      "DispenseStop" => { "Arguments" => [ 0 ] },
+      "DispensedTotalVolume" => { "Arguments" => [ 0 ] },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -738,8 +756,6 @@ my %RESPONSE_SETTINGS = (
 our @EXPORT_OK = qw ();
 
 # Private methods. Defined below.
-my $_deviceCalibrate;
-my $_deviceDispense;
 my $_deviceMeasure;
 my $_deviceHistoryPlot;
 my $_deviceGaugePlot;
@@ -901,18 +917,6 @@ sub reportedTypes {
 }
 
 ## Private methods.
-
-$_deviceCalibrate = sub {
-  my $self = shift;
-  my ($device, $driver) = @_;
-
-};
-
-$_deviceDispense = sub {
-  my $self = shift;
-  my ($device, $driver) = @_;
-
-};
 
 # _deviceMeasure
 # Perform a hardware read using the provided driver, then write the
@@ -1349,21 +1353,22 @@ $_loadResponse = sub {
 # _executeAction
 # Execute a single action for a device. Called from within the child
 # subprocess. The driver is owned by this subprocess exclusively, so
-# all device I/O is safe here regardless of whether it blocks.
+# all device I/O is safe here regardless of whether it blocks. Returns
+# what the device answers to a command.
 #
 # A busy flag prevents overlapping executions of the same plot.
 $_executeAction = sub {
   my $self = shift;
-  my ($device, $driver, $action, $loop) = @_;
+  my ($device, $driver, $action, $loop, @args) = @_;
+  my $actions = $self->{config}{Devices}{$device}{Actions};
 
   # Skip a plot that is still being drawn from its last interval.
   return if ($self->{busy}{$device}{$action});
 
-  if ($action eq 'Calibrate') {
-    $self->$_deviceCalibrate ($device, $driver);
-  }
-  elsif ($action eq 'Dispense') {
-    $self->$_deviceDispense ($device, $driver);
+  # A command is the driver's method of the same name, except for Calibrate.
+  if (exists $actions->{$action}{Arguments}) {
+    my $method = $action eq 'Calibrate' ? 'calibration' : lcfirst $action;
+    return $driver->$method (@args);
   }
   elsif ($action eq 'Measure') {
     $self->$_deviceMeasure ($device, $driver);
@@ -1466,6 +1471,46 @@ $_spawnDeviceProcess = sub {
     my $stream = Mojo::IOLoop::Stream->new ($child_sock);
     $stream->timeout (0);
     $stream->on (close => sub { $loop->stop });
+    # Run the commands from the parent. The driver blocks, so a command
+    # waits for the current reading to finish, and never overlaps one.
+    my $buffer = '';
+    $stream->on (read => sub {
+      my ($stream, $bytes) = @_;
+      $buffer .= $bytes;
+      foreach my $message (decodeMessages ($device, \$buffer)) {
+        my $id = $message->{id};
+        # Without an id there is no way to reply.
+        unless (defined $id && !ref $id) {
+          warn "Device $device: ignored a message without an id\n";
+          next;
+        }
+        my $reply = { id => $id };
+        eval {
+          my $command = $message->{command} // '';
+          my $action = $config->{Actions}{$command} // {};
+          die "Device $device has no command '$command'\n"
+            unless (defined $action->{Arguments});
+          my $args = $message->{args} // [];
+          die "The arguments of $command are not a list\n"
+            unless (ref $args eq 'ARRAY');
+          die "The arguments of $command are not all text or numbers\n"
+            if (grep { !defined $_ || ref $_ } @{$args});
+          die "Wrong number of arguments for $command: " . @{$args} . "\n"
+            unless (grep { $_ == @{$args} } @{$action->{Arguments}});
+          $reply->{result} = [
+            $self->$_executeAction (
+              $device, $driver, $command, $loop, @{$args}
+            )
+          ];
+          1;
+        } or do {
+          # The place in the driver's code means nothing to the sender.
+          ($reply->{error} = $@) =~
+            s/(?: at \S+ line \d+(?:, <.*> line \d+)?\.)?\n\z//;
+        };
+        $stream->write (encodeMessage ($reply));
+      }
+    });
     $stream->on (error => sub {
       my ($stream, $err) = @_;
       warn sprintf "Socket error in subprocess for %s: %s\n",
