@@ -126,6 +126,15 @@ sub startup {
     $self->log->handle ($stderr);
   }
 
+  # Send warnings to the log, also from the device processes, unless something
+  # else, such as a test, already takes them.
+  my $log = $self->log;
+  $SIG{__WARN__} //= sub {
+    my ($message) = @_;
+    $message =~ s/\s+\z//;
+    $log->warn ($message);
+  };
+
   # Find the config.json file.
   my $config = $self->home->child ('config.json')->to_string;
 

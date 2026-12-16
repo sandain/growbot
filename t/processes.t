@@ -107,6 +107,14 @@ subtest 'the web server' => sub {
     like (join ('', <$fh>), qr/\[warn\] 20 \xc2\xb0C\n\z/,
       'the log is encoded once');
   }
+  {
+    local $SIG{__WARN__};
+    my $log = Mojo::Server->new->build_app ('GrowBot::App')->log;
+    open my $fh, '>', \my $lines or die $!;
+    $log->handle ($fh);
+    warn "Too warm\n";
+    like ($lines, qr/\A[^\n]+ \[warn\] Too warm\n\z/, 'warnings go to the log');
+  }
   my $app = Mojo::Server->new->build_app ('GrowBot::App');
   open my $logfh, '>', \my $log or die $!;
   $app->log->handle ($logfh)->level ('info');
