@@ -127,10 +127,13 @@ sub startup {
   $self->hook (before_command => sub {
     my ($command) = @_;
     return unless ($command->isa ('Mojolicious::Command::daemon'));
+    # Log which version is running.
+    $self->log->info (sprintf "%s %s", $self->device_manager->name, $VERSION);
     # Listen where config.json says, unless MOJO_LISTEN or the daemon's -l
     # option says otherwise.
     $ENV{MOJO_LISTEN} //= join ',', $self->device_manager->listen;
     $self->device_manager->start;
+    $self->{started} = 1;
   });
 
   # Hook: refuse the prefork servers, which the prefork command and
@@ -162,6 +165,8 @@ sub start {
   my $error = $@;
   $self->device_manager->close;
   die $error if ($error);
+  # Say that the program closed cleanly.
+  $self->log->info ('Done.') if ($self->{started});
   return wantarray ? @result : $result[0];
 }
 
