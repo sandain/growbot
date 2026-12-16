@@ -310,4 +310,58 @@ subtest 'device processes that exit' => sub {
   $manager->close;
 };
 
+subtest 'measurement events' => sub {
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  Device::I2C->add (0x66, FakeEZO->new (model => 'RTD', replies => {
+    'S,?' => '?S,C', 'R' => '20.1', 'Cal,?' => '?CAL,1'
+  }));
+  Device::I2C->add (0x64, FakeEZO->new (model => 'EC', replies => {
+    'O,?' => '?O,EC,TDS', 'R' => '1413,706'
+  }));
+  $manager = manager ({
+    Water => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', 0x66] },
+    EC    => { Type => 'EZO_EC', Options => ['/dev/i2c-1', 0x64] }
+  });
+  $_->{Actions}{Measure}{Interval} = 0.2
+    foreach (values %{$manager->{config}{Devices}});
+  my (%events, %written);
+  $manager->once (measurement => sub { die "No room\n" });
+  $manager->on (measurement => sub {
+    my ($manager, $device, $reading) = @_;
+    my $type = $reading->{type};
+    push @{$events{"$device $type"}}, $reading;
+    # The same second as the reading, or later if another was written since.
+    my $current = $manager->currentReading ($device, $type);
+    $written{"$device $type"} = $current->{time} ge $reading->{time}
+      if (defined $current);
+  });
+  $manager->start;
+  untilReady ($manager, qw (Water EC));
+  Mojo::IOLoop->timer (1 => sub { Mojo::IOLoop->stop });
+  Mojo::IOLoop->start;
+  is_deeply ([outcomes ($manager->command ('Water', 'Calibrate'))], [['1']],
+    'a device answers commands between its measurements');
+  $manager->close;
+  my %first = map { $_ => $events{$_}[0] } keys %events;
+  my %time = map { $_ => delete $first{$_}{time} } keys %first;
+  is_deeply (\%first, {
+    'Water temperature' =>
+      { type => 'temperature', value => '20.1', unit => '°C' },
+    'EC conductivity' =>
+      { type => 'conductivity', value => '1413', unit => 'μS/cm' },
+    'EC total_dissolved_solids' =>
+      { type => 'total_dissolved_solids', value => '706', unit => 'ppm' }
+  }, 'an event for each type, with the device');
+  like ($_, qr/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/, 'and the time')
+    foreach (values %time);
+  is_deeply (\%written, { map { $_ => 1 } keys %first },
+    'sent once the reading is written');
+  cmp_ok (scalar @{$events{'Water temperature'}}, '>', 1,
+    'every measurement sends one');
+  is_deeply ([map { s/ of \w+:/ of X:/r } @warnings],
+    ["Error handling a measurement of X: No room\n"],
+    'a subscriber that dies is logged, and the other still called');
+};
+
 done_testing;

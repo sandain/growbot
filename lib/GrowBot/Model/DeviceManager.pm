@@ -70,6 +70,26 @@ Returns the URLs the web server listens on, from C<Listen> in config.json.
 
 =back
 
+=head2 Events
+
+GrowBot::Model::DeviceManager is a L<Mojo::EventEmitter>, and emits one event.
+
+=over 12
+
+=item C<measurement>
+
+  $manager->on (measurement => sub {
+    my ($manager, $device, $reading) = @_;
+    ...
+  });
+
+Emitted after each reading is written, with the device and the reading, as
+{ type, time, value, unit }. The unit is the driver's; C<currentReading>
+converts to the display unit. If a subscriber dies, its error is logged, and
+the others still get the reading.
+
+=back
+
 =head1 DEPENDENCIES
 
 GrowBot::Model::DeviceManager requires Perl version 5.14 or later.
@@ -121,6 +141,7 @@ use v5.14;
 use strict;
 use warnings;
 use utf8;
+use parent 'Mojo::EventEmitter';
 use open qw (:std :utf8);
 use Mojo::IOLoop;
 use Mojo::IOLoop::Stream;
@@ -972,10 +993,11 @@ sub reportedTypes {
 # Perform a hardware read using the provided driver, then write the
 # result to the daily log file and the most-recent measurement file.
 # Uses a temp-file-and-rename pattern for the recent file so the web
-# layer never reads a partially written file.
+# layer never reads a partially written file. Then tell the main process,
+# over the provided stream.
 $_deviceMeasure = sub {
   my $self = shift;
-  my ($device, $driver) = @_;
+  my ($device, $driver, $stream) = @_;
   my $folder = $self->{config}{DataFolder} . '/' . $device;
   my $now = DateTime->now (time_zone => $self->{config}{TimeZone});
   my $measure = eval { $driver->measure };
@@ -1001,6 +1023,13 @@ $_deviceMeasure = sub {
       $now->rfc3339, $measure->{$type}{value}, $measure->{$type}{unit};
     $recentfh->close;
     rename $recentfile . ".tmp", $recentfile;
+    $stream->write (encodeMessage ({
+      event => 'measurement',
+      type  => $type,
+      time  => $now->rfc3339,
+      value => $measure->{$type}{value},
+      unit  => $measure->{$type}{unit}
+    }));
   }
 };
 
@@ -1409,7 +1438,7 @@ $_loadResponse = sub {
 # A busy flag prevents overlapping executions of the same plot.
 $_executeAction = sub {
   my $self = shift;
-  my ($device, $driver, $action, $loop, @args) = @_;
+  my ($device, $driver, $action, $loop, $stream, @args) = @_;
   my $actions = $self->{config}{Devices}{$device}{Actions};
 
   # Skip a plot that is still being drawn from its last interval.
@@ -1421,7 +1450,7 @@ $_executeAction = sub {
     return $driver->$method (@args);
   }
   elsif ($action eq 'Measure') {
-    $self->$_deviceMeasure ($device, $driver);
+    $self->$_deviceMeasure ($device, $driver, $stream);
   }
   elsif ($action eq 'HistoryPlot') {
     $self->{busy}{$device}{$action} = 1;
@@ -1457,8 +1486,20 @@ $_executeAction = sub {
 $_receiveMessage = sub {
   my $self = shift;
   my ($device, $message) = @_;
-  if (($message->{event} // '') eq 'ready') {
+  my $event = $message->{event} // '';
+  if ($event eq 'ready') {
     $self->{ready}{$device} = 1;
+    return;
+  }
+  if ($event eq 'measurement') {
+    my %reading = map { $_ => $message->{$_} } qw (type time value unit);
+    # Called one by one rather than with emit, so that a subscriber that dies
+    # stops neither the others nor the messages after this one.
+    my $subscribers = $self->subscribers ('measurement');
+    foreach my $subscriber (@{$subscribers}) {
+      eval { $self->$subscriber ($device, { %reading }); 1 }
+        or warn "Error handling a measurement of $device: $@";
+    }
     return;
   }
   # Nothing is waiting for a reply that came after its timeout.
@@ -1588,7 +1629,7 @@ $_spawnDeviceProcess = sub {
             unless (grep { $_ == @{$args} } @{$action->{Arguments}});
           $reply->{result} = [
             $self->$_executeAction (
-              $device, $driver, $command, $loop, @{$args}
+              $device, $driver, $command, $loop, $stream, @{$args}
             )
           ];
           1;
@@ -1615,13 +1656,17 @@ $_spawnDeviceProcess = sub {
         my $interval = $config->{Actions}{$action}{Interval};
         $loop->recurring (
           $interval => sub {
-            $self->$_executeAction ($device, $driver, $action, $loop);
+            $self->$_executeAction (
+              $device, $driver, $action, $loop, $stream
+            );
           }
         );
       }
       else {
         $loop->next_tick (sub {
-          $self->$_executeAction ($device, $driver, $action, $loop);
+          $self->$_executeAction (
+            $device, $driver, $action, $loop, $stream
+          );
         });
       }
     }
