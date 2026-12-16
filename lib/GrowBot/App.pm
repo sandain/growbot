@@ -92,6 +92,8 @@ use UnitConversion qw (conversionFactors);
 
 use GrowBot::Model::DeviceManager;
 
+our $VERSION = '0.4';
+
 has 'device_manager';
 
 # Private methods. Defined below.

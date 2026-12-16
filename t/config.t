@@ -54,7 +54,6 @@ sub device {
 subtest 'defaults' => sub {
   my ($manager, @warnings) = manager ({});
   is ($manager->name, 'GrowBot', 'the name');
-  is ($manager->version, 0.3, 'the version');
   is ($manager->timeZone, 'UTC', 'the time zone');
   is ($manager->dataFolder, getcwd . '/data', 'the data folder');
   is_deeply ([$manager->listen], ['http://*:8080'], 'the listen address');
@@ -112,11 +111,10 @@ subtest 'the GrowBot config' => sub {
 
 subtest 'settings' => sub {
   my ($manager) = manager ({
-    AppName => 'Greenhouse', Version => 1.5, TimeZone => 'America/Denver',
+    AppName => 'Greenhouse', TimeZone => 'America/Denver',
     DataFolder => "$dir/data", AdminEmail => 'admin@example.com'
   });
   is ($manager->name, 'Greenhouse', 'the name');
-  is ($manager->version, 1.5, 'the version');
   is ($manager->timeZone, 'America/Denver', 'the time zone');
   is ($manager->dataFolder, "$dir/data", 'the data folder');
   is ($manager->{config}{AdminEmail}, 'admin@example.com', 'the admin email');

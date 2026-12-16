@@ -167,7 +167,6 @@ use ScatterPlot;
 
 my $default_config = {
   "AppName"    => "GrowBot",
-  "Version"    => 0.3,
   "TimeZone"   => "UTC",
   "DataFolder" => getcwd . "/data",
   "Listen"     => [ "http://*:8080" ],
@@ -894,11 +893,6 @@ sub name {
   return $self->{config}{AppName};
 }
 
-sub version {
-  my $self = shift;
-  return $self->{config}{Version};
-}
-
 sub dataFolder {
   my $self = shift;
   return $self->{config}{DataFolder};
@@ -1183,7 +1177,6 @@ $_loadConfig = sub {
   # Copy values from the provided configuration.
   $config->{AppName} = $c->{AppName} if (defined $c->{AppName});
   $config->{AdminEmail} = $c->{AdminEmail} if (defined $c->{AdminEmail});
-  $config->{Version} = $c->{Version} if (defined $c->{Version});
   $config->{TimeZone} = $c->{TimeZone} if (defined $c->{TimeZone});
   $config->{DataFolder} = $c->{DataFolder} if (defined $c->{DataFolder});
   # Where the web server listens: one URL, or a list of them.
