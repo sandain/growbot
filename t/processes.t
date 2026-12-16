@@ -92,6 +92,13 @@ subtest 'the web server' => sub {
   # The app reads config.json from its home folder.
   local $ENV{MOJO_HOME} = $dir;
   local $ENV{MOJO_LISTEN};
+  # The journal adds the time and process number itself.
+  {
+    local $ENV{JOURNAL_STREAM} = join ':', (stat STDERR)[0, 1];
+    my $format = Mojo::Server->new->build_app ('GrowBot::App')->log->format;
+    is ($format->(time, 'info', 'Done.'), "[info] Done.\n",
+      'the log has no time or process number in the journal');
+  }
   my $app = Mojo::Server->new->build_app ('GrowBot::App');
   open my $logfh, '>', \my $log or die $!;
   $app->log->handle ($logfh)->level ('info');

@@ -107,6 +107,16 @@ my $_epoch;
 sub startup {
   my $self = shift;
 
+  # The systemd journal adds the time and process number to each line, so
+  # leave them out of the log. JOURNAL_STREAM is the device and inode of the
+  # journal, and is also set where STDERR has since been sent elsewhere.
+  if (join (':', (stat STDERR)[0, 1]) eq ($ENV{JOURNAL_STREAM} // '')) {
+    $self->log->format (sub {
+      my ($time, $level, @message) = @_;
+      return "[$level] @message\n";
+    });
+  }
+
   # Find the config.json file.
   my $config = $self->home->child ('config.json')->to_string;
 
