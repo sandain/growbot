@@ -1656,7 +1656,12 @@ $_spawnDeviceProcess = sub {
     $self->$_receiveMessage ($device, $_)
       foreach (decodeMessages ($device, \$buffer));
   });
-  $stream->on (close => sub { $self->$_deviceStopped ($device) });
+  # Whether the driver had initialized, for the watcher below.
+  my $wasReady;
+  $stream->on (close => sub {
+    $wasReady = $self->{ready}{$device};
+    $self->$_deviceStopped ($device);
+  });
   $stream->on (error => sub {
     my ($stream, $err) = @_;
     warn sprintf "Socket error in the main process for %s: %s\n",
@@ -1671,8 +1676,10 @@ $_spawnDeviceProcess = sub {
 
   # Watch for the child exiting unexpectedly and restart it.
   my $watcher_id = Mojo::IOLoop->recurring (5 => sub {
-    my $result = waitpid ($pid, WNOHANG);
-    if ($result == $pid) {
+    # waitpid returns 0 while the child runs, and its PID once it exits. If
+    # the event loop is EV, it reaps the child first, and waitpid returns -1
+    # without the exit status.
+    if (waitpid ($pid, WNOHANG) != 0) {
       delete $self->{pids}{$device};
       # A plot the child was drawing may still hold the other end open, so
       # the stream doesn't always close by itself.
@@ -1683,8 +1690,7 @@ $_spawnDeviceProcess = sub {
         Mojo::IOLoop->remove ($id);
       }
       $self->{loopid}{$device} = [];
-      # Exit status 1 means the driver failed to initialize.
-      if ($? >> 8 == 1) {
+      unless ($wasReady) {
         warn sprintf "Device %s failed to initialize, not restarting.\n",
           $device;
         return;

@@ -279,4 +279,35 @@ subtest 'the command method' => sub {
     ['Device pH is not running'], 'and refuses new ones');
 };
 
+subtest 'device processes that exit' => sub {
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  $manager = manager ({
+    pH      => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x63] },
+    # There is no device at this address.
+    Missing => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x70] }
+  });
+  $manager->start;
+  untilReady ($manager, 'pH');
+  my $pid = $manager->{pids}{pH};
+  kill 'KILL', $pid;
+  is_deeply ([outcomes ($manager->command ('pH', 'Calibrate'))],
+    ['Device pH stopped before it answered Calibrate; it may have run'],
+    'a killed process stops answering');
+  untilReady ($manager, 'pH');
+  isnt ($manager->{pids}{pH}, $pid, 'and is replaced by another');
+  is_deeply ([outcomes ($manager->command ('pH', 'Calibrate'))], [['2']],
+    'which answers');
+  # Leave time for the other device's process to be noticed too.
+  Mojo::IOLoop->timer (1 => sub { Mojo::IOLoop->stop });
+  Mojo::IOLoop->start;
+  is_deeply ([sort keys %{$manager->{pids}}], ['pH'],
+    'a device that failed to initialize is not restarted');
+  is_deeply ([sort @warnings], [
+    "Device Missing failed to initialize, not restarting.\n",
+    "Device subprocess for pH exited unexpectedly, restarting.\n"
+  ], 'both are logged');
+  $manager->close;
+};
+
 done_testing;
