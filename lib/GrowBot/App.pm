@@ -117,6 +117,15 @@ sub startup {
     });
   }
 
+  # The log encodes its lines, and STDERR would encode them again, so give the
+  # log a copy of STDERR that doesn't.
+  unless (defined $self->log->path) {
+    open my $stderr, '>&', \*STDERR or die "Unable to copy STDERR: $!";
+    binmode $stderr;
+    $stderr->autoflush (1);
+    $self->log->handle ($stderr);
+  }
+
   # Find the config.json file.
   my $config = $self->home->child ('config.json')->to_string;
 

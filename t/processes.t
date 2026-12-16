@@ -99,6 +99,14 @@ subtest 'the web server' => sub {
     is ($format->(time, 'info', 'Done.'), "[info] Done.\n",
       'the log has no time or process number in the journal');
   }
+  {
+    local *STDERR;
+    open STDERR, '>:utf8', "$dir/log" or die $!;
+    Mojo::Server->new->build_app ('GrowBot::App')->log->warn ('20 °C');
+    open my $fh, '<:raw', "$dir/log" or die $!;
+    like (join ('', <$fh>), qr/\[warn\] 20 \xc2\xb0C\n\z/,
+      'the log is encoded once');
+  }
   my $app = Mojo::Server->new->build_app ('GrowBot::App');
   open my $logfh, '>', \my $log or die $!;
   $app->log->handle ($logfh)->level ('info');
