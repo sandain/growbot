@@ -870,15 +870,7 @@ sub close {
       delete $self->{pids}{$device};
     }
   }
-  # Note: Mojo::IOLoop->stop_gracefully is intentionally NOT called
-  # here. In the merged app the IOLoop belongs to Mojolicious. In the
-  # standalone growbot script the IOLoop is stopped naturally when
-  # the last watcher is removed.
-}
-
-sub wait {
-  my $self = shift;
-  Mojo::IOLoop->start unless Mojo::IOLoop->is_running;
+  # The event loop isn't stopped here, since it belongs to Mojolicious.
 }
 
 sub start {
