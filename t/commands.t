@@ -85,7 +85,8 @@ open STDERR, '>&', $stderr or die $!;
 # many as expected.
 sub ask {
   my ($device, $count, $bytes) = @_;
-  my $socket = $manager->{sockets}{$device};
+  my $socket = $manager->{streams}{$device}->handle;
+  $socket->blocking (1);
   syswrite $socket, $bytes;
   my $buffer = '';
   my @replies;
@@ -93,7 +94,7 @@ sub ask {
   alarm 10;
   while (@replies < $count) {
     sysread $socket, $buffer, 4096, length $buffer or die "$device closed\n";
-    push @replies, decodeMessages ($device, \$buffer);
+    push @replies, grep { !$_->{event} } decodeMessages ($device, \$buffer);
   }
   alarm 0;
   return @replies;
@@ -177,6 +178,105 @@ subtest 'several messages' => sub {
     "Device pH: ignored a message that isn't a JSON object: calibrate\n",
     "Device pH: ignored a message without an id\n"
   ], 'which are logged');
+};
+
+# Run the event loop until the devices are ready for commands.
+sub untilReady {
+  my ($manager, @devices) = @_;
+  my $timeout = Mojo::IOLoop->timer (15 => sub {
+    Mojo::IOLoop->stop;
+    die "The devices are not ready\n";
+  });
+  my $check = Mojo::IOLoop->recurring (0.05 => sub {
+    Mojo::IOLoop->stop unless (grep { !$manager->{ready}{$_} } @devices);
+  });
+  Mojo::IOLoop->start;
+  Mojo::IOLoop->remove ($_) foreach ($timeout, $check);
+}
+
+# What becomes of promises: for each, its result as a list, or its error.
+sub outcomes {
+  my (@promises) = @_;
+  my @outcomes;
+  Mojo::Promise->all_settled (@promises)->then (sub {
+    @outcomes = map {
+      $_->{status} eq 'fulfilled' ? $_->{value} : $_->{reason}[0]
+    } @_;
+  })->wait;
+  return @outcomes;
+}
+
+subtest 'the command method' => sub {
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  # Pumps that take 2 seconds to answer one command.
+  $pump->reply ('P,?' => sub { sleep 2; '?P,0' });
+  Device::I2C->add (0x66, FakeEZO->new (model => 'PMP', replies => {
+    'Cal,?' => '?CAL,1',
+    'P,?' => sub { sleep 2; '?P,0' }
+  }));
+  $manager = manager ({
+    pH   => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x63] },
+    Pump => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x67] },
+    Slow => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x66] }
+  });
+  is_deeply ([outcomes ($manager->command ('Tank', 'Calibrate'))],
+    ['There is no device Tank'], 'an unknown device');
+  is_deeply ([outcomes ($manager->command ('pH', 'Calibrate'))],
+    ['Device pH is not running'], 'before the devices are started');
+  $manager->start;
+  my $early = $manager->command ('Pump', 'Dispense', 5);
+  untilReady ($manager, qw (pH Pump Slow));
+  is_deeply ([outcomes ($early)], ['Device Pump is not running'],
+    'while the device is starting');
+
+  is_deeply ([outcomes (
+    $manager->command ('Slow', 'DispensePauseStatus'),
+    $manager->command ('Slow', 'Calibrate'),
+    $manager->command ('pH', 'Calibrate', mid => 7.00),
+    $manager->command ('pH', 'Calibrate', mdi => 7.00),
+    $manager->command ('Pump', 'Dispense')
+  )], [
+    ['0'], ['1'], [1], 'Invalid calibration point', ['', '0']
+  ], 'each command gets its own answer, and the early dose was not kept');
+  is_deeply ($manager->{pending}, {}, 'none is left waiting');
+
+  {
+    my $actions = $manager->{config}{Devices}{Slow}{Actions};
+    local $actions->{DispensePauseStatus}{Timeout} = 1;
+    is_deeply ([outcomes ($manager->command ('Slow', 'DispensePauseStatus'))],
+      ['Device Slow did not answer DispensePauseStatus within 1 ' .
+        'seconds; it may still run'],
+      'a command that takes too long');
+    is_deeply ($manager->{pending}, {}, 'is not left waiting');
+  }
+  is_deeply ([outcomes ($manager->command ('Slow', 'Calibrate'))], [['1']],
+    'the late answer is not taken for that of the next command');
+  is_deeply (\@warnings, [], 'no warnings');
+
+  # Kill a device process while it, and another, have commands.
+  my $pid = $manager->{pids}{Slow};
+  my $other = $manager->command ('Pump', 'DispensePauseStatus');
+  my @lost = map { $manager->command ('Slow', $_) }
+    qw (DispensePauseStatus Calibrate);
+  Mojo::IOLoop->timer (0.5 => sub { kill 'KILL', $pid });
+  is_deeply ([outcomes (@lost)], [
+    'Device Slow stopped before it answered DispensePauseStatus; ' .
+      'it may have run',
+    'Device Slow stopped before it answered Calibrate; it may have run'
+  ], 'a device that stops');
+  is_deeply ([outcomes ($manager->command ('Slow', 'DispensePauseStatus'))],
+    ['Device Slow is not running'], 'and is not running yet');
+  is_deeply ([outcomes ($other, $manager->command ('pH', 'Calibrate'))],
+    [['0'], ['2']], 'the other devices still answer');
+
+  my $last = $manager->command ('pH', 'Calibrate');
+  $manager->close;
+  is_deeply ([outcomes ($last)],
+    ['Device pH stopped before it answered Calibrate; it may have run'],
+    'closing the manager rejects the commands left');
+  is_deeply ([outcomes ($manager->command ('pH', 'Calibrate'))],
+    ['Device pH is not running'], 'and refuses new ones');
 };
 
 done_testing;

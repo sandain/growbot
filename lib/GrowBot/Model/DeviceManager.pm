@@ -30,6 +30,25 @@ dedicated subprocess that owns the device driver exclusively.
 Closes the GrowBot device input/output. Signals all device
 subprocesses to exit and waits for them to finish.
 
+=item C<command>
+
+Takes a device, a command, and the command's arguments, and has the device
+process run it. The commands are the actions with C<Arguments> that are listed
+for each device type in C<%SUPPORTED_DEVICES>. Returns a L<Mojo::Promise>, which
+is resolved with the values the command returns, or rejected with an error.
+
+  $manager->command ('pH', 'Calibrate', 'mid', 7)->then (sub {
+    my ($calibrated) = @_;
+    ...
+  })->catch (sub {
+    my ($error) = @_;
+    ...
+  });
+
+A command to a device that isn't running, or is still starting, is rejected
+at once. It is never kept for later, or sent twice. If the device doesn't
+answer in time, or stops before it answers, the command may still have run.
+
 =item C<currentReading>
 
 Takes a device and one of its measurement types, and returns the latest
@@ -107,6 +126,7 @@ use Mojo::IOLoop;
 use Mojo::IOLoop::Stream;
 use Mojo::IOLoop::Subprocess;
 use Mojo::JSON qw (from_json);
+use Mojo::Promise;
 use Cwd;
 use DateTime;
 use DateTime::Format::ISO8601;
@@ -764,6 +784,8 @@ my $_loadDeviceConfig;
 my $_loadRules;
 my $_loadResponse;
 my $_executeAction;
+my $_receiveMessage;
+my $_deviceStopped;
 my $_spawnDeviceProcess;
 my $_latestLine;
 
@@ -778,8 +800,13 @@ sub new {
   my $self = bless {
     config  => undef,
     pids    => {},
-    sockets => {},
-    loopid  => {}
+    streams => {},
+    loopid  => {},
+    # The devices that are ready for commands.
+    ready   => {},
+    # The commands waiting for an answer, by id, and the last id used.
+    pending => {},
+    lastId  => 0
   }, $class;
   # Load the configuration file.
   $self->{configFile} = $configFile;
@@ -795,13 +822,10 @@ sub close {
       Mojo::IOLoop->remove ($id);
     }
   }
-  # Signal each device subprocess to exit by closing its socket
+  # Signal each device subprocess to exit by closing its stream
   # and sending SIGTERM, then wait up to 5 seconds for it to finish.
   foreach my $device (keys %{$self->{pids}}) {
-    if (defined $self->{sockets}{$device}) {
-      $self->{sockets}{$device}->close;
-      delete $self->{sockets}{$device};
-    }
+    $self->{streams}{$device}->close if (defined $self->{streams}{$device});
     if (defined $self->{pids}{$device}) {
       my $pid = $self->{pids}{$device};
       kill 'TERM', $pid;
@@ -872,6 +896,32 @@ sub listen {
 sub devices {
   my $self = shift;
   return keys %{$self->{config}->{Devices}};
+}
+
+sub command {
+  my $self = shift;
+  my ($device, $command, @args) = @_;
+  my $promise = Mojo::Promise->new;
+  return $promise->reject ("There is no device $device")
+    unless (exists $self->{config}{Devices}{$device});
+  return $promise->reject ("Device $device is not running")
+    unless ($self->{ready}{$device});
+  $self->{lastId}++;
+  my $id = $self->{lastId};
+  my $action = $self->{config}{Devices}{$device}{Actions}{$command} // {};
+  my $timeout = $action->{Timeout} // 10;
+  my $timer = Mojo::IOLoop->timer ($timeout => sub {
+    delete $self->{pending}{$id};
+    $promise->reject ("Device $device did not answer $command within " .
+      "$timeout seconds; it may still run");
+  });
+  $self->{pending}{$id} = {
+    device => $device, command => $command, promise => $promise, timer => $timer
+  };
+  $self->{streams}{$device}->write (encodeMessage ({
+    id => $id, command => $command, args => \@args
+  }));
+  return $promise;
 }
 
 sub currentReading {
@@ -1402,6 +1452,43 @@ $_executeAction = sub {
   }
 };
 
+# _receiveMessage
+# Handle a message from a device process. Called from within the main process.
+$_receiveMessage = sub {
+  my $self = shift;
+  my ($device, $message) = @_;
+  if (($message->{event} // '') eq 'ready') {
+    $self->{ready}{$device} = 1;
+    return;
+  }
+  # Nothing is waiting for a reply that came after its timeout.
+  my $pending = delete $self->{pending}{$message->{id} // ''} or return;
+  Mojo::IOLoop->remove ($pending->{timer});
+  if (defined $message->{error}) {
+    $pending->{promise}->reject ($message->{error});
+  }
+  else {
+    $pending->{promise}->resolve (@{$message->{result}});
+  }
+};
+
+# _deviceStopped
+# Forget the stream of a device process that stopped, and reject the commands
+# it hasn't answered. Called from within the main process.
+$_deviceStopped = sub {
+  my $self = shift;
+  my ($device) = @_;
+  delete $self->{ready}{$device};
+  delete $self->{streams}{$device};
+  foreach my $id (sort { $a <=> $b } keys %{$self->{pending}}) {
+    next unless ($self->{pending}{$id}{device} eq $device);
+    my $pending = delete $self->{pending}{$id};
+    Mojo::IOLoop->remove ($pending->{timer});
+    $pending->{promise}->reject ("Device $device stopped before it answered " .
+      "$pending->{command}; it may have run");
+  }
+};
+
 # _spawnDeviceProcess
 # Fork a persistent subprocess for a single device. The subprocess
 # owns the device driver exclusively and runs its own Mojo::IOLoop
@@ -1431,8 +1518,10 @@ $_spawnDeviceProcess = sub {
 
     # Drop the parent's state for the other devices, so this process
     # neither holds their sockets open nor signals them in close.
-    $_->close foreach values %{$self->{sockets}};
-    $self->{sockets} = {};
+    # Only the sockets are closed, not the streams, whose event loop is the
+    # parent's.
+    $_->handle->close foreach values %{$self->{streams}};
+    $self->{streams} = {};
     $self->{pids} = {};
     $self->{loopid} = {};
 
@@ -1518,6 +1607,7 @@ $_spawnDeviceProcess = sub {
       $loop->stop;
     });
     $loop->stream ($stream);
+    $stream->write (encodeMessage ({ event => 'ready' }));
 
     # Schedule all configured actions using the child's IOLoop.
     foreach my $action (@{$config->{DefaultActions}}) {
@@ -1554,9 +1644,29 @@ $_spawnDeviceProcess = sub {
   # Close the child side of the socket pair.
   $child_sock->close;
 
-  # Record the child PID and the parent socket.
+  # Read the messages from the child. The web server runs in this event loop,
+  # so the socket must never block.
+  $parent_sock->blocking (0);
+  my $stream = Mojo::IOLoop::Stream->new ($parent_sock);
+  $stream->timeout (0);
+  my $buffer = '';
+  $stream->on (read => sub {
+    my ($stream, $bytes) = @_;
+    $buffer .= $bytes;
+    $self->$_receiveMessage ($device, $_)
+      foreach (decodeMessages ($device, \$buffer));
+  });
+  $stream->on (close => sub { $self->$_deviceStopped ($device) });
+  $stream->on (error => sub {
+    my ($stream, $err) = @_;
+    warn sprintf "Socket error in the main process for %s: %s\n",
+      $device, $err;
+  });
+  Mojo::IOLoop->stream ($stream);
+
+  # Record the child PID and the stream.
   $self->{pids}{$device}    = $pid;
-  $self->{sockets}{$device} = $parent_sock;
+  $self->{streams}{$device} = $stream;
   $self->{loopid}{$device}  = [];
 
   # Watch for the child exiting unexpectedly and restart it.
@@ -1564,7 +1674,9 @@ $_spawnDeviceProcess = sub {
     my $result = waitpid ($pid, WNOHANG);
     if ($result == $pid) {
       delete $self->{pids}{$device};
-      delete $self->{sockets}{$device};
+      # A plot the child was drawing may still hold the other end open, so
+      # the stream doesn't always close by itself.
+      $self->{streams}{$device}->close if (defined $self->{streams}{$device});
       # Remove this watcher before spawning so we do not accumulate
       # duplicate watchers across restarts.
       for my $id (@{$self->{loopid}{$device}}) {
