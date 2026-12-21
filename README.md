@@ -34,6 +34,10 @@ change settings or control devices.
     - `UnitConversion` converts between SI and US customary units. Each
       measurement is shown in its display unit, which can be chosen in
       `config.json` (see [Measurement settings](#measurement-settings)).
+* Users
+    - The users of the web interface, and their roles, are kept in
+      `users.json`, and added with `growbot adduser` (see [Users](#users)).
+      The web interface doesn't ask anyone to log in yet.
 
 ## Running
 GrowBot needs Perl 5.14 or later, and these Perl modules:
@@ -56,6 +60,41 @@ or a list of them, such as `"Listen": "http://*:3000"`. The default is
 `/opt/growbot`, and installs and enables the `growbot.service` systemd unit.
 `sudo make update` installs a newer copy of the code; then run
 `sudo systemctl restart growbot` to use it.
+
+## Users
+The users of the web interface are kept in `users.json`, beside
+`config.json`. Each user has one of three roles, each including the ones
+before it:
+* `viewer`: can view the readings.
+* `operator`: can also dose and calibrate.
+* `admin`: can also change the configuration.
+
+The web interface doesn't ask anyone to log in yet, so the roles aren't
+used yet.
+
+`growbot adduser NAME ROLE` adds a user, or changes the role and password of
+a user that exists. It asks for the password twice, without showing it, and
+refuses one shorter than 12 characters. A name is 1 to 32 letters, digits,
+dots, dashes, or underscores. Only the account GrowBot runs as can read
+`users.json`, so run the command as that account; it refuses to run as root:
+
+```
+sudo -u growbot /opt/growbot/growbot adduser jason admin
+```
+
+To remove a user, delete their line from `users.json`.
+
+Anyone who isn't logged in is the user `anonymous`, which has no password and
+can be no more than a viewer. Without `users.json`, `anonymous` is a viewer,
+so anyone can view the readings, and the first `growbot adduser` writes that
+entry into the new file. To require a login for viewing, delete the
+`anonymous` line; `growbot adduser anonymous viewer` puts it back.
+
+Only a hash of each password is kept, made with yescrypt by the system's
+`crypt` library (libxcrypt, which Debian and Raspberry Pi OS have used since
+bullseye). Changes to `users.json` apply without a restart. A user that can't
+be used, such as one with an unknown role, is left out with a warning, and a
+`users.json` that can't be read gives nobody access.
 
 ## Measurement settings
 Each device in `config.json` may have a `Measurements` object, keyed by

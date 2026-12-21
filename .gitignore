@@ -1,6 +1,10 @@
 # Don't track custom configurations.
 /config.json
 
+# Don't track the users, which hold password hashes.
+/users.json
+/users.json.tmp
+
 # Don't track measurement data.
 /data
 /data/*

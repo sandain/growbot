@@ -9,6 +9,7 @@
   growbot
   growbot daemon -l http://*:3000
   growbot routes
+  growbot adduser jason admin
 
 =head1 DESCRIPTION
 
@@ -20,6 +21,9 @@ With no command, it runs the daemon command, which starts a process for
 each device and serves the web interface at the address given by Listen in
 config.json. It stops the devices when it gets SIGINT or SIGTERM. The other
 Mojolicious commands, such as routes, don't start the devices.
+
+The adduser command adds a user of the web interface to users.json, or
+changes one.
 
 =head1 DEPENDENCIES
 

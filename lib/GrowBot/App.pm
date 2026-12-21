@@ -12,9 +12,10 @@ GrowBot::App
 =head1 DESCRIPTION
 
 GrowBot::App is the Mojolicious application class for GrowBot. It loads the
-configuration through the device manager, registers hooks and helpers, and
-defines the application routes. The devices are started only by the daemon
-command, before it starts listening.
+configuration through the device manager, finds the users of the web
+interface, registers hooks, helpers, and GrowBot's own commands, and defines
+the application routes. The devices are started only by the daemon command,
+before it starts listening.
 
 =head2 Methods
 
@@ -91,10 +92,12 @@ use Time::Local qw (timegm);
 use UnitConversion qw (conversionFactors);
 
 use GrowBot::Model::DeviceManager;
+use GrowBot::Model::Users;
 
 our $VERSION = '0.4';
 
 has 'device_manager';
+has 'users';
 
 # Private methods. Defined below.
 my $_registerHelpers;
@@ -140,6 +143,14 @@ sub startup {
 
   # Create a new GrowBot::Model::DeviceManager using the configuration file.
   $self->device_manager (GrowBot::Model::DeviceManager->new ($config));
+
+  # The users of the web interface, in users.json beside config.json.
+  $self->users (GrowBot::Model::Users->new (
+    $self->home->child ('users.json')->to_string
+  ));
+
+  # GrowBot's own commands, such as adduser, beside Mojolicious's.
+  push @{$self->commands->namespaces}, 'GrowBot::Command';
 
   # Hook: set the Server response header globally rather than per-route.
   $self->hook (before_dispatch => sub {
