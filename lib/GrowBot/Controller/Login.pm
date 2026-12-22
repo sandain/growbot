@@ -20,6 +20,20 @@ my $_next = sub {
   return $next =~ m{\A/(?![/\\])[^\\\s]*\z} ? $next : '/';
 };
 
+# The name given on the login page, for the control log, or "unknown" if it
+# isn't a user's: someone may have typed their password there.
+my $_givenName = sub {
+  my $self = shift;
+  my $name = $self->param ('name') // '';
+  return defined $self->app->users->role ($name) ? $name : 'unknown';
+};
+
+# Who is logging out, for the control log.
+my $_leavingName = sub {
+  my $self = shift;
+  return $self->current_user // 'anonymous';
+};
+
 =head2 Actions
 
 =head3 show
@@ -41,6 +55,7 @@ sub show {
   five failed logins from one address, each further try must wait: a
   minute, then two, four, and so on, up to an hour. A try that must wait
   is refused without checking the password.
+  Each try is written to the control log.
 
 =cut
 
@@ -50,6 +65,7 @@ sub login {
   # A form from another site, or one from an earlier session, has no valid
   # token.
   if ($self->validation->csrf_protect->has_error ('csrf_token')) {
+    $self->control_log ($self->$_givenName, 'login', 'refused: the page had expired');
     return $self->render (
       template => 'login', next => $next, status => 403,
       error => 'The page had expired. Please try again.'
@@ -65,6 +81,7 @@ sub login {
   if ($wait > 0) {
     my $minutes = int (($wait + 59) / 60);
     $self->res->headers->header ('Retry-After' => $wait);
+    $self->control_log ($self->$_givenName, 'login', 'refused: too many failed logins');
     return $self->render (
       template => 'login', next => $next, status => 429,
       error => sprintf ('Too many failed logins. Please try again in %d %s.',
@@ -80,6 +97,7 @@ sub login {
     $failure->{until} = $failure->{count} < FREE_FAILURES ? 0 : $now + min (
       FIRST_WAIT * 2 ** ($failure->{count} - FREE_FAILURES), LONGEST_WAIT
     );
+    $self->control_log ($self->$_givenName, 'login', 'wrong name or password');
     return $self->render (
       template => 'login', next => $next, status => 401,
       error => 'Wrong name or password.'
@@ -93,23 +111,27 @@ sub login {
     user => $name,
     fingerprint => $users->fingerprint ($name, $self->app->secrets->[0])
   );
+  $self->control_log ($name, 'login', 'logged in');
   $self->redirect_to ($next);
 }
 
 =head3 logout
 
   Logs out, then goes to the dashboard.
+  Each try is written to the control log.
 
 =cut
 
 sub logout {
   my $self = shift;
   if ($self->validation->csrf_protect->has_error ('csrf_token')) {
+    $self->control_log ($self->$_leavingName, 'logout', 'refused: the page had expired');
     return $self->render (
       text => "The page had expired. Please try again.\n", format => 'txt',
       status => 403
     );
   }
+  $self->control_log ($self->$_leavingName, 'logout', 'logged out');
   $self->session (expires => 1);
   $self->redirect_to ('/');
 }

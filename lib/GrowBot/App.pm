@@ -84,6 +84,7 @@ package GrowBot::App;
 
 use open qw (:std :utf8);
 use Mojo::Base 'Mojolicious', -signatures;
+use Mojo::File qw (path);
 use Mojo::JSON qw (to_json);
 use Mojo::Util qw (secure_compare);
 use DateTime;
@@ -304,6 +305,28 @@ $_registerHelpers = sub {
       $c->render (text => "Log in to see this.\n", format => 'txt', status => 401);
     }
     return 0;
+  });
+
+  # Helper: control_log
+  # Record a control action, such as a login, with the given user and result:
+  # in control.log in the data folder, as the time, the client's address, the
+  # user, the action, and the result, separated by tabs, and in the log.
+  $self->helper ('control_log' => sub {
+    my ($c, $user, $action, $result) = @_;
+    my @fields = (
+      DateTime->now (time_zone => $dm->timeZone)->rfc3339,
+      $c->tx->remote_address, $user, $action, $result
+    );
+    # A tab or a line break would break the line into the wrong fields.
+    s/[\t\r\n]+/ /g foreach (@fields = map { $_ // '' } @fields);
+    $c->app->log->info (sprintf '%s %s %s: %s', @fields[1 .. 4]);
+    my $file = path ($dm->dataFolder)->make_path->child ('control.log');
+    open my $fh, '>>', "$file" or do {
+      $c->app->log->warn ("Unable to write $file: $!");
+      return;
+    };
+    print $fh join ("\t", @fields), "\n";
+    close $fh;
   });
 
   # Helper: gb_config

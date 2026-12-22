@@ -295,6 +295,59 @@ subtest 'repeated failed logins' => sub {
   is ($failures->{'127.0.0.1'}{count}, 1, 'a forged request is not counted');
 };
 
+subtest 'the control log' => sub {
+  my ($t) = client (users => [['jason', 'admin', $password]]);
+  my $file = $data->child ('control.log');
+  $file->remove if (-e $file);
+  my @logged;
+  my $log = $t->app->log;
+  $log->level ('info');
+  $log->unsubscribe ('message');
+  $log->on (message => sub { my ($log, $level, @lines) = @_; push @logged, "@lines" });
+
+  login ($t, 'jason', 'a wrong password');
+  login ($t, $password, $password);
+  $t->post_ok ('/login' => form => { name => 'jason', password => $password });
+  login ($t, 'jason', $password);
+  $t->get_ok ('/');
+  $t->post_ok ('/logout');
+  $t->get_ok ('/');
+  $t->post_ok ('/logout' => form => { csrf_token => token ($t) });
+  $t->app->login_failures->{'127.0.0.1'} = { count => 5, last => time, until => time + 60 };
+  login ($t, 'jason', $password);
+
+  my @lines = split /\n/, $file->slurp ('UTF-8');
+  my @fields = map { [split /\t/, $_, -1] } @lines;
+  like ($_->[0], qr/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)\z/,
+    'the time') foreach (@fields);
+  is_deeply ([map { [@{$_}[1 .. 4]] } @fields], [
+    ['127.0.0.1', 'jason', 'login', 'wrong name or password'],
+    ['127.0.0.1', 'unknown', 'login', 'wrong name or password'],
+    ['127.0.0.1', 'jason', 'login', 'refused: the page had expired'],
+    ['127.0.0.1', 'jason', 'login', 'logged in'],
+    ['127.0.0.1', 'jason', 'logout', 'refused: the page had expired'],
+    ['127.0.0.1', 'jason', 'logout', 'logged out'],
+    ['127.0.0.1', 'jason', 'login', 'refused: too many failed logins']
+  ], 'each try, with the address, the user, the action, and the result')
+    or diag explain \@lines;
+  unlike ($file->slurp, qr/\Q$password\E/,
+    'a password typed as the name is not written');
+  is_deeply (\@logged, [
+    '127.0.0.1 jason login: wrong name or password',
+    '127.0.0.1 unknown login: wrong name or password',
+    '127.0.0.1 jason login: refused: the page had expired',
+    '127.0.0.1 jason login: logged in',
+    '127.0.0.1 jason logout: refused: the page had expired',
+    '127.0.0.1 jason logout: logged out',
+    '127.0.0.1 jason login: refused: too many failed logins'
+  ], 'and in the log');
+
+  # A tab in a name would split the line.
+  @logged = ();
+  $t->app->build_controller->control_log ("odd\tname\n", 'test', 'ok');
+  is ((split /\n/, $file->slurp)[-1] =~ tr/\t//, 4, 'tabs and line breaks are replaced');
+};
+
 subtest 'removed users and changed passwords' => sub {
   my ($t, $users, $file) = client (
     users => [['jason', 'admin', $password], ['ana', 'viewer', $password]]

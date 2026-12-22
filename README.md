@@ -107,6 +107,12 @@ After five failed logins from one address, each further try must wait: a
 minute, then two, four, and so on, up to an hour. Failures are forgotten an
 hour after the last one, or after a login that succeeds.
 
+Each login, failed login, and logout is written to `control.log` in the data
+folder, one to a line: the time, the client's address, the user, the action,
+and the result, separated by tabs. It is also written to GrowBot's log. A
+failed login with a name that isn't a user's is written as `unknown`, in case
+a password was typed there.
+
 The login is kept in a cookie, signed with a secret in the file `secrets`,
 beside `config.json`. GrowBot makes the file the first time it starts, and
 only the account GrowBot runs as can read it. Deleting it, then restarting
