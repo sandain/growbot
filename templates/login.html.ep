@@ -1,0 +1,22 @@
+% layout 'default';
+% title 'Log in';
+% content_for description => 'Log in to GrowBot';
+    <div class="container-fluid">
+      <h1>Log in</h1>
+      % if (defined (my $error = stash 'error')) {
+      <p class="text-danger" id="login-error"><%= $error %></p>
+      % }
+      <form method="post" action="/login" class="col-sm-8 col-md-6 col-lg-4">
+        %= csrf_field
+        %= hidden_field next => $next
+        <div class="mb-3">
+          <label for="name" class="form-label">Name</label>
+          <input type="text" class="form-control" id="name" name="name" autocomplete="username" required value="<%= param ('name') // '' %>"/>
+        </div>
+        <div class="mb-3">
+          <label for="password" class="form-label">Password</label>
+          <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" required/>
+        </div>
+        <button type="submit" class="btn btn-primary">Log in</button>
+      </form>
+    </div>

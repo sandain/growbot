@@ -1,0 +1,7 @@
+% layout 'default';
+% title 'Growbot';
+% content_for description => 'Not allowed';
+
+    <div class="container-fluid">
+      Your role doesn't allow this page.
+    </div>

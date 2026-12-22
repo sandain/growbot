@@ -138,6 +138,7 @@ subtest 'the web server' => sub {
   like ($@, qr/^GrowBot runs as one process: use the daemon command/,
     'the prefork command is refused');
   is_deeply ($manager->{pids}, {}, 'and starts no devices');
+  ok (!-e "$dir/secrets", 'no command but the daemon makes the secrets file');
 
   # Once the devices are running, ask the daemon for a page at the address
   # in config.json, then stop it with SIGTERM, as systemd does.
@@ -161,6 +162,14 @@ subtest 'the web server' => sub {
   like ($log, qr/\A\S+ \S+ \S+ \[info\] GrowBot \Q$version\E$/m,
     'and logs the version first');
   like ($log, qr/ Done\.\n\z/, 'and that it is done last');
+  my $secret = do {
+    open my $fh, '<', "$dir/secrets" or die "Unable to read $dir/secrets: $!";
+    local $/;
+    <$fh>
+  };
+  like ($secret, qr/\A[0-9a-f]{64}\n\z/, 'the daemon makes the secrets file');
+  is_deeply ($app->secrets, [substr ($secret, 0, 64)],
+    'and signs the session cookies with its secret');
   is_deeply (\%running, { CPU1 => 1, CPU2 => 1 },
     'the daemon command starts a process for each device');
   is_deeply ([grep { CORE::kill (0, $_) } @pids], [],

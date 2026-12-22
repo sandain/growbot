@@ -237,6 +237,72 @@ subtest 'a file that cannot be read' => sub {
   }
 };
 
+subtest 'roles that include others' => sub {
+  my $file = folder->child ('users.json');
+  my $users = GrowBot::Model::Users->new ("$file");
+  $users->setUser ('ana', 'viewer', 'a long password');
+  $users->setUser ('olu', 'operator', 'a long password');
+  $users->setUser ('jason', 'admin', 'a long password');
+  my %has = (
+    ana => [1, 0, 0], olu => [1, 1, 0], jason => [1, 1, 1], nobody => [0, 0, 0]
+  );
+  foreach my $name (sort keys %has) {
+    is_deeply ([map { $users->hasRole ($name, $_) } qw (viewer operator admin)],
+      $has{$name}, "$name has the roles their role includes");
+  }
+  is_deeply ([map { $users->hasRole (undef, $_) } qw (viewer operator admin)],
+    [1, 0, 0], 'anonymous is a viewer');
+  ok (!$users->hasRole ('jason', 'boss'), 'nobody has an unknown role');
+  ok (!$users->hasRole ('jason', undef), 'or no role');
+};
+
+subtest 'fingerprints' => sub {
+  my $file = folder->child ('users.json');
+  my $users = GrowBot::Model::Users->new ("$file");
+  $users->setUser ('jason', 'admin', 'a long password');
+  my $hash = read_users ($file)->{jason}{Password};
+  my $first = $users->fingerprint ('jason', 'key');
+  like ($first, qr/\A[0-9a-f]{16}\z/, 'sixteen hexadecimal digits');
+  unlike ($hash, qr/\Q$first\E/, 'not part of the hash');
+  is ($users->fingerprint ('jason', 'key'), $first, 'the same each time');
+  isnt ($users->fingerprint ('jason', 'other key'), $first, 'another with another key');
+  $users->setUser ('jason', 'admin', 'a long password');
+  isnt ($users->fingerprint ('jason', 'key'), $first,
+    'another when the password is set again');
+  is ($users->fingerprint ('nobody', 'key'), undef, 'none for an unknown user');
+  is ($users->fingerprint ('anonymous', 'key'), undef, 'or for anonymous');
+  is ($users->fingerprint (undef, 'key'), undef, 'or for no user');
+  is ($users->fingerprint ('jason', undef), undef, 'or without a key');
+};
+
+subtest 'secrets' => sub {
+  my $folder = folder;
+  my $file = $folder->child ('secrets');
+  my $users = GrowBot::Model::Users->new ($folder->child ('users.json')->to_string);
+  my @secrets = $users->secrets ("$file");
+  is (scalar @secrets, 1, 'one secret is made');
+  like ($secrets[0], qr/\A[0-9a-f]{64}\z/, 'of 32 random bytes');
+  is ((stat $file)[2] & 07777, 0600, 'only the owner can read the file');
+  is ($file->slurp, "$secrets[0]\n", 'one to a line');
+  is_deeply ([$users->secrets ("$file")], \@secrets, 'and kept');
+  my $other = $folder->child ('other');
+  isnt (($users->secrets ("$other"))[0], $secrets[0], 'another file, another secret');
+  $file->spew ("newest\n\n older \n");
+  is_deeply ([$users->secrets ("$file")], ['newest', 'older'],
+    'several, newest first, without spaces or empty lines');
+  $file->spew ("\n");
+  eval { $users->secrets ("$file") };
+  like ($@, qr/holds no secret/, 'a file without a secret is refused');
+  SKIP: {
+    skip 'root can read any file', 1 if ($> == 0);
+    chmod 0000, $file;
+    eval { $users->secrets ("$file") };
+    like ($@, qr/Unable to read .*secrets: Permission denied/,
+      'a file that cannot be read is refused');
+    chmod 0600, $file;
+  }
+};
+
 subtest 'changes are read without a restart' => sub {
   my $file = folder->child ('users.json');
   my $users = GrowBot::Model::Users->new ("$file");

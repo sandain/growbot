@@ -37,7 +37,8 @@ change settings or control devices.
 * Users
     - The users of the web interface, and their roles, are kept in
       `users.json`, and added with `growbot adduser` (see [Users](#users)).
-      The web interface doesn't ask anyone to log in yet.
+      Users log in at `/login`. Viewing needs no login, unless an admin
+      requires one.
 
 ## Running
 GrowBot needs Perl 5.14 or later, and these Perl modules:
@@ -69,8 +70,8 @@ before it:
 * `operator`: can also dose and calibrate.
 * `admin`: can also change the configuration.
 
-The web interface doesn't ask anyone to log in yet, so the roles aren't
-used yet.
+The pages that show the readings need the viewer role. Dosing, calibration,
+and configuration from the web interface are planned, for the other roles.
 
 `growbot adduser NAME ROLE` adds a user, or changes the role and password of
 a user that exists. It asks for the password twice, without showing it, and
@@ -95,6 +96,17 @@ Only a hash of each password is kept, made with yescrypt by the system's
 bullseye). Changes to `users.json` apply without a restart. A user that can't
 be used, such as one with an unknown role, is left out with a warning, and a
 `users.json` that can't be read gives nobody access.
+
+### Logging in
+Users log in at `/login`, which the menu bar links to. When viewing needs a
+login, the pages send visitors there, and the JSON, text, and plots answer
+401. A login lasts an hour after the last request. Setting a user's password
+again, or removing the user, logs them out everywhere.
+
+The login is kept in a cookie, signed with a secret in the file `secrets`,
+beside `config.json`. GrowBot makes the file the first time it starts, and
+only the account GrowBot runs as can read it. Deleting it, then restarting
+GrowBot, logs everyone out.
 
 ## Measurement settings
 Each device in `config.json` may have a `Measurements` object, keyed by

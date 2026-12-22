@@ -72,6 +72,11 @@ GrowBot::Model::Users.
 Takes a user name, and returns the user's role, or undef if there is no such
 user. Without a name, returns the role of C<anonymous>.
 
+=item C<hasRole>
+
+Takes a user name and a role, and returns true if the user's role is that
+role or one that includes it. Without a name, checks C<anonymous>.
+
 =item C<checkPassword>
 
 Takes a user name and a password, and returns true if the password is the
@@ -91,6 +96,20 @@ Dies, without changing the file, if the user can't be used, if the password
 is shorter than 12 characters, or if the file can't be read or written. The
 file is changed as it was written, so users that can't be used are kept,
 and so are other settings of the user.
+
+=item C<fingerprint>
+
+Takes a user name and a key, and returns a fingerprint of the user's password
+hash, made with the key, or undef if there is no such user, or for
+C<anonymous>. It changes when the password does, and tells nothing about the
+hash without the key, so a session can carry it.
+
+=item C<secrets>
+
+Takes the path of the secrets file, and returns its secrets, one to a line,
+newest first. If there is no file, writes one, readable only by its owner,
+with a new random secret. Dies if the file can't be read or written, or holds
+no secret.
 
 =back
 
@@ -147,6 +166,7 @@ use v5.14;
 use strict;
 use warnings;
 use utf8;
+use Digest::SHA qw (hmac_sha256_hex);
 use Encode qw (encode);
 use Fcntl qw (O_WRONLY O_CREAT O_TRUNC);
 use JSON::PP;
@@ -171,8 +191,10 @@ my @BASE64 = ('.', '/', '0' .. '9', 'A' .. 'Z', 'a' .. 'z');
 my $_load;
 my $_read;
 my $_write;
+my $_writeFile;
 my $_crypt;
 my $_salt;
+my $_randomBytes;
 
 ## Public methods.
 
@@ -193,6 +215,13 @@ sub role {
   my $users = $self->$_load or return;
   my $user = $users->{$name // ANONYMOUS} or return;
   return $user->{Role};
+}
+
+sub hasRole {
+  my ($self, $name, $role) = @_;
+  my $have = $self->role ($name);
+  return 0 unless (defined $have && defined $role && exists $ROLES{$role});
+  return $ROLES{$have} >= $ROLES{$role} ? 1 : 0;
 }
 
 sub checkPassword {
@@ -241,6 +270,26 @@ sub setUser {
   $users->{$name} = $user;
   $self->$_write ($users);
   return 1;
+}
+
+sub fingerprint {
+  my ($self, $name, $key) = @_;
+  return unless (defined $name && $name ne ANONYMOUS && defined $key);
+  my $users = $self->$_load or return;
+  my $user = $users->{$name} or return;
+  # Sixteen hexadecimal digits of the HMAC are plenty to tell passwords apart.
+  return substr (hmac_sha256_hex ($user->{Password}, $key), 0, 16);
+}
+
+sub secrets {
+  my ($self, $file) = @_;
+  $_writeFile->($file, unpack ('H*', $_randomBytes->(32)) . "\n")
+    unless (-e $file);
+  open my $fh, '<', $file or die "Unable to read $file: $!\n";
+  my @secrets = grep { length } map { s/\s+//gr } <$fh>;
+  close $fh;
+  die "$file holds no secret\n" unless (@secrets);
+  return @secrets;
 }
 
 ## Private methods.
@@ -305,15 +354,20 @@ $_read = sub {
 
 # Write the users file, one user to a line, in order, so that it is easy to
 # edit by hand. JSON::PP, unlike Mojo::JSON, leaves the slashes in the hashes
-# as they are. The users go to a new file that only its owner can read, which
-# then replaces the old one, so a reader never sees half a file.
+# as they are.
 $_write = sub {
   my ($self, $users) = @_;
-  my $file = $self->{file};
   my $json = JSON::PP->new->utf8->canonical->allow_nonref;
   my $text = "{\n" . join (",\n", map {
     sprintf '  %s: %s', $json->encode ($_), $json->encode ($users->{$_})
   } sort keys %{$users}) . "\n}\n";
+  $_writeFile->($self->{file}, $text);
+};
+
+# Write a file, given as bytes, that only its owner can read. It goes to a new
+# file, which then replaces the old one, so a reader never sees half a file.
+$_writeFile = sub {
+  my ($file, $text) = @_;
   my $temporary = "$file.tmp";
   sysopen my $fh, $temporary, O_WRONLY | O_CREAT | O_TRUNC, 0600 or
     die "Unable to write $temporary: $!\n";
@@ -339,13 +393,8 @@ $_crypt = sub {
 # reads it in groups of three bytes, lowest bits first, and refuses a salt
 # whose last digit holds bits that aren't used, so random digits won't do.
 $_salt = sub {
-  open my $fh, '<:raw', '/dev/urandom' or
-    die "Unable to open /dev/urandom: $!\n";
-  my $count = read $fh, my $bytes, 16;
-  close $fh;
-  die "Unable to read /dev/urandom\n" unless (defined $count && $count == 16);
   my $salt = '';
-  foreach my $group (unpack '(a3)*', $bytes) {
+  foreach my $group (unpack '(a3)*', $_randomBytes->(16)) {
     my @bytes = unpack 'C*', $group;
     my $value = 0;
     $value |= $bytes[$_] << (8 * $_) foreach (0 .. $#bytes);
@@ -355,6 +404,19 @@ $_salt = sub {
     }
   }
   return $salt;
+};
+
+# The given number of random bytes, from /dev/urandom.
+$_randomBytes = sub {
+  my ($length) = @_;
+  open my $fh, '<:raw', '/dev/urandom' or
+    die "Unable to open /dev/urandom: $!\n";
+  my $bytes;
+  my $count = read $fh, $bytes, $length;
+  close $fh;
+  die "Unable to read /dev/urandom\n"
+    unless (defined $count && $count == $length);
+  return $bytes;
 };
 
 1;

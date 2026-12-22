@@ -5,6 +5,10 @@
 /users.json
 /users.json.tmp
 
+# Don't track the secret that signs the session cookies.
+/secrets
+/secrets.tmp
+
 # Don't track measurement data.
 /data
 /data/*

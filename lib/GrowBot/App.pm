@@ -14,8 +14,8 @@ GrowBot::App
 GrowBot::App is the Mojolicious application class for GrowBot. It loads the
 configuration through the device manager, finds the users of the web
 interface, registers hooks, helpers, and GrowBot's own commands, and defines
-the application routes. The devices are started only by the daemon command,
-before it starts listening.
+the application routes, each group behind a check of the visitor's role. The
+devices are started only by the daemon command, before it starts listening.
 
 =head2 Methods
 
@@ -85,6 +85,7 @@ package GrowBot::App;
 use open qw (:std :utf8);
 use Mojo::Base 'Mojolicious', -signatures;
 use Mojo::JSON qw (to_json);
+use Mojo::Util qw (secure_compare);
 use DateTime;
 use DateTime::Format::ISO8601;
 use Scalar::Util qw (looks_like_number);
@@ -152,6 +153,10 @@ sub startup {
   # GrowBot's own commands, such as adduser, beside Mojolicious's.
   push @{$self->commands->namespaces}, 'GrowBot::Command';
 
+  # The session cookie, which holds who is logged in. It lasts an hour after
+  # the last request, as Mojolicious sets by default.
+  $self->sessions->cookie_name ('growbot');
+
   # Hook: set the Server response header globally rather than per-route.
   $self->hook (before_dispatch => sub {
     my $c = shift;
@@ -171,6 +176,13 @@ sub startup {
     # Listen where config.json says, unless MOJO_LISTEN or the daemon's -l
     # option says otherwise.
     $ENV{MOJO_LISTEN} //= join ',', $self->device_manager->listen;
+    # Sign the session cookies with the secret in the secrets file, made on
+    # the first start; the default secret is the app's name, which anyone
+    # could guess. Only the daemon makes the file, so that another command,
+    # run as root, can't leave one that GrowBot can't read.
+    $self->secrets ([
+      $self->users->secrets ($self->home->child ('secrets')->to_string)
+    ]);
     $self->device_manager->start;
     $self->{started} = 1;
   });
@@ -222,6 +234,74 @@ sub start {
 $_registerHelpers = sub {
   my $self = shift;
   my $dm = $self->device_manager;
+  my $users = $self->users;
+
+  # Helper: current_user
+  # Return the name of the user who is logged in, or undef. A session whose
+  # user has been removed, or whose password has changed since, is logged out.
+  $self->helper ('current_user' => sub {
+    my ($c) = @_;
+    my $stash = $c->stash;
+    return $stash->{'growbot.user'} if (exists $stash->{'growbot.user'});
+    my $name = $c->session ('user');
+    if (defined $name) {
+      my $fingerprint = $users->fingerprint ($name, $c->app->secrets->[0]);
+      unless (
+        defined $fingerprint &&
+        secure_compare ($c->session ('fingerprint') // '', $fingerprint)
+      ) {
+        delete @{$c->session}{qw (user fingerprint)};
+        $name = undef;
+      }
+    }
+    return $stash->{'growbot.user'} = $name;
+  });
+
+  # Helper: current_role
+  # Return the role of the user who is logged in, or of anonymous.
+  $self->helper ('current_role' => sub {
+    my ($c) = @_;
+    return $users->role ($c->current_user);
+  });
+
+  # Helper: has_role
+  # Return true if the user who is logged in, or anonymous, has the given
+  # role or one that includes it.
+  $self->helper ('has_role' => sub {
+    my ($c, $role) = @_;
+    return $users->hasRole ($c->current_user, $role);
+  });
+
+  # Helper: require_role
+  # The check of an under route: return true if the visitor has the given
+  # role. Otherwise refuse, and return false, so the page never runs;
+  # redirect_to returns true, and Mojolicious would carry on. A visitor who
+  # isn't logged in is sent to the login page, or gets 401 for JSON, text,
+  # and plots. One who is logged in gets 403.
+  $self->helper ('require_role' => sub {
+    my ($c, $role) = @_;
+    return 1 if ($c->has_role ($role));
+    my $html = ($c->stash ('format') // 'html') eq 'html';
+    if (defined $c->current_user) {
+      if ($html) {
+        $c->render (template => 'not_allowed', format => 'html', status => 403);
+      }
+      else {
+        $c->render (
+          text => "Your role doesn't allow this.\n", format => 'txt', status => 403
+        );
+      }
+    }
+    elsif ($html) {
+      $c->redirect_to (
+        $c->url_for ('/login')->query (next => $c->req->url->path_query)
+      );
+    }
+    else {
+      $c->render (text => "Log in to see this.\n", format => 'txt', status => 401);
+    }
+    return 0;
+  });
 
   # Helper: gb_config
   # Return configuration information.
@@ -434,38 +514,59 @@ $_registerRoutes = sub {
   my $r = $self->routes;
   $r->namespaces (['GrowBot::Controller']);
 
-  # Dashboard.
+  # Logging in and out, open to everyone.
   $r->get (
+    '/login',
+    [format => ['html']]
+  )->to ('Login#show', format => 'html');
+  $r->post (
+    '/login',
+    [format => ['html']]
+  )->to ('Login#login', format => 'html');
+  $r->post (
+    '/logout',
+    [format => ['html']]
+  )->to ('Login#logout', format => 'html');
+
+  # The pages that show the readings need the viewer role. They are added to
+  # this group, by its name, so that none can be added without the check.
+  my $viewer = $r->under (sub {
+    my $c = shift;
+    return $c->require_role ('viewer');
+  })->name ('viewer');
+
+  # Dashboard.
+  $viewer->get (
     '/',
     [format => ['html']]
   )->to ('Dashboard#index', format => 'html');
 
   # Device page.
-  $r->get (
+  $viewer->get (
     '/device/:name',
     [format => ['html', 'json']]
   )->to ('Device#show', format => 'html');
 
   # Current status of a device.
-  $r->get (
+  $viewer->get (
     '/device/:name/current',
     [format => ['html', 'json']]
   )->to ('Device#current', format => 'html');
 
   # Current status of a device action type.
-  $r->get (
+  $viewer->get (
     '/device/:name/current/:type',
     [format => ['html', 'json', 'svg', 'txt']]
   )->to ('Device#current_type', format => 'html');
 
   # History for a device.
-  $r->get (
+  $viewer->get (
     '/device/:name/history',
     [format => ['html', 'json']]
   )->to ('Device#history', format => 'html');
 
   # History for a device action type.
-  $r->get (
+  $viewer->get (
     '/device/:name/history/:type',
     [format => ['html', 'json', 'svg', 'txt']]
   )->to ('Device#history_type', format => 'html');

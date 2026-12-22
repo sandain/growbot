@@ -15,10 +15,12 @@
       <a class="navbar-brand p-3 text-black font-weight-bold" href="#">GrowBot</a>
     </div>
     <div class="w-100">
-      <ul class="navbar-nav">
+      <ul class="navbar-nav w-100">
         <li class="nav-item">
           <a class="nav-link" href="/">Dashboard</a>
         </li>
+        % # The device names only for those who may view them.
+        % if (has_role 'viewer') {
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Devices</a>
           <ul class="dropdown-menu" aria-labelledby="navbarDropdown">
@@ -27,6 +29,20 @@
             % }
           </ul>
         </li>
+        % }
+        % if (defined (my $user = current_user)) {
+        <li class="nav-item ms-auto d-flex align-items-center">
+          <span class="navbar-text" id="current-user"><%= $user %> (<%= current_role %>)</span>
+          <form method="post" action="/logout">
+            %= csrf_field
+            <button type="submit" class="btn btn-link nav-link">Log out</button>
+          </form>
+        </li>
+        % } else {
+        <li class="nav-item ms-auto">
+          <a class="nav-link" href="/login">Log in</a>
+        </li>
+        % }
       </ul>
     </div>
   </nav>
