@@ -1,0 +1,197 @@
+=encoding utf8
+
+=head1 NAME
+
+GrowBot::Config - The settings in GrowBot's config.json.
+
+=head1 SYNOPSIS
+
+  use GrowBot::Config;
+
+  my $config = GrowBot::Config->new ('config.json');
+  my $zone = $config->timeZone;
+  my $devices = $config->section ('Devices');
+
+=head1 DESCRIPTION
+
+GrowBot::Config reads config.json, and holds the settings that aren't about
+the devices, such as the name, the time zone, the data folder, and where the
+web server listens. A setting that can't be used is left at its default, with a
+warning. The devices and rules are checked by
+L<GrowBot::Model::DeviceManager>, which takes them from C<section>.
+
+=head2 Methods
+
+=over 12
+
+=item C<new>
+
+Takes the path of config.json, and returns a new GrowBot::Config with its
+settings. Dies if the file can't be read, or isn't JSON in UTF-8.
+
+=item C<name>
+
+Returns the name of this GrowBot, from C<AppName>. GrowBot by default.
+
+=item C<timeZone>
+
+Returns the time zone of the readings and logs, from C<TimeZone>. UTC by
+default.
+
+=item C<dataFolder>
+
+Returns the folder of the data files, from C<DataFolder>. The folder C<data>
+in the working directory by default.
+
+=item C<listen>
+
+Returns the URLs the web server listens on, from C<Listen>. http://*:8080 by
+default.
+
+=item C<section>
+
+Takes a top-level key of config.json, such as C<Devices> or C<Rules>, and
+returns its value as given in the file, or undef. The module that uses it
+checks it.
+
+=back
+
+=head1 DEPENDENCIES
+
+GrowBot::Config requires Perl version 5.14 or later, and Mojolicious.
+
+=head1 FEEDBACK
+
+=head2 Reporting Bugs
+
+Report bugs to the GitHub issue tracker at:
+
+L<https://github.com/sandain/growbot/issues>
+
+=head1 AUTHOR
+
+Jason M. Wood L<sandain@hotmail.com|mailto:sandain@hotmail.com>
+
+=head1 COPYRIGHT AND LICENSE
+
+  Copyright (c) 2022-2026 Jason M. Wood
+
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  POSSIBILITY OF SUCH DAMAGE.
+
+=cut
+
+package GrowBot::Config;
+
+use v5.14;
+use strict;
+use warnings;
+use utf8;
+use Mojo::JSON qw (decode_json);
+use Cwd;
+use Storable qw (dclone);
+
+my $default_config = {
+  "AppName"    => "GrowBot",
+  "TimeZone"   => "UTC",
+  "DataFolder" => getcwd . "/data",
+  "Listen"     => [ "http://*:8080" ],
+};
+
+# Private methods. Defined below.
+my $_load;
+
+## Public methods.
+
+sub new {
+  my $class = shift;
+  die "Usage: $class->new ('config.json')" unless (@_ == 1);
+  my ($file) = @_;
+  my $self = bless {
+    file     => $file,
+    # config.json as read, and the settings from it.
+    data     => undef,
+    settings => undef
+  }, $class;
+  $self->$_load ();
+  return $self;
+}
+
+sub name {
+  my $self = shift;
+  return $self->{settings}{AppName};
+}
+
+sub timeZone {
+  my $self = shift;
+  return $self->{settings}{TimeZone};
+}
+
+sub dataFolder {
+  my $self = shift;
+  return $self->{settings}{DataFolder};
+}
+
+sub listen {
+  my $self = shift;
+  return @{$self->{settings}{Listen}};
+}
+
+sub section {
+  my ($self, $key) = @_;
+  return $self->{data}{$key};
+}
+
+## Private methods.
+
+$_load = sub {
+  my $self = shift;
+  # Start from a copy of the defaults, so the values from the file are not
+  # written into the defaults themselves.
+  my $config = dclone ($default_config);
+  # Load the configuration in the provided file. JSON is UTF-8, which
+  # decode_json decodes from the bytes, and refuses if it isn't.
+  open my $fh, '<:raw', $self->{file} or
+    die "Error: Unable to open configuration file: $!";
+  my $c = decode_json (join "", <$fh>);
+  $fh->close;
+  # Copy values from the provided configuration.
+  $config->{AppName} = $c->{AppName} if (defined $c->{AppName});
+  $config->{AdminEmail} = $c->{AdminEmail} if (defined $c->{AdminEmail});
+  $config->{TimeZone} = $c->{TimeZone} if (defined $c->{TimeZone});
+  $config->{DataFolder} = $c->{DataFolder} if (defined $c->{DataFolder});
+  # Where the web server listens: one URL, or a list of them.
+  if (defined $c->{Listen}) {
+    my @listen = ref $c->{Listen} eq 'ARRAY' ? @{$c->{Listen}} : ($c->{Listen});
+    if (@listen && !grep { ref $_ || !m{\Ahttps?://} } @listen) {
+      $config->{Listen} = \@listen;
+    }
+    else {
+      warn "Listen is not a URL or a list of URLs, ignored\n";
+    }
+  }
+  $self->{data} = $c;
+  $self->{settings} = $config;
+};
+
+1;

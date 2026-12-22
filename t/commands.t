@@ -18,6 +18,7 @@ use Device::I2C;
 use FakeEZO;
 use File::Temp qw (tempdir);
 use JSON::PP;
+use GrowBot::Config;
 use GrowBot::Model::DeviceManager;
 use GrowBot::Model::Message qw (encodeMessage decodeMessages);
 
@@ -34,7 +35,9 @@ sub manager {
     DataFolder => "$dir/data", Devices => $devices
   });
   close $fh;
-  return GrowBot::Model::DeviceManager->new ("$dir/config.json");
+  return GrowBot::Model::DeviceManager->new (
+    GrowBot::Config->new ("$dir/config.json")
+  );
 }
 
 subtest 'the drivers have the commands' => sub {

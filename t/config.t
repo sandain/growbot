@@ -17,6 +17,7 @@ BEGIN {
 use Cwd;
 use File::Temp qw (tempdir);
 use JSON::PP;
+use GrowBot::Config;
 use GrowBot::Model::DeviceManager;
 
 binmode Test::More->builder->$_, ':encoding(UTF-8)'
@@ -41,8 +42,14 @@ sub load {
   my ($file) = @_;
   my @warnings;
   local $SIG{__WARN__} = sub { push @warnings, @_ };
-  my $manager = GrowBot::Model::DeviceManager->new ($file);
+  my $manager = GrowBot::Model::DeviceManager->new (GrowBot::Config->new ($file));
   return ($manager, @warnings);
+}
+
+# The settings of a device manager, its GrowBot::Config.
+sub settings {
+  my ($manager) = @_;
+  return $manager->{settings};
 }
 
 # The configuration of a device, as loaded.
@@ -53,10 +60,10 @@ sub device {
 
 subtest 'defaults' => sub {
   my ($manager, @warnings) = manager ({});
-  is ($manager->name, 'GrowBot', 'the name');
-  is ($manager->timeZone, 'UTC', 'the time zone');
-  is ($manager->dataFolder, getcwd . '/data', 'the data folder');
-  is_deeply ([$manager->listen], ['http://*:8080'], 'the listen address');
+  is (settings ($manager)->name, 'GrowBot', 'the name');
+  is (settings ($manager)->timeZone, 'UTC', 'the time zone');
+  is (settings ($manager)->dataFolder, getcwd . '/data', 'the data folder');
+  is_deeply ([settings ($manager)->listen], ['http://*:8080'], 'the listen address');
   is_deeply ([$manager->devices], [], 'no devices');
   is_deeply (\@warnings, [], 'no warnings');
 };
@@ -68,8 +75,8 @@ subtest 'the GrowBot config' => sub {
     "Rule 1 response 2: no device 'Pump_2', ignored\n",
     "Rule 2 response 2: no device 'Pump_1', ignored\n"
   ], 'warnings only for the pumps, which are not configured');
-  is ($manager->name, 'The GrowBot', 'the name');
-  is ($manager->timeZone, 'UTC', 'the time zone');
+  is (settings ($manager)->name, 'The GrowBot', 'the name');
+  is (settings ($manager)->timeZone, 'UTC', 'the time zone');
   is_deeply ([sort $manager->devices], [qw (BME280 CPU EC_1 Temp_1 pH_1)],
     'every device');
   is_deeply ([map { device ($manager, $_)->{Name} } qw (pH_1 EC_1 Temp_1)],
@@ -114,10 +121,10 @@ subtest 'settings' => sub {
     AppName => 'Greenhouse', TimeZone => 'America/Denver',
     DataFolder => "$dir/data", AdminEmail => 'admin@example.com'
   });
-  is ($manager->name, 'Greenhouse', 'the name');
-  is ($manager->timeZone, 'America/Denver', 'the time zone');
-  is ($manager->dataFolder, "$dir/data", 'the data folder');
-  is ($manager->{config}{AdminEmail}, 'admin@example.com', 'the admin email');
+  is (settings ($manager)->name, 'Greenhouse', 'the name');
+  is (settings ($manager)->timeZone, 'America/Denver', 'the time zone');
+  is (settings ($manager)->dataFolder, "$dir/data", 'the data folder');
+  is (settings ($manager)->{settings}{AdminEmail}, 'admin@example.com', 'the admin email');
 
   # Listen: the URLs given, or a warning and the default.
   my @cases = (
@@ -134,7 +141,7 @@ subtest 'settings' => sub {
   foreach my $case (@cases) {
     my ($name, $listen, $expected, $warnings) = @{$case};
     my ($manager, @warnings) = manager ({ Listen => $listen });
-    is_deeply ([$manager->listen], $expected, "Listen: $name");
+    is_deeply ([settings ($manager)->listen], $expected, "Listen: $name");
     is_deeply (\@warnings, $warnings, "Listen: $name: the warnings");
   }
 };
@@ -472,15 +479,30 @@ subtest 'bad entries' => sub {
 };
 
 subtest 'unreadable files' => sub {
-  eval { GrowBot::Model::DeviceManager->new ("$dir/missing.json") };
+  eval { GrowBot::Config->new ("$dir/missing.json") };
   like ($@, qr/Unable to open configuration file/, 'a missing file');
   open my $fh, '>', "$dir/broken.json" or die $!;
   print $fh '{"Devices": {';
   close $fh;
-  eval { GrowBot::Model::DeviceManager->new ("$dir/broken.json") };
+  eval { GrowBot::Config->new ("$dir/broken.json") };
   isnt ($@, '', 'a file that is not JSON');
-  eval { GrowBot::Model::DeviceManager->new };
+  # °C in Latin-1, which isn't UTF-8.
+  open $fh, '>:raw', "$dir/latin1.json" or die $!;
+  print $fh qq({"AppName": "Tank \xb0C"});
+  close $fh;
+  my @warnings;
+  {
+    local $SIG{__WARN__} = sub { push @warnings, @_ };
+    eval { GrowBot::Config->new ("$dir/latin1.json") };
+  }
+  like ($@, qr/UTF-8/, 'a file that is not UTF-8');
+  is_deeply (\@warnings, [], 'is refused without a warning');
+  eval { GrowBot::Config->new };
   like ($@, qr/^Usage:/, 'no file');
+  eval { GrowBot::Model::DeviceManager->new };
+  like ($@, qr/^Usage:/, 'a device manager without a config');
+  eval { GrowBot::Model::DeviceManager->new ("$dir/broken.json") };
+  like ($@, qr/^Usage:/, 'a device manager given a file instead of a config');
 };
 
 subtest 'separate managers' => sub {
@@ -488,7 +510,7 @@ subtest 'separate managers' => sub {
     AppName => 'First', Devices => { 'First RTD' => { Type => 'EZO_RTD' } }
   });
   my ($second) = manager ({});
-  is ($second->name, 'GrowBot', 'a later manager has the default name');
+  is (settings ($second)->name, 'GrowBot', 'a later manager has the default name');
   ok (!grep ({ $_ eq 'First RTD' } $second->devices),
     "and not the earlier manager's devices");
 };

@@ -18,7 +18,8 @@ GrowBot::Model::DeviceManager
 
 =item C<new>
 
-Returns a new GrowBot::Model::DeviceManager.
+Takes a L<GrowBot::Config>, and returns a new GrowBot::Model::DeviceManager
+for the devices and rules in it.
 
 =item C<start>
 
@@ -63,10 +64,6 @@ Takes a device, and returns its measurement types that were in its latest
 measurement, sorted. A device may report only some of its types, such as
 the outputs turned on in an Atlas Scientific device. Returns nothing before
 the first reading.
-
-=item C<listen>
-
-Returns the URLs the web server listens on, from C<Listen> in config.json.
 
 =back
 
@@ -146,15 +143,13 @@ use open qw (:std :utf8);
 use Mojo::IOLoop;
 use Mojo::IOLoop::Stream;
 use Mojo::IOLoop::Subprocess;
-use Mojo::JSON qw (from_json);
 use Mojo::Promise;
-use Cwd;
 use DateTime;
 use DateTime::Format::ISO8601;
 use File::Path qw (make_path);
 use IO::Socket;
 use POSIX qw (WNOHANG);
-use Scalar::Util qw (looks_like_number);
+use Scalar::Util qw (blessed looks_like_number);
 use Storable qw (dclone);
 use UnitConversion qw (convert);
 
@@ -166,10 +161,6 @@ use GaugePlot;
 use ScatterPlot;
 
 my $default_config = {
-  "AppName"    => "GrowBot",
-  "TimeZone"   => "UTC",
-  "DataFolder" => getcwd . "/data",
-  "Listen"     => [ "http://*:8080" ],
   "Devices"    => { },
   "Rules"      => [ ]
 };
@@ -814,10 +805,13 @@ my $_latestLine;
 
 sub new {
   my $class = shift;
-  die "Usage: $class->new ('config.json')" unless (@_ == 1);
-  my ($configFile) = @_;
+  die "Usage: $class->new (GrowBot::Config->new ('config.json'))"
+    unless (@_ == 1 && blessed $_[0] && $_[0]->isa ('GrowBot::Config'));
+  my ($settings) = @_;
   # Bless ourselves with our class.
   my $self = bless {
+    # The GrowBot::Config, with the settings in config.json.
+    settings => $settings,
     config  => undef,
     pids    => {},
     streams => {},
@@ -828,8 +822,7 @@ sub new {
     pending => {},
     lastId  => 0
   }, $class;
-  # Load the configuration file.
-  $self->{configFile} = $configFile;
+  # Load the devices and rules.
   $self->{config} = $self->$_loadConfig ();
   return $self;
 }
@@ -878,26 +871,6 @@ sub start {
   foreach my $device (keys %{$self->{config}{Devices}}) {
     $self->$_spawnDeviceProcess ($device);
   }
-}
-
-sub name {
-  my $self = shift;
-  return $self->{config}{AppName};
-}
-
-sub dataFolder {
-  my $self = shift;
-  return $self->{config}{DataFolder};
-}
-
-sub timeZone {
-  my $self = shift;
-  return $self->{config}{TimeZone};
-}
-
-sub listen {
-  my $self = shift;
-  return @{$self->{config}{Listen}};
 }
 
 sub devices {
@@ -984,8 +957,8 @@ sub reportedTypes {
 $_deviceMeasure = sub {
   my $self = shift;
   my ($device, $driver, $stream) = @_;
-  my $folder = $self->{config}{DataFolder} . '/' . $device;
-  my $now = DateTime->now (time_zone => $self->{config}{TimeZone});
+  my $folder = $self->{settings}->dataFolder . '/' . $device;
+  my $now = DateTime->now (time_zone => $self->{settings}->timeZone);
   my $measure = eval { $driver->measure };
   if ($@) {
     warn sprintf "Error measuring %s: %s\n", $device, $@;
@@ -1023,8 +996,8 @@ $_deviceHistoryPlot = sub {
   my $self = shift;
   my ($device) = @_;
   my $config = $self->{config}{Devices}{$device};
-  my $folder = $self->{config}{DataFolder} . '/' . $device;
-  my $now = DateTime->now (time_zone => $self->{config}{TimeZone});
+  my $folder = $self->{settings}->dataFolder . '/' . $device;
+  my $now = DateTime->now (time_zone => $self->{settings}->timeZone);
   # Only the types the device reports, so an output turned off isn't drawn.
   foreach my $type ($self->reportedTypes ($device)) {
     # Determine the default name to be used for the title.
@@ -1070,11 +1043,11 @@ $_deviceHistoryPlot = sub {
       desc => $desc,
       ylabel => $ylabel,
       xlabel => "Date",
-      folder => $self->{config}{DataFolder},
+      folder => $self->{settings}->dataFolder,
       device => $device,
       type => $type,
       unit => $unit,
-      timeZone => $self->{config}{TimeZone},
+      timeZone => $self->{settings}->timeZone,
       xmlTag => 0,
       xlim => [ $start, $end ],
       ylim => [ $min, $max ],
@@ -1095,7 +1068,7 @@ $_deviceGaugePlot = sub {
   my $self = shift;
   my ($device) = @_;
   my $config = $self->{config}{Devices}{$device};
-  my $folder = $self->{config}{DataFolder} . '/' . $device;
+  my $folder = $self->{settings}->dataFolder . '/' . $device;
   # Only the types the device reports, so an output turned off isn't drawn.
   foreach my $type ($self->reportedTypes ($device)) {
     # Determine the name to be used for the title.
@@ -1161,36 +1134,19 @@ $_loadConfig = sub {
   # Start from a copy of the defaults, so the values from the file are not
   # written into the defaults themselves.
   my $config = dclone ($default_config);
-  # Load the configuration in the provided file.
-  open my $fh, '<', $self->{configFile} or
-    die "Error: Unable to open configuration file: $!";
-  my $c = from_json (join "", <$fh>);
-  $fh->close;
-  # Copy values from the provided configuration.
-  $config->{AppName} = $c->{AppName} if (defined $c->{AppName});
-  $config->{AdminEmail} = $c->{AdminEmail} if (defined $c->{AdminEmail});
-  $config->{TimeZone} = $c->{TimeZone} if (defined $c->{TimeZone});
-  $config->{DataFolder} = $c->{DataFolder} if (defined $c->{DataFolder});
-  # Where the web server listens: one URL, or a list of them.
-  if (defined $c->{Listen}) {
-    my @listen = ref $c->{Listen} eq 'ARRAY' ? @{$c->{Listen}} : ($c->{Listen});
-    if (@listen && !grep { ref $_ || !m{\Ahttps?://} } @listen) {
-      $config->{Listen} = \@listen;
-    }
-    else {
-      warn "Listen is not a URL or a list of URLs, ignored\n";
-    }
-  }
-  if (defined $c->{Devices}) {
-    foreach my $device (keys %{$c->{Devices}}) {
-      my $dconfig = $self->$_loadDeviceConfig ($device, $c->{Devices}{$device});
+  # The devices and rules, as given in config.json.
+  my $devices = $self->{settings}->section ('Devices');
+  my $rules = $self->{settings}->section ('Rules');
+  if (defined $devices) {
+    foreach my $device (keys %{$devices}) {
+      my $dconfig = $self->$_loadDeviceConfig ($device, $devices->{$device});
       next unless (defined $dconfig);
       $config->{Devices}{$device} = $dconfig;
     }
   }
   # The rules name devices, so they are loaded after them.
-  $config->{Rules} = $self->$_loadRules ($c->{Rules}, $config->{Devices})
-    if (defined $c->{Rules});
+  $config->{Rules} = $self->$_loadRules ($rules, $config->{Devices})
+    if (defined $rules);
   return $config;
 };
 
@@ -1572,7 +1528,7 @@ $_spawnDeviceProcess = sub {
     }
 
     # Create the device's data folder if needed.
-    make_path ($self->{config}{DataFolder} . '/' . $device);
+    make_path ($self->{settings}->dataFolder . '/' . $device);
 
     # Create a fresh IOLoop instance for the child. Using the
     # singleton inherited from the parent risks stale state from
@@ -1740,7 +1696,7 @@ $_spawnDeviceProcess = sub {
 $_latestLine = sub {
   my $self = shift;
   my ($device, $type) = @_;
-  my $file = sprintf "%s/%s/%s.txt", $self->{config}{DataFolder}, $device, $type;
+  my $file = sprintf "%s/%s/%s.txt", $self->{settings}->dataFolder, $device, $type;
   # There is no file until the first reading.
   open my $fh, '<', $file or return;
   my $line = <$fh>;

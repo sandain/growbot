@@ -93,11 +93,13 @@ use Scalar::Util qw (looks_like_number);
 use Time::Local qw (timegm);
 use UnitConversion qw (conversionFactors);
 
+use GrowBot::Config;
 use GrowBot::Model::DeviceManager;
 use GrowBot::Model::Users;
 
 our $VERSION = '0.4';
 
+has 'settings';
 has 'device_manager';
 has 'users';
 
@@ -146,8 +148,11 @@ sub startup {
   # Find the config.json file.
   my $config = $self->home->child ('config.json')->to_string;
 
-  # Create a new GrowBot::Model::DeviceManager using the configuration file.
-  $self->device_manager (GrowBot::Model::DeviceManager->new ($config));
+  # The settings in config.json.
+  $self->settings (GrowBot::Config->new ($config));
+
+  # Create a new GrowBot::Model::DeviceManager for the devices in config.json.
+  $self->device_manager (GrowBot::Model::DeviceManager->new ($self->settings));
 
   # The users of the web interface, in users.json beside config.json.
   $self->users (GrowBot::Model::Users->new (
@@ -164,7 +169,7 @@ sub startup {
   # Hook: set the Server response header globally rather than per-route.
   $self->hook (before_dispatch => sub {
     my $c = shift;
-    $c->res->headers->server ($self->device_manager->name);
+    $c->res->headers->server ($self->settings->name);
   });
 
   # Hook: start the devices for the daemon command only. Other commands
@@ -176,10 +181,10 @@ sub startup {
     my ($command) = @_;
     return unless ($command->isa ('Mojolicious::Command::daemon'));
     # Log which version is running.
-    $self->log->info (sprintf "%s %s", $self->device_manager->name, $VERSION);
+    $self->log->info (sprintf "%s %s", $self->settings->name, $VERSION);
     # Listen where config.json says, unless MOJO_LISTEN or the daemon's -l
     # option says otherwise.
-    $ENV{MOJO_LISTEN} //= join ',', $self->device_manager->listen;
+    $ENV{MOJO_LISTEN} //= join ',', $self->settings->listen;
     # Sign the session cookies with the secret in the secrets file, made on
     # the first start; the default secret is the app's name, which anyone
     # could guess. Only the daemon makes the file, so that another command,
@@ -237,6 +242,7 @@ sub start {
 
 $_registerHelpers = sub {
   my $self = shift;
+  my $cfg = $self->settings;
   my $dm = $self->device_manager;
   my $users = $self->users;
 
@@ -314,13 +320,13 @@ $_registerHelpers = sub {
   $self->helper ('control_log' => sub {
     my ($c, $user, $action, $result) = @_;
     my @fields = (
-      DateTime->now (time_zone => $dm->timeZone)->rfc3339,
+      DateTime->now (time_zone => $cfg->timeZone)->rfc3339,
       $c->tx->remote_address, $user, $action, $result
     );
     # A tab or a line break would break the line into the wrong fields.
     s/[\t\r\n]+/ /g foreach (@fields = map { $_ // '' } @fields);
     $c->app->log->info (sprintf '%s %s %s: %s', @fields[1 .. 4]);
-    my $file = path ($dm->dataFolder)->make_path->child ('control.log');
+    my $file = path ($cfg->dataFolder)->make_path->child ('control.log');
     open my $fh, '>>', "$file" or do {
       $c->app->log->warn ("Unable to write $file: $!");
       return;
@@ -330,7 +336,8 @@ $_registerHelpers = sub {
   });
 
   # Helper: gb_config
-  # Return configuration information.
+  # Return the configuration of the devices and rules, as the device manager
+  # loaded it.
   $self->helper ('gb_config' => sub {
     return $dm->{config};
   });
@@ -351,7 +358,7 @@ $_registerHelpers = sub {
     return unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
     return unless ($type eq "svg");
     my $filepath = sprintf "%s/%s/%s-gauge.%s",
-      $dm->dataFolder, $device, $measurement, $type;
+      $cfg->dataFolder, $device, $measurement, $type;
     return unless (-s $filepath);
     open my $fh, '<', $filepath or die "Can't load gauge data: $!";
     my $data = join " " x $indent, <$fh>;
@@ -369,7 +376,7 @@ $_registerHelpers = sub {
     return unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
     return unless ($type eq "svg");
     my $filepath = sprintf "%s/%s/%s-history.%s",
-      $dm->dataFolder, $device, $measurement, $type;
+      $cfg->dataFolder, $device, $measurement, $type;
     return unless (-s $filepath);
     open my $fh, '<', $filepath or die "Can't load history data: $!";
     my $data = join " " x $indent, <$fh>;
@@ -402,7 +409,7 @@ $_registerHelpers = sub {
     return [] unless (grep { $_ eq $device } $dm->devices);
     return [] unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
     my $display = $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement}{Unit} // '';
-    my $now = DateTime->now (time_zone => $dm->timeZone);
+    my $now = DateTime->now (time_zone => $cfg->timeZone);
     my $start = $now->clone->subtract (days => $days);
     my $since = $start->epoch;
     # The scale and offset from each unit to the display unit, worked out
@@ -418,7 +425,7 @@ $_registerHelpers = sub {
       $date->add (days => 1)
     ) {
       my $file = sprintf "%s/%s/%s-%s.txt",
-        $dm->dataFolder, $device, $measurement, $date->ymd;
+        $cfg->dataFolder, $device, $measurement, $date->ymd;
       open my $fh, '<', $file or next;
       while (my $line = <$fh>) {
         my $reading = $self->$_parseReading ($line) or next;
@@ -507,7 +514,7 @@ $_registerHelpers = sub {
         my ($date, $time);
         eval {
           my $dt = DateTime::Format::ISO8601->parse_datetime ($reading->{time});
-          $dt->set_time_zone ($config->{TimeZone});
+          $dt->set_time_zone ($cfg->timeZone);
           $date = $dt->ymd;
           $time = $dt->hms;
         } or printf STDERR "Error: Unable to parse datetime '%s'.\n%s",

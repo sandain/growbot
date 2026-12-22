@@ -16,6 +16,7 @@ BEGIN {
 
 use File::Temp qw (tempdir);
 use JSON::PP;
+use GrowBot::Config;
 use GrowBot::Model::DeviceManager;
 
 binmode Test::More->builder->$_, ':encoding(UTF-8)'
@@ -49,7 +50,9 @@ print $fh JSON::PP->new->utf8->encode ({
   }
 });
 close $fh;
-my $manager = GrowBot::Model::DeviceManager->new ("$dir/config.json");
+my $manager = GrowBot::Model::DeviceManager->new (
+  GrowBot::Config->new ("$dir/config.json")
+);
 my $t = '2026-12-11T12:00:00Z';
 
 subtest 'converted to the display unit' => sub {

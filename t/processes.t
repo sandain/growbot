@@ -23,6 +23,7 @@ BEGIN {
 
 use File::Temp qw (tempdir);
 use JSON::PP;
+use GrowBot::Config;
 use GrowBot::Model::DeviceManager;
 
 binmode Test::More->builder->$_, ':encoding(UTF-8)'
@@ -64,7 +65,9 @@ close $fh;
 subtest 'close' => sub {
   my @warnings;
   local $SIG{__WARN__} = sub { push @warnings, @_ };
-  my $manager = GrowBot::Model::DeviceManager->new ("$dir/config.json");
+  my $manager = GrowBot::Model::DeviceManager->new (
+    GrowBot::Config->new ("$dir/config.json")
+  );
   $manager->start;
   my @pids = values %{$manager->{pids}};
   is (scalar @pids, 2, 'a process for each device');
