@@ -11,6 +11,9 @@ use parent 'Device::AtlasScientific';
 sub calibration {
   my $self = shift;
   my ($arg, $value) = @_;
+  # The one point, against a white reference: single is the same as nothing.
+  die "Invalid calibration point: $arg"
+    if (defined $arg and uc $arg ne 'SINGLE');
   # Send the calibration command.
   $self->_sendCommand ("Cal");
   # Give the device a moment to respond.

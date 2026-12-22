@@ -135,6 +135,13 @@ Clear the calibration of the device.
 
 Calibrate the device at the provided value.
 
+=item C<single>
+
+Followed by a numeric value, the same as the value alone, for the devices
+calibrated at one point: EZO-RTD, EZO-ORP, EZO-CO2, EZO-O2, EZO-PMP, and the
+single point calibration of EZO-EC. EZO-RGB takes it alone, or nothing, to
+calibrate against a white reference.
+
 =back
 
 EZO pH options:
@@ -181,19 +188,24 @@ EZO DO options:
 
 Calibrate to atmospheric oxygen levels.
 
+=item C<zero>
+
+Calibrate in zero oxygen solution, the same as 0.
+
 =back
 
 EZO PRS options:
 
 =over 12
 
-=item C<0>
+=item C<0> or C<zero>
 
 Zero point calibration.
 
-=item C<numeric value>
+=item C<numeric value>, or C<high> followed by one
 
-High point calibration, in the pressure unit the device is set to.
+High point calibration, in the pressure unit the device is set to. With
+C<high>, the value can't be 0.
 
 =back
 

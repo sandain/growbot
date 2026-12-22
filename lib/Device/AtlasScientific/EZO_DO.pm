@@ -32,6 +32,8 @@ sub calibration {
     # Return indicating that the device is not calibrated.
     return 0;
   }
+  # Zero is the same as 0: the zero oxygen solution.
+  $arg = 0 if (uc $arg eq 'ZERO');
   die "Invalid calibration point: $arg" unless (
     defined $arg and uc $arg eq 'ATM' or $self->_is_number ($arg)
   );

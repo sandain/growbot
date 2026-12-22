@@ -278,4 +278,48 @@ subtest 'EZO-RGB' => sub {
   is ($driver->measure->{color_match}{value}, 0, 'no color match');
 };
 
+subtest 'calibration words' => sub {
+  # The model, the arguments, and the command the device is sent.
+  my @calibrations = (
+    [RTD => ['single', 25] => 'Cal,25'],
+    [RTD => [25] => 'Cal,25'],
+    [ORP => ['single', 225] => 'Cal,225'],
+    [CO2 => ['single', 3000] => 'Cal,3000'],
+    [O2 => ['single', 20.9] => 'Cal,20.9'],
+    [EC => ['single', 1413] => 'Cal,1413'],
+    [EC => ['high', 80000] => 'Cal,high,80000'],
+    [PMP => ['SINGLE', 10.2] => 'Cal,10.2'],
+    [DO => ['zero'] => 'Cal,0'],
+    [DO => [0] => 'Cal,0'],
+    [DO => ['atm'] => 'Cal'],
+    [PRS => ['zero'] => 'Cal,0'],
+    [PRS => ['high', 30] => 'Cal,30'],
+    [PRS => [30] => 'Cal,30'],
+    [RGB => ['single'] => 'Cal'],
+    [RGB => [] => 'Cal']
+  );
+  foreach my $calibration (@calibrations) {
+    my ($model, $args, $command) = @{$calibration};
+    my ($driver, $fake) = ezo (model => $model);
+    $fake->clear_commands;
+    is ($driver->calibration (@{$args}), 1, "EZO-$model calibration @{$args}");
+    is_deeply ([$fake->commands], [$command], "sends $command");
+  }
+  my @refused = (
+    [RTD => ['single'] => 'Invalid calibration value: none'],
+    [EC => ['single', 'x'] => 'Invalid calibration value: x'],
+    [PRS => ['high', 0] => 'Invalid calibration value: 0'],
+    [PRS => ['high'] => 'Invalid calibration value: none'],
+    [RGB => ['clear'] => 'Invalid calibration point: clear']
+  );
+  foreach my $refusal (@refused) {
+    my ($model, $args, $error) = @{$refusal};
+    my ($driver, $fake) = ezo (model => $model);
+    $fake->clear_commands;
+    eval { $driver->calibration (@{$args}) };
+    like ($@, qr/^\Q$error\E/, "EZO-$model refuses @{$args}");
+    is_deeply ([$fake->commands], [], 'and sends nothing');
+  }
+};
+
 done_testing;

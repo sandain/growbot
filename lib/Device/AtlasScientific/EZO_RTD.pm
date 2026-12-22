@@ -55,6 +55,12 @@ sub calibration {
     # Return indicating that the device is not calibrated.
     return 0;
   }
+  # Single, then a value, is the same as the value alone.
+  if (uc $arg eq 'SINGLE') {
+    die "Invalid calibration value: " . ($value // 'none')
+      unless ($self->_is_number ($value));
+    $arg = $value;
+  }
   # Make sure arg is a valid number.
   die "Invalid calibration point: $arg"
     unless (defined $arg and $self->_is_number ($arg));

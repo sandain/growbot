@@ -30,7 +30,7 @@ sub alarm {
 
 sub calibration {
   my $self = shift;
-  my ($arg) = @_;
+  my ($arg, $value) = @_;
   # If no argument was provided, check if the device is calibrated.
   if (not defined $arg) {
     $self->_sendCommand ("Cal,?");
@@ -51,7 +51,14 @@ sub calibration {
     return 0;
   }
   # 0 calibrates the zero point, any other value the high point, in the
-  # pressure unit the device is set to.
+  # pressure unit the device is set to. Zero is the same as 0, and high, then
+  # a value other than 0, the same as the value alone.
+  $arg = 0 if (uc $arg eq 'ZERO');
+  if (uc $arg eq 'HIGH') {
+    die "Invalid calibration value: " . ($value // 'none')
+      unless ($self->_is_number ($value) and $value != 0);
+    $arg = $value;
+  }
   die "Invalid calibration point: $arg" unless ($self->_is_number ($arg));
   $self->_sendCommand ("Cal," . $arg);
   # Give the device a moment to respond.
