@@ -86,7 +86,7 @@ use open qw (:std :utf8);
 use Mojo::Base 'Mojolicious', -signatures;
 use Mojo::File qw (path);
 use Mojo::JSON qw (to_json);
-use Mojo::Util qw (secure_compare);
+use Mojo::Util qw (network_contains secure_compare);
 use DateTime;
 use DateTime::Format::ISO8601;
 use Scalar::Util qw (looks_like_number);
@@ -96,6 +96,7 @@ use UnitConversion qw (conversionFactors);
 use GrowBot::Config;
 use GrowBot::Model::DeviceManager;
 use GrowBot::Model::Users;
+use GrowBot::Sessions;
 
 our $VERSION = '0.4';
 
@@ -162,9 +163,33 @@ sub startup {
   # GrowBot's own commands, such as adduser, beside Mojolicious's.
   push @{$self->commands->namespaces}, 'GrowBot::Command';
 
+  # The session cookie is secure when the request arrived over HTTPS.
+  $self->sessions (GrowBot::Sessions->new);
+
   # The session cookie, which holds who is logged in. It lasts an hour after
   # the last request, as Mojolicious sets by default.
   $self->sessions->cookie_name ('growbot');
+
+  # Hook: believe the forwarded headers, the visitor's address in
+  # X-Forwarded-For and the scheme in X-Forwarded-Proto, only in a request
+  # that came straight from one of the proxies in TrustedProxies. Given
+  # trusted proxies, Mojolicious checks the sender only of X-Forwarded-For,
+  # so anyone could claim HTTPS. The headers are turned on for each request
+  # once its sender is known, before they are read.
+  my @proxies = $self->settings->trustedProxies;
+  $self->hook (after_build_tx => sub {
+    my ($tx) = @_;
+    return unless (@proxies);
+    $tx->req->once (progress => sub {
+      my ($req) = @_;
+      my $sender = $tx->original_remote_address;
+      return unless (
+        defined $sender && grep { network_contains ($_, $sender) } @proxies
+      );
+      push @{$req->trusted_proxies}, @proxies;
+      $req->reverse_proxy (1);
+    });
+  });
 
   # Hook: set the Server response header globally rather than per-route.
   $self->hook (before_dispatch => sub {

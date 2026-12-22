@@ -48,6 +48,12 @@ in the working directory by default.
 Returns the URLs the web server listens on, from C<Listen>. http://*:8080 by
 default.
 
+=item C<trustedProxies>
+
+Returns the addresses of the reverse proxies whose forwarded headers are
+believed, from C<TrustedProxies>: addresses, or networks such as
+192.168.1.0/24. None by default.
+
 =item C<section>
 
 Takes a top-level key of config.json, such as C<Devices> or C<Rules>, and
@@ -116,6 +122,7 @@ my $default_config = {
   "TimeZone"   => "UTC",
   "DataFolder" => getcwd . "/data",
   "Listen"     => [ "http://*:8080" ],
+  "TrustedProxies" => [ ],
 };
 
 # Private methods. Defined below.
@@ -157,6 +164,11 @@ sub listen {
   return @{$self->{settings}{Listen}};
 }
 
+sub trustedProxies {
+  my $self = shift;
+  return @{$self->{settings}{TrustedProxies}};
+}
+
 sub section {
   my ($self, $key) = @_;
   return $self->{data}{$key};
@@ -188,6 +200,18 @@ $_load = sub {
     }
     else {
       warn "Listen is not a URL or a list of URLs, ignored\n";
+    }
+  }
+  # The reverse proxies to believe: one address or network, or a list of
+  # them, IPv4 or IPv6, such as 192.168.1.10 or 192.168.1.0/24.
+  if (defined $c->{TrustedProxies}) {
+    my $proxies = $c->{TrustedProxies};
+    my @proxies = ref $proxies eq 'ARRAY' ? @{$proxies} : ($proxies);
+    if (!grep { ref $_ || !m{\A(?=[^/]*[.:])[0-9A-Fa-f.:]+(?:/\d{1,3})?\z} } @proxies) {
+      $config->{TrustedProxies} = \@proxies;
+    }
+    else {
+      warn "TrustedProxies is not an address or a list of addresses, ignored\n";
     }
   }
   $self->{data} = $c;

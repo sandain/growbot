@@ -34,7 +34,8 @@ my $password = 'a long password';
 
 # A test client, with the given users, as [name, role, password], and its
 # users. Without users, there is no users.json. When locked, anonymous is
-# removed, so viewing needs a login.
+# removed, so viewing needs a login. The given config is added to
+# config.json.
 sub client {
   my (%options) = @_;
   my $home = path (tempdir (CLEANUP => 1));
@@ -42,7 +43,8 @@ sub client {
     AppName => 'Test GrowBot',
     TimeZone => 'UTC',
     DataFolder => "$data",
-    Devices => { Tank => { Type => 'EZO_RTD', Name => 'Reservoir' } }
+    Devices => { Tank => { Type => 'EZO_RTD', Name => 'Reservoir' } },
+    %{$options{config} // {}}
   }));
   my $file = $home->child ('users.json');
   my $users = GrowBot::Model::Users->new ("$file");
@@ -346,6 +348,82 @@ subtest 'the control log' => sub {
   @logged = ();
   $t->app->build_controller->control_log ("odd\tname\n", 'test', 'ok');
   is ((split /\n/, $file->slurp)[-1] =~ tr/\t//, 4, 'tabs and line breaks are replaced');
+};
+
+# Let the test client send its secure cookies to the test server, which it
+# reaches over plain HTTP. The browser would send them, reaching the proxy
+# over HTTPS.
+sub browser_cookies {
+  my ($t) = @_;
+  $_->secure (0) foreach (@{$t->ua->cookie_jar->all});
+}
+
+# Log in with the login page's form, sending the given headers with each
+# request, as a reverse proxy would. Returns the login's Set-Cookie header and
+# the last line of the control log.
+sub proxied_login {
+  my ($t, $headers, $name, $password) = @_;
+  $t->get_ok ('/login' => $headers);
+  browser_cookies ($t);
+  $t->post_ok ('/login' => $headers => form => {
+    csrf_token => token ($t), name => $name, password => $password
+  });
+  browser_cookies ($t);
+  my $cookie = $t->tx->res->headers->set_cookie // '';
+  my $line = ($data->child ('control.log')->slurp =~ /([^\n]*)\n\z/)[0];
+  return ($cookie, $line);
+}
+
+subtest 'behind a reverse proxy' => sub {
+  my $proxied = {
+    'X-Forwarded-Proto' => 'https', 'X-Forwarded-For' => '203.0.113.5'
+  };
+  my ($t) = client (
+    users => [['jason', 'admin', $password]],
+    config => { TrustedProxies => ['127.0.0.0/8'] }
+  );
+  my ($cookie, $line) = proxied_login ($t, $proxied, 'jason', $password);
+  $t->status_is (302);
+  like ($cookie, qr/;\s*secure/i,
+    'a login through a trusted proxy that says HTTPS gets a secure cookie');
+  like ($line, qr/\t203\.0\.113\.5\tjason\tlogin\tlogged in\z/,
+    "the control log has the visitor's address");
+  ($cookie, $line) = proxied_login ($t, {
+    %{$proxied}, 'X-Forwarded-For' => '203.0.113.5, 127.0.0.2'
+  }, 'jason', $password);
+  like ($line, qr/\t203\.0\.113\.5\tjason\tlogin\tlogged in\z/,
+    'also through two trusted proxies');
+  ($cookie, $line) = proxied_login ($t, $proxied, 'jason', 'a wrong password');
+  ok (exists $t->app->login_failures->{'203.0.113.5'},
+    "failed logins are counted by the visitor's address");
+  ok (!exists $t->app->login_failures->{'127.0.0.1'}, "not the proxy's");
+  ($cookie) = proxied_login ($t, { 'X-Forwarded-For' => '203.0.113.5' }, 'jason', $password);
+  unlike ($cookie, qr/;\s*secure/i, 'nor when the proxy says plain HTTP');
+
+  foreach my $config ({ TrustedProxies => ['10.0.0.1'] }, {}) {
+    my $which = %{$config} ? 'another proxy' : 'no proxies';
+    my ($t) = client (users => [['jason', 'admin', $password]], config => $config);
+    my ($cookie, $line) = proxied_login ($t, $proxied, 'jason', $password);
+    $t->status_is (302);
+    unlike ($cookie, qr/;\s*secure/i,
+      "with $which trusted, the headers are not believed: no secure cookie");
+    like ($line, qr/\t127\.0\.0\.1\tjason\tlogin\tlogged in\z/,
+      "with $which trusted, the address is the sender's");
+  }
+};
+
+subtest 'HTTPS' => sub {
+  plan skip_all => 'IO::Socket::SSL 2.009 or later is not installed'
+    unless (Mojo::IOLoop::TLS->can_tls);
+  my ($t) = client (users => [['jason', 'admin', $password]]);
+  my ($cookie) = proxied_login ($t, {}, 'jason', $password);
+  unlike ($cookie, qr/;\s*secure/i, 'over plain HTTP, the cookie is not secure');
+  $t->ua->insecure (1);
+  $t->ua->server->url ('https');
+  ($cookie) = proxied_login ($t, {}, 'jason', $password);
+  $t->status_is (302);
+  like ($cookie, qr/;\s*secure/i, 'over HTTPS, it is secure');
+  is (logged_in ($t), 'jason (admin)', 'and logged in');
 };
 
 subtest 'removed users and changed passwords' => sub {

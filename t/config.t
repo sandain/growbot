@@ -64,6 +64,7 @@ subtest 'defaults' => sub {
   is (settings ($manager)->timeZone, 'UTC', 'the time zone');
   is (settings ($manager)->dataFolder, getcwd . '/data', 'the data folder');
   is_deeply ([settings ($manager)->listen], ['http://*:8080'], 'the listen address');
+  is_deeply ([settings ($manager)->trustedProxies], [], 'no trusted proxies');
   is_deeply ([$manager->devices], [], 'no devices');
   is_deeply (\@warnings, [], 'no warnings');
 };
@@ -143,6 +144,26 @@ subtest 'settings' => sub {
     my ($manager, @warnings) = manager ({ Listen => $listen });
     is_deeply ([settings ($manager)->listen], $expected, "Listen: $name");
     is_deeply (\@warnings, $warnings, "Listen: $name: the warnings");
+  }
+
+  # TrustedProxies: the addresses given, or a warning and none.
+  my $refused = ["TrustedProxies is not an address or a list of addresses, ignored\n"];
+  @cases = (
+    [ 'one address', '192.168.1.10', ['192.168.1.10'], [] ],
+    [ 'a list', ['192.168.1.10', '10.0.0.0/8', '::1', 'fd00::/8'],
+      ['192.168.1.10', '10.0.0.0/8', '::1', 'fd00::/8'], [] ],
+    [ 'an empty list', [], [], [] ],
+    [ 'a host name', 'proxy.example.com', [], $refused ],
+    [ 'a number', 10, [], $refused ],
+    [ 'a list with something else', ['192.168.1.10', { address => '::1' }],
+      [], $refused ],
+    [ 'a network without an address', '/24', [], $refused ]
+  );
+  foreach my $case (@cases) {
+    my ($name, $proxies, $expected, $warnings) = @{$case};
+    my ($manager, @warnings) = manager ({ TrustedProxies => $proxies });
+    is_deeply ([settings ($manager)->trustedProxies], $expected, "TrustedProxies: $name");
+    is_deeply (\@warnings, $warnings, "TrustedProxies: $name: the warnings");
   }
 };
 

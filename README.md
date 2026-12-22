@@ -118,6 +118,36 @@ beside `config.json`. GrowBot makes the file the first time it starts, and
 only the account GrowBot runs as can read it. Deleting it, then restarting
 GrowBot, logs everyone out.
 
+### HTTPS
+Passwords and the login cookie should travel over HTTPS. GrowBot can serve
+HTTPS itself, or sit behind a reverse proxy that does.
+
+To serve HTTPS itself, give `Listen` an `https` URL with the certificate and
+its key, such as
+`"Listen": "https://*:8443?cert=/etc/growbot/cert.pem&key=/etc/growbot/key.pem"`.
+The account GrowBot runs as must be able to read both files, and GrowBot must
+be restarted after the certificate is renewed. This needs the Perl module
+[IO::Socket::SSL](https://metacpan.org/pod/IO::Socket::SSL) 2.009 or later.
+
+Behind a reverse proxy, list the proxy's address in `TrustedProxies` in
+`config.json`: an address, a network such as `"192.168.1.0/24"`, or a list of
+them. GrowBot then takes the visitor's address from the proxy's
+`X-Forwarded-For` header, for the control log and for slowing down failed
+logins, and learns from its `X-Forwarded-Proto` header whether the visitor
+used HTTPS. Both headers are ignored in a request from any other address. For
+Apache, add this beside the `ProxyPass` line:
+
+```
+RequestHeader set X-Forwarded-Proto "https"
+```
+
+On another machine, the proxy reaches GrowBot over the network, so between
+the two, the password travels as the proxy sends it: over plain HTTP, unless
+GrowBot serves HTTPS too and the proxy uses it.
+
+The login cookie of a visitor who used HTTPS is marked secure, so their
+browser never sends it over plain HTTP.
+
 ## Measurement settings
 Each device in `config.json` may have a `Measurements` object, keyed by
 measurement type, to change how that measurement is shown:
