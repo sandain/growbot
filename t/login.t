@@ -36,6 +36,8 @@ my $password = 'a long password';
 # users. Without users, there is no users.json. When locked, anonymous is
 # removed, so viewing needs a login. The given config is added to
 # config.json.
+# Logging in doesn't need HTTPS, unless the config says so: the test server
+# is reached over plain HTTP.
 sub client {
   my (%options) = @_;
   my $home = path (tempdir (CLEANUP => 1));
@@ -44,6 +46,7 @@ sub client {
     TimeZone => 'UTC',
     DataFolder => "$data",
     Devices => { Tank => { Type => 'EZO_RTD', Name => 'Reservoir' } },
+    RequireHTTPS => Mojo::JSON::false,
     %{$options{config} // {}}
   }));
   my $file = $home->child ('users.json');
@@ -424,6 +427,51 @@ subtest 'HTTPS' => sub {
   $t->status_is (302);
   like ($cookie, qr/;\s*secure/i, 'over HTTPS, it is secure');
   is (logged_in ($t), 'jason (admin)', 'and logged in');
+};
+
+subtest 'logging in needs HTTPS' => sub {
+  my $needs = 'Logging in needs HTTPS, but this page arrived over plain HTTP.';
+  my $https = { 'X-Forwarded-Proto' => 'https' };
+  # RequireHTTPS null, so the default.
+  my ($t) = client (
+    users => [['jason', 'admin', $password]],
+    config => { RequireHTTPS => undef, TrustedProxies => ['127.0.0.0/8'] }
+  );
+  $t->get_ok ('/login')->status_is (200)
+    ->text_is ('#login-error' => $needs, 'over plain HTTP, the login page says so')
+    ->element_exists_not ('form[action="/login"]', 'in place of the form');
+  $t->post_ok ('/login' => form => { name => 'jason', password => $password })
+    ->status_is (403)->text_is ('#login-error' => $needs);
+  ok (!defined $t->tx->res->cookie ('growbot'), 'a login over plain HTTP is refused');
+  like ($data->child ('control.log')->slurp,
+    qr/\tjason\tlogin\trefused: not HTTPS\n\z/, 'and written to the control log');
+  is_deeply ($t->app->login_failures, {}, 'but not counted as a failed login');
+
+  $t->get_ok ('/login' => $https)->status_is (200)
+    ->element_exists ('form[action="/login"]', 'over HTTPS, the page has the form');
+  my ($cookie) = proxied_login ($t, $https, 'jason', $password);
+  $t->status_is (302, 'and the login works');
+  $t->get_ok ('/' => $https)->text_is ('#current-user' => 'jason (admin)');
+  # The test client sends the cookie over plain HTTP too, as a browser
+  # would with one from a login made over plain HTTP.
+  browser_cookies ($t);
+  $t->get_ok ('/')->status_is (200)
+    ->element_exists_not ('#current-user',
+      'over plain HTTP, the login is ignored')
+    ->element_exists ('a.nav-link[href="/login"]');
+  ok ($t->tx->req->headers->cookie =~ /\bgrowbot=/, 'though the cookie was sent');
+  browser_cookies ($t);
+  $t->get_ok ('/' => $https)
+    ->text_is ('#current-user' => 'jason (admin)', 'but kept for HTTPS');
+
+  # Locked viewing over plain HTTP sends visitors to the login page, which
+  # says why they can't log in.
+  ($t) = client (
+    users => [['jason', 'admin', $password]], locked => 1,
+    config => { RequireHTTPS => Mojo::JSON::true }
+  );
+  $t->get_ok ('/')->status_is (302)->header_is (Location => '/login?next=%2F');
+  $t->get_ok ('/login?next=%2F')->text_is ('#login-error' => $needs);
 };
 
 subtest 'removed users and changed passwords' => sub {

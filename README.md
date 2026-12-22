@@ -148,6 +148,14 @@ GrowBot serves HTTPS too and the proxy uses it.
 The login cookie of a visitor who used HTTPS is marked secure, so their
 browser never sends it over plain HTTP.
 
+Logging in needs HTTPS: over plain HTTP, the login page says so in place of
+the form, a login is refused before the password is checked, and nobody is
+logged in. Viewing without a login still works. Behind a reverse proxy, this
+needs `TrustedProxies` and the `X-Forwarded-Proto` header, or every request
+looks like plain HTTP. To allow logging in over plain HTTP, such as on a
+network where nobody can listen, set `"RequireHTTPS": false` in
+`config.json`.
+
 ## Measurement settings
 Each device in `config.json` may have a `Measurements` object, keyed by
 measurement type, to change how that measurement is shown:

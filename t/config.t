@@ -65,6 +65,7 @@ subtest 'defaults' => sub {
   is (settings ($manager)->dataFolder, getcwd . '/data', 'the data folder');
   is_deeply ([settings ($manager)->listen], ['http://*:8080'], 'the listen address');
   is_deeply ([settings ($manager)->trustedProxies], [], 'no trusted proxies');
+  is (settings ($manager)->requireHTTPS, 1, 'logging in needs HTTPS');
   is_deeply ([$manager->devices], [], 'no devices');
   is_deeply (\@warnings, [], 'no warnings');
 };
@@ -164,6 +165,22 @@ subtest 'settings' => sub {
     my ($manager, @warnings) = manager ({ TrustedProxies => $proxies });
     is_deeply ([settings ($manager)->trustedProxies], $expected, "TrustedProxies: $name");
     is_deeply (\@warnings, $warnings, "TrustedProxies: $name: the warnings");
+  }
+
+  # RequireHTTPS: true or false, or a warning and true.
+  $refused = ["RequireHTTPS is not true or false, ignored\n"];
+  @cases = (
+    [ 'true', JSON::PP::true, 1, [] ],
+    [ 'false', JSON::PP::false, 0, [] ],
+    [ 'the text "false"', 'false', 1, $refused ],
+    [ 'the number 0', 0, 1, $refused ],
+    [ 'a list', [JSON::PP::false], 1, $refused ]
+  );
+  foreach my $case (@cases) {
+    my ($name, $require, $expected, $warnings) = @{$case};
+    my ($manager, @warnings) = manager ({ RequireHTTPS => $require });
+    is (settings ($manager)->requireHTTPS, $expected, "RequireHTTPS: $name");
+    is_deeply (\@warnings, $warnings, "RequireHTTPS: $name: the warnings");
   }
 };
 

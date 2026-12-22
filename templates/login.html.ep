@@ -6,6 +6,7 @@
       % if (defined (my $error = stash 'error')) {
       <p class="text-danger" id="login-error"><%= $error %></p>
       % }
+      % unless (stash 'no_form') {
       <form method="post" action="/login" class="col-sm-8 col-md-6 col-lg-4">
         %= csrf_field
         %= hidden_field next => $next
@@ -19,4 +20,5 @@
         </div>
         <button type="submit" class="btn btn-primary">Log in</button>
       </form>
+      % }
     </div>

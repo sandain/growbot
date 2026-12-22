@@ -278,6 +278,11 @@ $_registerHelpers = sub {
     my ($c) = @_;
     my $stash = $c->stash;
     return $stash->{'growbot.user'} if (exists $stash->{'growbot.user'});
+    # When logging in needs HTTPS, nobody is logged in over plain HTTP, where
+    # the cookie can be read on the way, as from a login made before.
+    if ($cfg->requireHTTPS && !$c->req->is_secure) {
+      return $stash->{'growbot.user'} = undef;
+    }
     my $name = $c->session ('user');
     if (defined $name) {
       my $fingerprint = $users->fingerprint ($name, $c->app->secrets->[0]);

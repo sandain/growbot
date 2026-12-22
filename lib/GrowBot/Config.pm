@@ -54,6 +54,11 @@ Returns the addresses of the reverse proxies whose forwarded headers are
 believed, from C<TrustedProxies>: addresses, or networks such as
 192.168.1.0/24. None by default.
 
+=item C<requireHTTPS>
+
+Returns 1 if logging in needs HTTPS, from C<RequireHTTPS>, or 0 if it
+doesn't. 1 by default.
+
 =item C<section>
 
 Takes a top-level key of config.json, such as C<Devices> or C<Rules>, and
@@ -123,6 +128,7 @@ my $default_config = {
   "DataFolder" => getcwd . "/data",
   "Listen"     => [ "http://*:8080" ],
   "TrustedProxies" => [ ],
+  "RequireHTTPS" => 1,
 };
 
 # Private methods. Defined below.
@@ -169,6 +175,11 @@ sub trustedProxies {
   return @{$self->{settings}{TrustedProxies}};
 }
 
+sub requireHTTPS {
+  my $self = shift;
+  return $self->{settings}{RequireHTTPS};
+}
+
 sub section {
   my ($self, $key) = @_;
   return $self->{data}{$key};
@@ -212,6 +223,16 @@ $_load = sub {
     }
     else {
       warn "TrustedProxies is not an address or a list of addresses, ignored\n";
+    }
+  }
+  # Whether logging in needs HTTPS: true or false. Anything else leaves it
+  # needed.
+  if (defined $c->{RequireHTTPS}) {
+    if (ref $c->{RequireHTTPS} eq 'JSON::PP::Boolean') {
+      $config->{RequireHTTPS} = $c->{RequireHTTPS} ? 1 : 0;
+    }
+    else {
+      warn "RequireHTTPS is not true or false, ignored\n";
     }
   }
   $self->{data} = $c;

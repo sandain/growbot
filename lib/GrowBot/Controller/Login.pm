@@ -11,6 +11,11 @@ use constant FIRST_WAIT => 60;
 use constant LONGEST_WAIT => 3600;
 use constant FORGET_AFTER => 3600;
 
+# The message on the login page, in place of the form, when logging in needs
+# HTTPS and the page arrived over plain HTTP.
+use constant NEEDS_HTTPS =>
+  'Logging in needs HTTPS, but this page arrived over plain HTTP.';
+
 # Where to go after logging in, from ?next=: a path on this site, or the
 # dashboard. Not "//host", which a browser takes as another site, nor a
 # backslash, which some browsers take as a slash.
@@ -28,6 +33,13 @@ my $_givenName = sub {
   return defined $self->app->users->role ($name) ? $name : 'unknown';
 };
 
+# True if logging in needs HTTPS, and the request didn't arrive over it: the
+# password could be read on the way.
+my $_needsHTTPS = sub {
+  my $self = shift;
+  return $self->app->settings->requireHTTPS && !$self->req->is_secure;
+};
+
 # Who is logging out, for the control log.
 my $_leavingName = sub {
   my $self = shift;
@@ -39,11 +51,19 @@ my $_leavingName = sub {
 =head3 show
 
   Renders the login page.
+  When logging in needs HTTPS, over plain HTTP the page says so in place of
+  the form.
 
 =cut
 
 sub show {
   my $self = shift;
+  if ($self->$_needsHTTPS) {
+    return $self->render (
+      template => 'login', next => $self->$_next, error => NEEDS_HTTPS,
+      no_form => 1
+    );
+  }
   $self->render (template => 'login', next => $self->$_next);
 }
 
@@ -55,6 +75,7 @@ sub show {
   five failed logins from one address, each further try must wait: a
   minute, then two, four, and so on, up to an hour. A try that must wait
   is refused without checking the password.
+  When logging in needs HTTPS, a try over plain HTTP is also refused.
   Each try is written to the control log.
 
 =cut
@@ -62,6 +83,14 @@ sub show {
 sub login {
   my $self = shift;
   my $next = $self->$_next;
+  # Refused before the password is read.
+  if ($self->$_needsHTTPS) {
+    $self->control_log ($self->$_givenName, 'login', 'refused: not HTTPS');
+    return $self->render (
+      template => 'login', next => $next, status => 403, error => NEEDS_HTTPS,
+      no_form => 1
+    );
+  }
   # A form from another site, or one from an earlier session, has no valid
   # token.
   if ($self->validation->csrf_protect->has_error ('csrf_token')) {
