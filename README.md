@@ -103,6 +103,10 @@ login, the pages send visitors there, and the JSON, text, and plots answer
 401. A login lasts an hour after the last request. Setting a user's password
 again, or removing the user, logs them out everywhere.
 
+After five failed logins from one address, each further try must wait: a
+minute, then two, four, and so on, up to an hour. Failures are forgotten an
+hour after the last one, or after a login that succeeds.
+
 The login is kept in a cookie, signed with a secret in the file `secrets`,
 beside `config.json`. GrowBot makes the file the first time it starts, and
 only the account GrowBot runs as can read it. Deleting it, then restarting

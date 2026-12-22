@@ -100,6 +100,9 @@ our $VERSION = '0.4';
 has 'device_manager';
 has 'users';
 
+# The failed logins, by client address, kept by the login page.
+has 'login_failures' => sub { {} };
+
 # Private methods. Defined below.
 my $_registerHelpers;
 my $_registerRoutes;

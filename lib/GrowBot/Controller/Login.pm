@@ -1,6 +1,15 @@
 package GrowBot::Controller::Login;
 
 use Mojo::Base 'Mojolicious::Controller';
+use List::Util qw (min);
+
+# How many failed logins from one address may be made before each further try
+# must wait, and the first and the longest wait, in seconds. The wait doubles
+# with each failure. The failures are forgotten an hour after the last one.
+use constant FREE_FAILURES => 5;
+use constant FIRST_WAIT => 60;
+use constant LONGEST_WAIT => 3600;
+use constant FORGET_AFTER => 3600;
 
 # Where to go after logging in, from ?next=: a path on this site, or the
 # dashboard. Not "//host", which a browser takes as another site, nor a
@@ -28,7 +37,10 @@ sub show {
 
   Logs in with the name and password from the login page, then goes to the
   page in ?next=. The session holds the name, and a fingerprint of the
-  password, so changing the password logs the user out everywhere.
+  password, so changing the password logs the user out everywhere. After
+  five failed logins from one address, each further try must wait: a
+  minute, then two, four, and so on, up to an hour. A try that must wait
+  is refused without checking the password.
 
 =cut
 
@@ -43,14 +55,37 @@ sub login {
       error => 'The page had expired. Please try again.'
     );
   }
+  my $address = $self->tx->remote_address;
+  my $failures = $self->app->login_failures;
+  my $now = time;
+  delete @{$failures}{
+    grep { $failures->{$_}{last} + FORGET_AFTER <= $now } keys %{$failures}
+  };
+  my $wait = exists $failures->{$address} ? $failures->{$address}{until} - $now : 0;
+  if ($wait > 0) {
+    my $minutes = int (($wait + 59) / 60);
+    $self->res->headers->header ('Retry-After' => $wait);
+    return $self->render (
+      template => 'login', next => $next, status => 429,
+      error => sprintf ('Too many failed logins. Please try again in %d %s.',
+        $minutes, $minutes == 1 ? 'minute' : 'minutes')
+    );
+  }
   my $name = $self->param ('name') // '';
   my $users = $self->app->users;
   unless ($users->checkPassword ($name, $self->param ('password'))) {
+    my $failure = $failures->{$address} //= { count => 0 };
+    $failure->{count}++;
+    $failure->{last} = $now;
+    $failure->{until} = $failure->{count} < FREE_FAILURES ? 0 : $now + min (
+      FIRST_WAIT * 2 ** ($failure->{count} - FREE_FAILURES), LONGEST_WAIT
+    );
     return $self->render (
       template => 'login', next => $next, status => 401,
       error => 'Wrong name or password.'
     );
   }
+  delete $failures->{$address};
   # The new session gets a new form token, and current_user looks again.
   delete $self->session->{csrf_token};
   delete $self->stash->{'growbot.user'};

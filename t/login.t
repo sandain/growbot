@@ -248,6 +248,53 @@ subtest 'a refused page never runs' => sub {
   is ($ran, 0, 'a page added to the viewing group is checked');
 };
 
+subtest 'repeated failed logins' => sub {
+  my ($t) = client (users => [['jason', 'admin', $password]]);
+  my $failures = $t->app->login_failures;
+  # Let the wait run out.
+  my $wait_out = sub { $failures->{'127.0.0.1'}{until} = time - 1 };
+  my $retry = sub { $t->tx->res->headers->header ('Retry-After') // 0 };
+
+  login ($t, 'jason', 'a wrong password')->status_is (401) foreach (1 .. 5);
+  login ($t, 'jason', $password)->status_is (429, 'after five failures, a try must wait')
+    ->text_is ('#login-error' => 'Too many failed logins. Please try again in 1 minute.');
+  cmp_ok ($retry->(), '>', 55, 'about a minute');
+  cmp_ok ($retry->(), '<=', 60, 'at most a minute');
+  is (logged_in ($t), undef, 'even the right password does not log in');
+
+  $wait_out->();
+  login ($t, 'jason', 'a wrong password')->status_is (401, 'once the wait is over');
+  login ($t, 'jason', 'a wrong password')->status_is (429)
+    ->text_is ('#login-error' => 'Too many failed logins. Please try again in 2 minutes.',
+      'the wait doubles');
+  cmp_ok ($retry->(), '>', 115, 'about two minutes');
+  $wait_out->();
+  login ($t, 'jason', 'a wrong password');
+  login ($t, 'jason', 'a wrong password')->status_is (429)
+    ->text_is ('#login-error' => 'Too many failed logins. Please try again in 4 minutes.');
+  $failures->{'127.0.0.1'}{count} = 20;
+  $wait_out->();
+  login ($t, 'jason', 'a wrong password');
+  login ($t, 'jason', 'a wrong password')->status_is (429)
+    ->text_is ('#login-error' => 'Too many failed logins. Please try again in 60 minutes.',
+      'up to an hour');
+
+  $wait_out->();
+  login ($t, 'jason', $password)->status_is (302, 'the right password, once the wait is over');
+  ok (!exists $failures->{'127.0.0.1'}, 'and the failures are forgotten');
+
+  login ($t, 'jason', 'a wrong password') foreach (1 .. 4);
+  $failures->{'127.0.0.1'}{last} = time - 3600;
+  login ($t, 'jason', 'a wrong password')->status_is (401);
+  is ($failures->{'127.0.0.1'}{count}, 1,
+    'failures are forgotten an hour after the last one');
+
+  $t->get_ok ('/login');
+  $t->post_ok ('/login' => form => { name => 'jason', password => 'wrong' })
+    ->status_is (403);
+  is ($failures->{'127.0.0.1'}{count}, 1, 'a forged request is not counted');
+};
+
 subtest 'removed users and changed passwords' => sub {
   my ($t, $users, $file) = client (
     users => [['jason', 'admin', $password], ['ana', 'viewer', $password]]
