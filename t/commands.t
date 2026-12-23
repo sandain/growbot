@@ -47,8 +47,11 @@ subtest 'the drivers have the commands' => sub {
     my $class = 'Device::AtlasScientific::EZO_' . ($type =~ s/PMPL/PMP/r);
     eval "require $class; 1" or die $@;
     my $actions = $manager->{config}{Devices}{$type}{Actions};
-    my @methods = map { $_ eq 'Calibrate' ? 'calibration' : lcfirst }
-      grep { $actions->{$_}{Arguments} } sort keys %{$actions};
+    # The driver method each action's handler calls; a plot calls none.
+    my %methods = (Calibrate => 'calibration', HistoryPlot => undef,
+      GaugePlot => undef);
+    my @methods = grep { defined }
+      map { exists $methods{$_} ? $methods{$_} : lcfirst } sort keys %{$actions};
     # The base class has every method, but most of them only die.
     my @missing = grep {
       !$class->can ($_) ||
@@ -63,6 +66,8 @@ subtest 'the drivers have the commands' => sub {
 # The devices run in processes of their own, each with a copy of these.
 Device::I2C->add (0x63, FakeEZO->new (model => 'PH', replies => {
   'Cal,?'       => '?CAL,2',
+  'R'           => '6.98',
+  'pHext,?'     => '?pHext,0',
   'Cal,low,4'   => [FakeEZO::ERROR, '']
 }));
 # The pump answers D,? with the commands it was sent before it.
@@ -84,6 +89,9 @@ open STDERR, '>', "$dir/warnings" or die $!;
 $manager->start;
 open STDERR, '>&', $stderr or die $!;
 
+# The events from the device processes, seen while waiting for replies.
+my @events;
+
 # Send bytes to a device process, and return its replies once there are as
 # many as expected.
 sub ask {
@@ -97,7 +105,9 @@ sub ask {
   alarm 10;
   while (@replies < $count) {
     sysread $socket, $buffer, 4096, length $buffer or die "$device closed\n";
-    push @replies, grep { !$_->{event} } decodeMessages ($device, \$buffer);
+    foreach my $message (decodeMessages ($device, \$buffer)) {
+      push @{$message->{event} ? \@events : \@replies}, $message;
+    }
   }
   alarm 0;
   return @replies;
@@ -124,21 +134,82 @@ subtest 'results' => sub {
   is_deeply ($reply, { id => 'a', result => ['2'] }, 'the arguments left out');
 };
 
+subtest 'calibration points' => sub {
+  my %accepted = (
+    'the status' => [],
+    'clear' => ['clear'],
+    'a point' => ['mid', 7],
+    'a point in capitals, with another value' => ['LOW', 4.01]
+  );
+  foreach my $what (sort keys %accepted) {
+    ok (exists command ('pH', 'Calibrate', @{$accepted{$what}})->{result},
+      "accepted: $what");
+  }
+  foreach my $args (['mdi', 7], ['mid'], [7], ['mid', 7, 8], ['clear', 7]) {
+    is_deeply (command ('pH', 'Calibrate', @{$args}), { id => 17, error =>
+      "Device pH has no calibration point @{$args}" }, "refused: @{$args}");
+  }
+};
+
+subtest 'a measurement that is called' => sub {
+  @events = ();
+  my $reading = {
+    ph => { value => '6.98', unit => 'pH', minimum => 0.001, maximum => 14 }
+  };
+  is_deeply (command ('pH', 'Measure'), { id => 17, result => [$reading] },
+    'returns the reading');
+  is_deeply ([map { delete $_->{time}; $_ } @events], [
+    { event => 'measurement', type => 'ph', value => '6.98', unit => 'pH' }
+  ], 'sends it to the main process');
+  my @files = map { s{.*/}{}r } glob "$dir/data/pH/*";
+  like ("@files", qr/\Aph-\d{4}-\d\d-\d\d\.txt ph\.txt\z/, 'and saves it');
+};
+
+subtest 'a plot that is called' => sub {
+  foreach my $plot (qw (HistoryPlot GaugePlot)) {
+    my $file = "$dir/data/pH/ph-" . lc ($plot =~ s/Plot//r) . '.svg';
+    ok (!-e $file, "no $plot yet");
+    is_deeply (command ('pH', $plot), { id => 17, result => [] },
+      "$plot answers");
+    ok (-s $file, 'once its file is written');
+  }
+  unlink "$dir/data/pH/ph-history.svg";
+  my @replies = ask ('pH', 2,
+    encodeMessage ({ id => 1, command => 'HistoryPlot' }) .
+    encodeMessage ({ id => 2, command => 'HistoryPlot' }));
+  # The second can't answer before the drawing the first started is done.
+  is_deeply (\@replies,
+    [{ id => 1, result => [] }, { id => 2, result => [] }],
+    'a plot called while it is drawn answers when that drawing is done');
+  ok (-s "$dir/data/pH/ph-history.svg", 'which wrote the file');
+  is_deeply (command ('pH', 'GaugePlot', 'x'),
+    { id => 17, error => 'Wrong number of arguments for GaugePlot: 1' },
+    'a plot takes no values');
+};
+
 subtest 'errors' => sub {
-  is_deeply (command ('pH', 'Calibrate', 'mdi', 7),
-    { id => 17, error => 'Invalid calibration point' },
+  is_deeply (command ('pH', 'Calibrate', 'mid', 'x'),
+    { id => 17, error => 'Invalid calibration pH: x' },
     'a value the driver refuses');
   is_deeply (command ('pH', 'Calibrate', 'low', 4),
     { id => 17, error => 'Syntax error' }, 'an error from the device');
-  foreach my $name (qw (FactoryReset _sendCommand Dispense calibration Measure
-      HistoryPlot), '', 'a b') {
+  foreach my $name (qw (FactoryReset _sendCommand Dispense calibration measure
+      Type), '', 'a b') {
     is_deeply (command ('pH', $name, 'x'),
-      { id => 17, error => "Device pH has no command '$name'" },
-      "not one of the commands: '$name'");
+      { id => 17, error => "Device pH has no action '$name'" },
+      "not one of the actions: '$name'");
   }
-  is_deeply (command ('pH', 'Calibrate', 'mid', 7, 8),
-    { id => 17, error => 'Wrong number of arguments for Calibrate: 3' },
+  is_deeply (command ('pH', 'Measure', 'x'),
+    { id => 17, error => 'Wrong number of arguments for Measure: 1' },
     'too many arguments');
+  is_deeply (command ('pH', 'CalibrationExport', 'x'),
+    { id => 17, error =>
+      'Wrong number of arguments for CalibrationExport: 1' },
+    'a calibration export takes no values');
+  is_deeply (command ('pH', 'CalibrationImport'),
+    { id => 17, error =>
+      'Wrong number of arguments for CalibrationImport: 0' },
+    'a calibration import needs the strings');
   foreach my $bad (undef, [7], { 7 => 1 }, JSON::PP::true) {
     is_deeply (command ('pH', 'Calibrate', 'mid', $bad),
       { id => 17, error =>
@@ -161,6 +232,7 @@ subtest 'only a valid command reaches the device' => sub {
   command ('Pump', 'Dispense', 5, undef);
   command ('Pump', 'Dispense', '5,1');
   command ('Pump', 'InvertDirection', 1);
+  command ('Pump', 'DispenseStop', 1);
   command ('Pump', 'DispenseStop');
   is_deeply (command ('Pump', 'Dispense')->{result}, ['D:5 X', '0'],
     'the pump was sent one dose and the stop');
@@ -240,13 +312,13 @@ subtest 'the command method' => sub {
     $manager->command ('pH', 'Calibrate', mdi => 7.00),
     $manager->command ('Pump', 'Dispense')
   )], [
-    ['0'], ['1'], [1], 'Invalid calibration point', ['', '0']
+    ['0'], ['1'], [1], 'Device pH has no calibration point mdi 7', ['', '0']
   ], 'each command gets its own answer, and the early dose was not kept');
   is_deeply ($manager->{pending}, {}, 'none is left waiting');
 
   {
     my $actions = $manager->{config}{Devices}{Slow}{Actions};
-    local $actions->{DispensePauseStatus}{Timeout} = 1;
+    local $actions->{DispensePauseStatus}{ReplyTimeout} = 1;
     is_deeply ([outcomes ($manager->command ('Slow', 'DispensePauseStatus'))],
       ['Device Slow did not answer DispensePauseStatus within 1 ' .
         'seconds; it may still run'],
@@ -365,6 +437,74 @@ subtest 'measurement events' => sub {
   is_deeply ([map { s/ of \w+:/ of X:/r } @warnings],
     ["Error handling a measurement of X: No room\n"],
     'a subscriber that dies is logged, and the other still called');
+};
+
+subtest 'the points of other devices' => sub {
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  # The temperature and conductivity devices are the ones above.
+  Device::I2C->add (0x6c, FakeEZO->new (model => 'RGB'));
+  Device::I2C->add (0x61, FakeEZO->new (model => 'DO'));
+  $manager = manager ({
+    Water => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', 0x66] },
+    EC    => { Type => 'EZO_EC', Options => ['/dev/i2c-1', 0x64] },
+    Light => { Type => 'EZO_RGB', Options => ['/dev/i2c-1', 0x6c] },
+    Oxygen => { Type => 'EZO_DO', Options => ['/dev/i2c-1', 0x61] }
+  });
+  $manager->start;
+  untilReady ($manager, qw (Water EC Light Oxygen));
+  # A point is its word, even where the driver also takes the number alone.
+  is_deeply ([outcomes (
+    $manager->command ('Water', 'Calibrate', 'single', 25),
+    $manager->command ('Water', 'Calibrate', 'clear'),
+    $manager->command ('Water', 'Calibrate', 25),
+    $manager->command ('EC', 'Calibrate', 'dry'),
+    $manager->command ('EC', 'Calibrate', 'high', 80000),
+    $manager->command ('EC', 'Calibrate', 'single', 1413),
+    $manager->command ('EC', 'Calibrate', 'dry', 5),
+    $manager->command ('Light', 'Calibrate', 'single'),
+    $manager->command ('Light', 'Calibrate'),
+    $manager->command ('Light', 'Calibrate', 'clear'),
+    $manager->command ('Oxygen', 'Calibrate', 'atm'),
+    $manager->command ('Oxygen', 'Calibrate', 'zero'),
+    $manager->command ('Oxygen', 'Calibrate', 'zero', 5),
+    $manager->command ('Oxygen', 'Calibrate', 0)
+  )], [
+    [1], [0], 'Device Water has no calibration point 25',
+    [1], [1], [1], 'Device EC has no calibration point dry 5',
+    [1], 'Device Light has no calibration status',
+    'Device Light has no calibration point clear',
+    [1], [1], 'Device Oxygen has no calibration point zero 5',
+    'Device Oxygen has no calibration point 0'
+  ], 'each device takes its own points');
+  $manager->close;
+  is_deeply (\@warnings, [], 'no warnings');
+};
+
+subtest 'errors in scheduled actions' => sub {
+  Device::I2C->add (0x65, FakeEZO->new (model => 'RTD', replies => {
+    'S,?' => '?S,C', 'R' => [FakeEZO::ERROR, '']
+  }));
+  $manager = manager ({
+    Broken => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', 0x65] }
+  });
+  $manager->{config}{Devices}{Broken}{Actions}{Measure}{Interval} = 0.2;
+  # What the device process warns about goes to a file.
+  open my $saved, '>&', \*STDERR or die $!;
+  open STDERR, '>', "$dir/scheduled" or die $!;
+  $manager->start;
+  open STDERR, '>&', $saved or die $!;
+  untilReady ($manager, 'Broken');
+  is_deeply ([outcomes ($manager->command ('Broken', 'Measure'))],
+    ['Syntax error'], 'a call gets the error');
+  Mojo::IOLoop->timer (1 => sub { Mojo::IOLoop->stop });
+  Mojo::IOLoop->start;
+  $manager->close;
+  open my $fh, '<', "$dir/scheduled" or die $!;
+  my @lines = <$fh>;
+  cmp_ok (scalar @lines, '>', 1, 'each scheduled run logs it');
+  is_deeply ([grep { !/\AError in Measure for Broken: Syntax error\b.*\n\z/ }
+    @lines], [], 'with the action and the device');
 };
 
 done_testing;

@@ -33,10 +33,12 @@ subprocesses to exit and waits for them to finish.
 
 =item C<command>
 
-Takes a device, a command, and the command's arguments, and has the device
-process run it. The commands are the actions with C<Arguments> that are listed
-for each device type in C<%SUPPORTED_DEVICES>. Returns a L<Mojo::Promise>, which
-is resolved with the values the command returns, or rejected with an error.
+Takes a device, one of its actions, and the action's arguments, and has the
+device process run it, as its schedule would. The actions are listed for each
+device type in C<%SUPPORTED_DEVICES>. Returns a L<Mojo::Promise>, which is
+resolved with the values the action returns, or rejected with an error. Measure
+returns the reading it saved, as { type => { value, unit } } in the driver's
+units. A plot returns nothing, once its files are written.
 
   $manager->command ('pH', 'Calibrate', 'mid', 7)->then (sub {
     my ($calibrated) = @_;
@@ -165,13 +167,28 @@ my $default_config = {
   "Rules"      => [ ]
 };
 
-# The device types. An action with Arguments can be sent to the device process
-# as a command. Arguments lists how many values the command may have, and the
-# driver checks the values. A command that takes a setting returns the current
-# one when it has no arguments. CalibrationImport takes the strings from
-# CalibrationExport, and how many there are depends on the device. Timeout is
-# how many seconds to wait for the answer, if not 10. A calibration import waits
-# for the device to restart, then reads the calibration back.
+# The device types. An action runs the same way whether its schedule runs it or
+# the main process calls it with command: the device process runs the action's
+# handler, which checks the values it is given, and returns a result or dies. A
+# scheduled run logs the error; a call gets the result or the error back. The
+# options of an action:
+#
+#   Interval      Seconds between runs, for an action in DefaultActions. A
+#                 default action without one runs once, at the start.
+#   ReplyTimeout  Seconds a call waits for the answer, if not 10. A
+#                 calibration import waits for the device to restart, then
+#                 reads the calibration back.
+#   Type          Measure's measurement types.
+#   Points        Calibrate's calibration points, in the order to take them.
+#                 A point passes the driver's calibration its Arg, then a
+#                 value if it has a Value: the usual one, which the operator
+#                 may change, or undef if there is none. Besides its points,
+#                 Calibrate takes no values for the status, or clear.
+#   Status        0 for a Calibrate that has no status, and no clear.
+#
+# An action that takes a setting returns the current one when it has no values.
+# CalibrationImport takes the strings from CalibrationExport, and how many there
+# are depends on the device.
 my %SUPPORTED_DEVICES = (
   "EZO_RTD" => {
     "Driver" => "AtlasScientific",
@@ -188,9 +205,19 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
-      "CalibrationExport" => { "Arguments" => [ 0 ], "Timeout" => 30 },
-      "CalibrationImport" => { "Arguments" => [ 1 .. 99 ], "Timeout" => 60 },
+      "Calibrate" => {
+        "ReplyTimeout" => 30,
+        # A known temperature, in the scale the device is set to.
+        "Points" => [
+          { "Arg" => "single", "Value" => undef }
+        ]
+      },
+      "CalibrationExport" => {
+        "ReplyTimeout" => 30
+      },
+      "CalibrationImport" => {
+        "ReplyTimeout" => 60
+      },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -218,9 +245,21 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => { "Arguments" => [ 0, 1, 2 ], "Timeout" => 30 },
-      "CalibrationExport" => { "Arguments" => [ 0 ], "Timeout" => 30 },
-      "CalibrationImport" => { "Arguments" => [ 1 .. 99 ], "Timeout" => 60 },
+      "Calibrate" => {
+        "ReplyTimeout" => 30,
+        # Mid first: it clears the other points.
+        "Points" => [
+          { "Arg" => "mid", "Value" => 7.00 },
+          { "Arg" => "low", "Value" => 4.00 },
+          { "Arg" => "high", "Value" => 10.00 }
+        ]
+      },
+      "CalibrationExport" => {
+        "ReplyTimeout" => 30
+      },
+      "CalibrationImport" => {
+        "ReplyTimeout" => 60
+      },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -269,9 +308,23 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => { "Arguments" => [ 0, 1, 2 ], "Timeout" => 30 },
-      "CalibrationExport" => { "Arguments" => [ 0 ], "Timeout" => 30 },
-      "CalibrationImport" => { "Arguments" => [ 1 .. 99 ], "Timeout" => 60 },
+      "Calibrate" => {
+        "ReplyTimeout" => 30,
+        # Dry first, then low and high for a K1.0 probe, or one point in
+        # their place.
+        "Points" => [
+          { "Arg" => "dry" },
+          { "Arg" => "low", "Value" => 12880 },
+          { "Arg" => "high", "Value" => 80000 },
+          { "Arg" => "single", "Value" => undef }
+        ]
+      },
+      "CalibrationExport" => {
+        "ReplyTimeout" => 30
+      },
+      "CalibrationImport" => {
+        "ReplyTimeout" => 60
+      },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -299,9 +352,19 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
-      "CalibrationExport" => { "Arguments" => [ 0 ], "Timeout" => 30 },
-      "CalibrationImport" => { "Arguments" => [ 1 .. 99 ], "Timeout" => 60 },
+      "Calibrate" => {
+        "ReplyTimeout" => 30,
+        # The 225 mV calibration solution.
+        "Points" => [
+          { "Arg" => "single", "Value" => 225 }
+        ]
+      },
+      "CalibrationExport" => {
+        "ReplyTimeout" => 30
+      },
+      "CalibrationImport" => {
+        "ReplyTimeout" => 60
+      },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -336,9 +399,20 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
-      "CalibrationExport" => { "Arguments" => [ 0 ], "Timeout" => 30 },
-      "CalibrationImport" => { "Arguments" => [ 1 .. 99 ], "Timeout" => 60 },
+      "Calibrate" => {
+        "ReplyTimeout" => 30,
+        # In air, then optionally in zero oxygen solution.
+        "Points" => [
+          { "Arg" => "atm" },
+          { "Arg" => "zero" }
+        ]
+      },
+      "CalibrationExport" => {
+        "ReplyTimeout" => 30
+      },
+      "CalibrationImport" => {
+        "ReplyTimeout" => 60
+      },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -375,7 +449,12 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
+      "Calibrate" => {
+        "ReplyTimeout" => 30,
+        "Points" => [
+          { "Arg" => "single", "Value" => undef }
+        ]
+      },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -412,7 +491,12 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
+      "Calibrate" => {
+        "ReplyTimeout" => 30,
+        "Points" => [
+          { "Arg" => "single", "Value" => undef }
+        ]
+      },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -485,7 +569,15 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
+      "Calibrate" => {
+        "ReplyTimeout" => 30,
+        # Zero, then optionally a high point, in the pressure unit the
+        # device is set to.
+        "Points" => [
+          { "Arg" => "zero" },
+          { "Arg" => "high", "Value" => undef }
+        ]
+      },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -601,8 +693,15 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
-      # Calibrates at once: the device has no way to ask if it is calibrated.
-      "Calibrate" => { "Arguments" => [ 0 ], "Timeout" => 30 },
+      # Calibrates at once, against a white reference: the device can neither
+      # say whether it is calibrated nor clear it.
+      "Calibrate" => {
+        "ReplyTimeout" => 30,
+        "Status" => 0,
+        "Points" => [
+          { "Arg" => "single" }
+        ]
+      },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -618,14 +717,25 @@ my %SUPPORTED_DEVICES = (
   "EZO_PMP" => {
     "Driver" => "AtlasScientific",
     "Actions" => {
-      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
-      "Dispense" => { "Arguments" => [ 0, 1, 2 ] },
-      # A rate needs a time: the driver takes a rate alone as a question.
-      "DispenseConstant" => { "Arguments" => [ 0, 2 ] },
-      "DispensePause" => { "Arguments" => [ 0 ] },
-      "DispensePauseStatus" => { "Arguments" => [ 0 ] },
-      "DispenseStop" => { "Arguments" => [ 0 ] },
-      "DispensedTotalVolume" => { "Arguments" => [ 0 ] },
+      "Calibrate" => {
+        "ReplyTimeout" => 30,
+        # The volume a test dose dispensed, in ml.
+        "Points" => [
+          { "Arg" => "single", "Value" => undef }
+        ]
+      },
+      "Dispense" => {
+      },
+      "DispenseConstant" => {
+      },
+      "DispensePause" => {
+      },
+      "DispensePauseStatus" => {
+      },
+      "DispenseStop" => {
+      },
+      "DispensedTotalVolume" => {
+      },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -639,14 +749,25 @@ my %SUPPORTED_DEVICES = (
   "EZO_PMPL" => {
     "Driver" => "AtlasScientific",
     "Actions" => {
-      "Calibrate" => { "Arguments" => [ 0, 1 ], "Timeout" => 30 },
-      "Dispense" => { "Arguments" => [ 0, 1, 2 ] },
-      # A rate needs a time: the driver takes a rate alone as a question.
-      "DispenseConstant" => { "Arguments" => [ 0, 2 ] },
-      "DispensePause" => { "Arguments" => [ 0 ] },
-      "DispensePauseStatus" => { "Arguments" => [ 0 ] },
-      "DispenseStop" => { "Arguments" => [ 0 ] },
-      "DispensedTotalVolume" => { "Arguments" => [ 0 ] },
+      "Calibrate" => {
+        "ReplyTimeout" => 30,
+        # The volume a test dose dispensed, in ml.
+        "Points" => [
+          { "Arg" => "single", "Value" => undef }
+        ]
+      },
+      "Dispense" => {
+      },
+      "DispenseConstant" => {
+      },
+      "DispensePause" => {
+      },
+      "DispensePauseStatus" => {
+      },
+      "DispenseStop" => {
+      },
+      "DispensedTotalVolume" => {
+      },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -787,9 +908,20 @@ my %RESPONSE_SETTINGS = (
 our @EXPORT_OK = qw ();
 
 # Private methods. Defined below.
+my $_deviceCalibrate;
+my $_deviceCalibrationExport;
+my $_deviceCalibrationImport;
+my $_deviceDispense;
+my $_deviceDispenseConstant;
+my $_deviceDispensePause;
+my $_deviceDispensePauseStatus;
+my $_deviceDispenseStop;
+my $_deviceDispensedTotalVolume;
 my $_deviceMeasure;
 my $_deviceHistoryPlot;
 my $_deviceGaugePlot;
+my $_drawPlot;
+my $_checkArguments;
 my $_loadConfig;
 my $_loadDeviceConfig;
 my $_loadRules;
@@ -889,7 +1021,7 @@ sub command {
   $self->{lastId}++;
   my $id = $self->{lastId};
   my $action = $self->{config}{Devices}{$device}{Actions}{$command} // {};
-  my $timeout = $action->{Timeout} // 10;
+  my $timeout = $action->{ReplyTimeout} // 10;
   my $timer = Mojo::IOLoop->timer ($timeout => sub {
     delete $self->{pending}{$id};
     $promise->reject ("Device $device did not answer $command within " .
@@ -948,22 +1080,118 @@ sub reportedTypes {
 
 ## Private methods.
 
+# _deviceCalibrate
+# Calibrate a device, or ask for its calibration. Takes no values for the
+# status, clear, or one of the device's Points: its Arg, then a value if it
+# has a Value. A device without a status (Status 0) takes only its points.
+# The driver turns them into the device's command, and checks the value.
+$_deviceCalibrate = sub {
+  my $self = shift;
+  my ($device, $driver, @args) = @_;
+  my $calibrate = $self->{config}{Devices}{$device}{Actions}{Calibrate};
+  my $isPoint = sub {
+    my ($point) = @_;
+    return 0 unless (@args == (exists $point->{Value} ? 2 : 1));
+    return lc $args[0] eq lc $point->{Arg};
+  };
+  my $status = $calibrate->{Status} // 1;
+  die "Device $device has no calibration status\n" unless ($status || @args);
+  die "Device $device has no calibration point " . join (' ', @args) . "\n"
+    unless (($status && (!@args || (@args == 1 && lc $args[0] eq 'clear'))) ||
+      grep { $isPoint->($_) } @{$calibrate->{Points}});
+  return $driver->calibration (@args);
+};
+
+# _deviceCalibrationExport
+# Return the device's calibration, as the strings CalibrationImport takes.
+$_deviceCalibrationExport = sub {
+  my $self = shift;
+  my ($device, $driver, @args) = @_;
+  $self->$_checkArguments ('CalibrationExport', \@args, 0);
+  return $driver->calibrationExport;
+};
+
+# _deviceCalibrationImport
+# Load a calibration from the strings CalibrationExport returned: at least
+# one, and how many depends on the device.
+$_deviceCalibrationImport = sub {
+  my $self = shift;
+  my ($device, $driver, @args) = @_;
+  $self->$_checkArguments ('CalibrationImport', \@args, 1 .. 99);
+  return $driver->calibrationImport (@args);
+};
+
+# _deviceDispense
+# Dispense an amount, or * (or -* in reverse) until stopped; or an amount over
+# a number of minutes. Without values, return the volume last dispensed, and
+# whether the pump is dispensing.
+$_deviceDispense = sub {
+  my $self = shift;
+  my ($device, $driver, @args) = @_;
+  $self->$_checkArguments ('Dispense', \@args, 0, 1, 2);
+  return $driver->dispense (@args);
+};
+
+# _deviceDispenseConstant
+# Dispense at a rate for a number of minutes, or * until stopped. Without
+# values, return the maximum rate. A rate needs a time: the driver takes a
+# rate alone as a question.
+$_deviceDispenseConstant = sub {
+  my $self = shift;
+  my ($device, $driver, @args) = @_;
+  $self->$_checkArguments ('DispenseConstant', \@args, 0, 2);
+  return $driver->dispenseConstant (@args);
+};
+
+# _deviceDispensePause
+# Pause dispensing, or carry on if it is paused.
+$_deviceDispensePause = sub {
+  my $self = shift;
+  my ($device, $driver, @args) = @_;
+  $self->$_checkArguments ('DispensePause', \@args, 0);
+  return $driver->dispensePause;
+};
+
+# _deviceDispensePauseStatus
+# Return whether dispensing is paused.
+$_deviceDispensePauseStatus = sub {
+  my $self = shift;
+  my ($device, $driver, @args) = @_;
+  $self->$_checkArguments ('DispensePauseStatus', \@args, 0);
+  return $driver->dispensePauseStatus;
+};
+
+# _deviceDispenseStop
+# Stop dispensing.
+$_deviceDispenseStop = sub {
+  my $self = shift;
+  my ($device, $driver, @args) = @_;
+  $self->$_checkArguments ('DispenseStop', \@args, 0);
+  return $driver->dispenseStop;
+};
+
+# _deviceDispensedTotalVolume
+# Return the total volume dispensed.
+$_deviceDispensedTotalVolume = sub {
+  my $self = shift;
+  my ($device, $driver, @args) = @_;
+  $self->$_checkArguments ('DispensedTotalVolume', \@args, 0);
+  return $driver->dispensedTotalVolume;
+};
+
 # _deviceMeasure
 # Perform a hardware read using the provided driver, then write the
 # result to the daily log file and the most-recent measurement file.
 # Uses a temp-file-and-rename pattern for the recent file so the web
 # layer never reads a partially written file. Then tell the main process,
-# over the provided stream.
+# over the provided stream, and return the reading.
 $_deviceMeasure = sub {
   my $self = shift;
-  my ($device, $driver, $stream) = @_;
+  my ($device, $driver, $stream, @args) = @_;
+  $self->$_checkArguments ('Measure', \@args, 0);
   my $folder = $self->{settings}->dataFolder . '/' . $device;
   my $now = DateTime->now (time_zone => $self->{settings}->timeZone);
-  my $measure = eval { $driver->measure };
-  if ($@) {
-    warn sprintf "Error measuring %s: %s\n", $device, $@;
-    return;
-  }
+  my $measure = $driver->measure;
   foreach my $type (sort keys %{$measure}) {
     # Append the measurement to the current day's file.
     my $dayfile = sprintf "%s/%s-%s.txt", $folder, $type, $now->date;
@@ -990,6 +1218,7 @@ $_deviceMeasure = sub {
       unit  => $measure->{$type}{unit}
     }));
   }
+  return $measure;
 };
 
 $_deviceHistoryPlot = sub {
@@ -1127,6 +1356,38 @@ $_deviceGaugePlot = sub {
     # Rename the temporary file.
     rename $file . ".tmp", $file . ".svg";
   }
+};
+
+# _drawPlot
+# Draw a plot with the given method, in a subprocess so the device goes on
+# answering, and return a promise kept once its files are written. A plot
+# still being drawn isn't started again: the promise of that drawing is
+# returned.
+$_drawPlot = sub {
+  my $self = shift;
+  my ($device, $action, $draw, $loop, @args) = @_;
+  $self->$_checkArguments ($action, \@args, 0);
+  return $self->{busy}{$device}{$action} if ($self->{busy}{$device}{$action});
+  my $promise = Mojo::Promise->new->ioloop ($loop);
+  $self->{busy}{$device}{$action} = $promise;
+  Mojo::IOLoop::Subprocess->new (ioloop => $loop)->run (
+    sub { $self->$draw ($device); return },
+    sub {
+      my ($subprocess, $err) = @_;
+      delete $self->{busy}{$device}{$action};
+      $err ? $promise->reject ($err) : $promise->resolve;
+    }
+  );
+  return $promise;
+};
+
+# _checkArguments
+# Die unless an action was given one of the numbers of values it takes.
+$_checkArguments = sub {
+  my $self = shift;
+  my ($action, $args, @counts) = @_;
+  die "Wrong number of arguments for $action: " . @{$args} . "\n"
+    unless (grep { $_ == @{$args} } @counts);
 };
 
 $_loadConfig = sub {
@@ -1371,55 +1632,64 @@ $_loadResponse = sub {
 };
 
 # _executeAction
-# Execute a single action for a device. Called from within the child
-# subprocess. The driver is owned by this subprocess exclusively, so
-# all device I/O is safe here regardless of whether it blocks. Returns
-# what the device answers to a command.
-#
-# A busy flag prevents overlapping executions of the same plot.
+# Execute a single action for a device, from its schedule or called by the
+# main process, and return a promise of its result. Called from within the
+# child subprocess. The driver is owned by this subprocess exclusively, so
+# all device I/O is safe here regardless of whether it blocks.
 $_executeAction = sub {
   my $self = shift;
   my ($device, $driver, $action, $loop, $stream, @args) = @_;
-  my $actions = $self->{config}{Devices}{$device}{Actions};
-
-  # Skip a plot that is still being drawn from its last interval.
-  return if ($self->{busy}{$device}{$action});
-
-  # A command is the driver's method of the same name, except for Calibrate.
-  if (exists $actions->{$action}{Arguments}) {
-    my $method = $action eq 'Calibrate' ? 'calibration' : lcfirst $action;
-    return $driver->$method (@args);
-  }
-  elsif ($action eq 'Measure') {
-    $self->$_deviceMeasure ($device, $driver, $stream);
-  }
-  elsif ($action eq 'HistoryPlot') {
-    $self->{busy}{$device}{$action} = 1;
-    Mojo::IOLoop::Subprocess->new (ioloop => $loop)->run (
-      sub { $self->$_deviceHistoryPlot ($device) },
-      sub {
-        my ($subprocess, $err) = @_;
-        warn sprintf "Error in HistoryPlot for %s: %s\n", $device, $err
-          if $err;
-        $self->{busy}{$device}{$action} = 0;
-      }
-    );
-  }
-  elsif ($action eq 'GaugePlot') {
-    $self->{busy}{$device}{$action} = 1;
-    Mojo::IOLoop::Subprocess->new (ioloop => $loop)->run (
-      sub { $self->$_deviceGaugePlot ($device) },
-      sub {
-        my ($subprocess, $err) = @_;
-        warn sprintf "Error in GaugePlot for %s: %s\n", $device, $err
-          if $err;
-        $self->{busy}{$device}{$action} = 0;
-      }
-    );
-  }
-  else {
-    warn sprintf "Unknown action %s for device %s\n", $action, $device;
-  }
+  my $promise = Mojo::Promise->new->ioloop ($loop);
+  my @result;
+  eval {
+    # Respond to the action based on its type.
+    if ($action eq 'Calibrate') {
+      @result = $self->$_deviceCalibrate ($device, $driver, @args);
+    }
+    elsif ($action eq 'CalibrationExport') {
+      @result = $self->$_deviceCalibrationExport ($device, $driver, @args);
+    }
+    elsif ($action eq 'CalibrationImport') {
+      @result = $self->$_deviceCalibrationImport ($device, $driver, @args);
+    }
+    elsif ($action eq 'Dispense') {
+      @result = $self->$_deviceDispense ($device, $driver, @args);
+    }
+    elsif ($action eq 'DispenseConstant') {
+      @result = $self->$_deviceDispenseConstant ($device, $driver, @args);
+    }
+    elsif ($action eq 'DispensePause') {
+      @result = $self->$_deviceDispensePause ($device, $driver, @args);
+    }
+    elsif ($action eq 'DispensePauseStatus') {
+      @result = $self->$_deviceDispensePauseStatus ($device, $driver, @args);
+    }
+    elsif ($action eq 'DispenseStop') {
+      @result = $self->$_deviceDispenseStop ($device, $driver, @args);
+    }
+    elsif ($action eq 'DispensedTotalVolume') {
+      @result = $self->$_deviceDispensedTotalVolume ($device, $driver, @args);
+    }
+    elsif ($action eq 'Measure') {
+      @result = $self->$_deviceMeasure ($device, $driver, $stream, @args);
+    }
+    # A plot answers later, with the promise of its drawing.
+    elsif ($action eq 'HistoryPlot') {
+      @result = $self->$_drawPlot (
+        $device, $action, $_deviceHistoryPlot, $loop, @args
+      );
+    }
+    elsif ($action eq 'GaugePlot') {
+      @result = $self->$_drawPlot (
+        $device, $action, $_deviceGaugePlot, $loop, @args
+      );
+    }
+    else {
+      die "Unknown action $action for device $device\n";
+    }
+    1;
+  } or return $promise->reject ($@);
+  return $promise->resolve (@result);
 };
 
 # _receiveMessage
@@ -1555,31 +1825,31 @@ $_spawnDeviceProcess = sub {
           warn "Device $device: ignored a message without an id\n";
           next;
         }
-        my $reply = { id => $id };
-        eval {
-          my $command = $message->{command} // '';
-          my $action = $config->{Actions}{$command} // {};
-          die "Device $device has no command '$command'\n"
-            unless (defined $action->{Arguments});
+        my $command = $message->{command} // '';
+        my $result = eval {
+          die "Device $device has no action '$command'\n"
+            unless (exists $config->{Actions}{$command});
           my $args = $message->{args} // [];
           die "The arguments of $command are not a list\n"
             unless (ref $args eq 'ARRAY');
           die "The arguments of $command are not all text or numbers\n"
             if (grep { !defined $_ || ref $_ } @{$args});
-          die "Wrong number of arguments for $command: " . @{$args} . "\n"
-            unless (grep { $_ == @{$args} } @{$action->{Arguments}});
-          $reply->{result} = [
-            $self->$_executeAction (
-              $device, $driver, $command, $loop, $stream, @{$args}
-            )
-          ];
-          1;
-        } or do {
-          # The place in the driver's code means nothing to the sender.
-          ($reply->{error} = $@) =~
-            s/(?: at \S+ line \d+(?:, <.*> line \d+)?\.)?\n\z//;
+          $self->$_executeAction (
+            $device, $driver, $command, $loop, $stream, @{$args}
+          );
         };
-        $stream->write (encodeMessage ($reply));
+        # Refused here, it is answered the same way as a failed action.
+        $result = Mojo::Promise->new->ioloop ($loop)->reject ($@)
+          unless (defined $result);
+        $result->then (
+          sub { $stream->write (encodeMessage ({ id => $id, result => [@_] })) },
+          sub {
+            my ($error) = @_;
+            # The place in the driver's code means nothing to the sender.
+            $error =~ s/(?: at \S+ line \d+(?:, <.*> line \d+)?\.)?\n\z//;
+            $stream->write (encodeMessage ({ id => $id, error => $error }));
+          }
+        );
       }
     });
     $stream->on (error => sub {
@@ -1591,24 +1861,25 @@ $_spawnDeviceProcess = sub {
     $loop->stream ($stream);
     $stream->write (encodeMessage ({ event => 'ready' }));
 
-    # Schedule all configured actions using the child's IOLoop.
+    # Schedule all configured actions using the child's IOLoop. Nothing
+    # waits for a scheduled run's result, so only its error is kept, in the
+    # log.
     foreach my $action (@{$config->{DefaultActions}}) {
+      my $run = sub {
+        $self->$_executeAction (
+          $device, $driver, $action, $loop, $stream
+        )->catch (sub {
+          my ($error) = @_;
+          chomp $error;
+          warn sprintf "Error in %s for %s: %s\n", $action, $device, $error;
+        });
+      };
       if (defined $config->{Actions}{$action}{Interval}) {
         my $interval = $config->{Actions}{$action}{Interval};
-        $loop->recurring (
-          $interval => sub {
-            $self->$_executeAction (
-              $device, $driver, $action, $loop, $stream
-            );
-          }
-        );
+        $loop->recurring ($interval => $run);
       }
       else {
-        $loop->next_tick (sub {
-          $self->$_executeAction (
-            $device, $driver, $action, $loop, $stream
-          );
-        });
+        $loop->next_tick ($run);
       }
     }
 
