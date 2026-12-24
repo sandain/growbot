@@ -1,3 +1,87 @@
+=encoding utf8
+
+=head1 NAME
+
+GrowBot::Controller::Login
+
+=head1 SYNOPSIS
+
+  # Called automatically by Mojolicious routing.
+
+=head1 DESCRIPTION
+
+Controller for logging in to and out of the GrowBot web interface.
+
+=head2 Actions
+
+=over 12
+
+=item C<show>
+
+Renders the login page. When logging in needs HTTPS, over plain HTTP the page
+says so in place of the form.
+
+=item C<login>
+
+Logs in with the name and password from the login page, then goes to the page
+in ?next=. The session holds the name, and a fingerprint of the password, so
+changing the password logs the user out everywhere. After five failed logins
+from one address, each further try must wait: a minute, then two, four, and
+so on, up to an hour. A try that must wait is refused without checking the
+password. When logging in needs HTTPS, a try over plain HTTP is also refused.
+Each try is written to the control log.
+
+=item C<logout>
+
+Logs out, then goes to the dashboard. Each try is written to the control log.
+
+=back
+
+=head1 DEPENDENCIES
+
+GrowBot::Controller::Login requires Perl version 5.14 or later, in addition
+to Mojolicious.
+
+=head1 FEEDBACK
+
+=head2 Reporting Bugs
+
+Report bugs to the GitHub issue tracker at:
+  https://github.com/sandain/growbot/issues
+
+=head1 AUTHOR - Jason M. Wood
+
+Email sandain@hotmail.com
+
+=head1 COPYRIGHT AND LICENSE
+
+  Copyright (c) 2026  Jason M. Wood <sandain@hotmail.com>
+
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  POSSIBILITY OF SUCH DAMAGE.
+
+=cut
+
 package GrowBot::Controller::Login;
 
 use Mojo::Base 'Mojolicious::Controller';
@@ -16,45 +100,13 @@ use constant FORGET_AFTER => 3600;
 use constant NEEDS_HTTPS =>
   'Logging in needs HTTPS, but this page arrived over plain HTTP.';
 
-# Where to go after logging in, from ?next=: a path on this site, or the
-# dashboard. Not "//host", which a browser takes as another site, nor a
-# backslash, which some browsers take as a slash.
-my $_next = sub {
-  my $self = shift;
-  my $next = $self->param ('next') // '';
-  return $next =~ m{\A/(?![/\\])[^\\\s]*\z} ? $next : '/';
-};
+# Private methods. Defined below.
+my $_next;
+my $_givenName;
+my $_needsHTTPS;
+my $_leavingName;
 
-# The name given on the login page, for the control log, or "unknown" if it
-# isn't a user's: someone may have typed their password there.
-my $_givenName = sub {
-  my $self = shift;
-  my $name = $self->param ('name') // '';
-  return defined $self->app->users->role ($name) ? $name : 'unknown';
-};
-
-# True if logging in needs HTTPS, and the request didn't arrive over it: the
-# password could be read on the way.
-my $_needsHTTPS = sub {
-  my $self = shift;
-  return $self->app->settings->requireHTTPS && !$self->req->is_secure;
-};
-
-# Who is logging out, for the control log.
-my $_leavingName = sub {
-  my $self = shift;
-  return $self->current_user // 'anonymous';
-};
-
-=head2 Actions
-
-=head3 show
-
-  Renders the login page.
-  When logging in needs HTTPS, over plain HTTP the page says so in place of
-  the form.
-
-=cut
+## Public methods.
 
 sub show {
   my $self = shift;
@@ -66,19 +118,6 @@ sub show {
   }
   $self->render (template => 'login', next => $self->$_next);
 }
-
-=head3 login
-
-  Logs in with the name and password from the login page, then goes to the
-  page in ?next=. The session holds the name, and a fingerprint of the
-  password, so changing the password logs the user out everywhere. After
-  five failed logins from one address, each further try must wait: a
-  minute, then two, four, and so on, up to an hour. A try that must wait
-  is refused without checking the password.
-  When logging in needs HTTPS, a try over plain HTTP is also refused.
-  Each try is written to the control log.
-
-=cut
 
 sub login {
   my $self = shift;
@@ -144,13 +183,6 @@ sub login {
   $self->redirect_to ($next);
 }
 
-=head3 logout
-
-  Logs out, then goes to the dashboard.
-  Each try is written to the control log.
-
-=cut
-
 sub logout {
   my $self = shift;
   if ($self->validation->csrf_protect->has_error ('csrf_token')) {
@@ -164,5 +196,37 @@ sub logout {
   $self->session (expires => 1);
   $self->redirect_to ('/');
 }
+
+## Private methods.
+
+# Where to go after logging in, from ?next=: a path on this site, or the
+# dashboard. Not "//host", which a browser takes as another site, nor a
+# backslash, which some browsers take as a slash.
+$_next = sub {
+  my $self = shift;
+  my $next = $self->param ('next') // '';
+  return $next =~ m{\A/(?![/\\])[^\\\s]*\z} ? $next : '/';
+};
+
+# The name given on the login page, for the control log, or "unknown" if it
+# isn't a user's: someone may have typed their password there.
+$_givenName = sub {
+  my $self = shift;
+  my $name = $self->param ('name') // '';
+  return defined $self->app->users->role ($name) ? $name : 'unknown';
+};
+
+# True if logging in needs HTTPS, and the request didn't arrive over it: the
+# password could be read on the way.
+$_needsHTTPS = sub {
+  my $self = shift;
+  return $self->app->settings->requireHTTPS && !$self->req->is_secure;
+};
+
+# Who is logging out, for the control log.
+$_leavingName = sub {
+  my $self = shift;
+  return $self->current_user // 'anonymous';
+};
 
 1;
