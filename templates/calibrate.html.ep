@@ -1,0 +1,45 @@
+% layout 'default';
+% title "Calibrate $name";
+% content_for description => sprintf "Calibrate device %s", $name;
+% my $device = gb_config->{Devices}{$name};
+% my $modes = $calibrate->{Modes};
+    <h1>Calibrate <%= $device->{Name} %></h1>
+    <h2>Type: <%= $device->{Type} %></h2>
+    % # The page's script sends the requests, with the form token.
+    <div id="calibration" data-device="<%= $name %>" data-token="<%= csrf_token %>">
+      <p id="calibration-status"></p>
+      <p id="calibration-error" class="text-danger"></p>
+      <noscript><p class="text-danger">Calibrating needs JavaScript.</p></noscript>
+      <div class="mb-3">
+        <button type="button" id="calibration-start" class="btn btn-primary">Start</button>
+        <button type="button" id="calibration-finish" class="btn btn-secondary" disabled>Finish</button>
+        % if ($calibrate->{Status} // 1) {
+        <button type="button" id="calibration-clear" class="btn btn-outline-danger" disabled>Clear</button>
+        % }
+      </div>
+      % if (defined $modes) {
+      <select id="calibration-mode" class="form-select w-auto mb-3" disabled>
+        <option value="" selected>Mode</option>
+        % foreach my $mode (sort keys %{$modes}) {
+        <option value="<%= $mode %>" data-points="<%= join ' ', @{$modes->{$mode}} %>"><%= $mode %></option>
+        % }
+      </select>
+      % }
+      <ol id="calibration-points">
+        % foreach my $point (@{$calibrate->{Points}}) {
+        <li class="calibration-point mb-2" data-point="<%= $point->{Arg} %>"<%= defined $modes ? ' hidden' : '' %>>
+          <span class="me-2"><%= $point->{Arg} %></span>
+          % if (exists $point->{Value}) {
+          <input type="number" step="any" class="form-control d-inline-block w-auto me-2" value="<%= $point->{Value} // '' %>" disabled>
+          % }
+          <button type="button" class="btn btn-primary btn-sm" disabled>Calibrate</button>
+          <span class="calibration-answer ms-2"></span>
+        </li>
+        % }
+      </ol>
+      <h2>Reading</h2>
+      <table class="table w-auto">
+        <tbody id="calibration-readings"></tbody>
+      </table>
+    </div>
+    <script src="/assets/calibrate.js"></script>

@@ -6,6 +6,9 @@
     <h1><%= $device->{name} %></h1>
     <h2>Driver: <%= $device->{driver} %></h2>
     <h2>Type: <%= $device->{type} %></h2>
+    % if (has_role ('operator') && defined calibration ($name)) {
+    <p><a id="calibrate" href="/device/<%= $name %>/calibrate">Calibrate</a></p>
+    % }
     % if (defined $device->{measurements} && !%{$device->{measurements}}) {
     <h3>No reading yet</h3>
     % }

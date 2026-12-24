@@ -30,6 +30,9 @@ change settings or control devices.
     - Each device's readings are also available as JSON, SVG plots, or text.
       The history as JSON or text covers the last day, or up to 31 days with
       `?days=`, for example `/device/<name>/history/<type>.json?days=7`.
+    - A calibration page for operators, which leads through a device's
+      calibration points with a live reading. Readings aren't saved while a
+      device is being calibrated.
 * Unit conversion
     - `UnitConversion` converts between SI and US customary units. Each
       measurement is shown in its display unit, which can be chosen in
@@ -70,8 +73,10 @@ before it:
 * `operator`: can also dose and calibrate.
 * `admin`: can also change the configuration.
 
-The pages that show the readings need the viewer role. Dosing, calibration,
-and configuration from the web interface are planned, for the other roles.
+The pages that show the readings need the viewer role, and calibrating needs
+the operator role: an operator's device page links to the device's
+calibration page. Dosing and configuration from the web interface are
+planned, for the other roles.
 
 `growbot adduser NAME ROLE` adds a user, or changes the role and password of
 a user that exists. It asks for the password twice, without showing it, and

@@ -37,8 +37,9 @@ Takes a device, one of its actions, and the action's arguments, and has the
 device process run it, as its schedule would. The actions are listed for each
 device type in C<%SUPPORTED_DEVICES>. Returns a L<Mojo::Promise>, which is
 resolved with the values the action returns, or rejected with an error. Measure
-returns the reading it saved, as { type => { value, unit } } in the driver's
-units. A plot returns nothing, once its files are written.
+returns the reading, as { type => { value, unit } } in the driver's units,
+once it is saved, if the device isn't being calibrated (see C<calibrating>). A
+plot returns nothing, once its files are written.
 
   $manager->command ('pH', 'Calibrate', 'mid', 7)->then (sub {
     my ($calibrated) = @_;
@@ -51,6 +52,21 @@ units. A plot returns nothing, once its files are written.
 A command to a device that isn't running, or is still starting, is rejected
 at once. It is never kept for later, or sent twice. If the device doesn't
 answer in time, or stops before it answers, the command may still have run.
+
+=item C<calibrating>
+
+Takes a device and a number of seconds, and keeps the device's readings from
+being saved for that long, while it is being calibrated: its readings are of
+the calibration solution. Measure, scheduled or called, still measures, and
+returns the reading, but writes no files and emits no C<measurement> event.
+Each call counts the seconds again from then, and 0 saves the readings again
+at once. Returns a L<Mojo::Promise>, resolved once the device process has the
+seconds, or rejected as C<command> is. If the device process restarts, its
+readings are saved again.
+
+  $manager->calibrating ('pH', 900)->then (sub {
+    ...
+  });
 
 =item C<currentReading>
 
@@ -184,6 +200,9 @@ my $default_config = {
 #                 value if it has a Value: the usual one, which the operator
 #                 may change, or undef if there is none. Besides its points,
 #                 Calibrate takes no values for the status, or clear.
+#   Modes         Calibrate's choices of points, for a device whose points are
+#                 alternatives: the words of the points to take, in order, by
+#                 the mode's word. Without Modes, all the points are taken.
 #   Status        0 for a Calibrate that has no status, and no clear.
 #
 # An action that takes a setting returns the current one when it has no values.
@@ -317,7 +336,11 @@ my %SUPPORTED_DEVICES = (
           { "Arg" => "low", "Value" => 12880 },
           { "Arg" => "high", "Value" => 80000 },
           { "Arg" => "single", "Value" => undef }
-        ]
+        ],
+        "Modes" => {
+          "two-point" => [ "dry", "low", "high" ],
+          "single-point" => [ "dry", "single" ]
+        }
       },
       "CalibrationExport" => {
         "ReplyTimeout" => 30
@@ -927,6 +950,7 @@ my $_loadDeviceConfig;
 my $_loadRules;
 my $_loadResponse;
 my $_executeAction;
+my $_request;
 my $_receiveMessage;
 my $_deviceStopped;
 my $_spawnDeviceProcess;
@@ -952,7 +976,10 @@ sub new {
     ready   => {},
     # The commands waiting for an answer, by id, and the last id used.
     pending => {},
-    lastId  => 0
+    lastId  => 0,
+    # In a device process, the time until which its device is being
+    # calibrated, and its readings aren't saved.
+    calibratingUntil => 0
   }, $class;
   # Load the devices and rules.
   $self->{config} = $self->$_loadConfig ();
@@ -1013,27 +1040,25 @@ sub devices {
 sub command {
   my $self = shift;
   my ($device, $command, @args) = @_;
-  my $promise = Mojo::Promise->new;
-  return $promise->reject ("There is no device $device")
-    unless (exists $self->{config}{Devices}{$device});
-  return $promise->reject ("Device $device is not running")
-    unless ($self->{ready}{$device});
-  $self->{lastId}++;
-  my $id = $self->{lastId};
-  my $action = $self->{config}{Devices}{$device}{Actions}{$command} // {};
-  my $timeout = $action->{ReplyTimeout} // 10;
-  my $timer = Mojo::IOLoop->timer ($timeout => sub {
-    delete $self->{pending}{$id};
-    $promise->reject ("Device $device did not answer $command within " .
-      "$timeout seconds; it may still run");
+  # Checked with exists, so that an unknown device isn't added.
+  my $devices = $self->{config}{Devices};
+  my $action = exists $devices->{$device}
+    ? $devices->{$device}{Actions}{$command} // {}
+    : {};
+  return $self->$_request ($device, $command, $action->{ReplyTimeout} // 10, {
+    command => $command, args => \@args
   });
-  $self->{pending}{$id} = {
-    device => $device, command => $command, promise => $promise, timer => $timer
-  };
-  $self->{streams}{$device}->write (encodeMessage ({
-    id => $id, command => $command, args => \@args
-  }));
-  return $promise;
+}
+
+sub calibrating {
+  my $self = shift;
+  my ($device, $seconds) = @_;
+  return Mojo::Promise->new->reject (
+    "Calibrating takes a whole number of seconds, not " . ($seconds // 'none')
+  ) unless (defined $seconds && $seconds =~ /\A\d+\z/);
+  return $self->$_request ($device, 'calibrating', 10, {
+    calibrating => 0 + $seconds
+  });
 }
 
 sub currentReading {
@@ -1184,7 +1209,8 @@ $_deviceDispensedTotalVolume = sub {
 # result to the daily log file and the most-recent measurement file.
 # Uses a temp-file-and-rename pattern for the recent file so the web
 # layer never reads a partially written file. Then tell the main process,
-# over the provided stream, and return the reading.
+# over the provided stream, and return the reading. While the device is
+# being calibrated, the reading is only returned.
 $_deviceMeasure = sub {
   my $self = shift;
   my ($device, $driver, $stream, @args) = @_;
@@ -1192,6 +1218,9 @@ $_deviceMeasure = sub {
   my $folder = $self->{settings}->dataFolder . '/' . $device;
   my $now = DateTime->now (time_zone => $self->{settings}->timeZone);
   my $measure = $driver->measure;
+  # A reading of the calibration solution would reach the history and the
+  # rules.
+  return $measure if (time < ($self->{calibratingUntil} // 0));
   foreach my $type (sort keys %{$measure}) {
     # Append the measurement to the current day's file.
     my $dayfile = sprintf "%s/%s-%s.txt", $folder, $type, $now->date;
@@ -1692,6 +1721,33 @@ $_executeAction = sub {
   return $promise->resolve (@result);
 };
 
+# _request
+# Send a message to a device process, with an id, and return a promise of its
+# answer. Takes the device, what the message asks for, as an error names it,
+# the seconds to wait for the answer, and the message. Called from within the
+# main process.
+$_request = sub {
+  my $self = shift;
+  my ($device, $what, $timeout, $message) = @_;
+  my $promise = Mojo::Promise->new;
+  return $promise->reject ("There is no device $device")
+    unless (exists $self->{config}{Devices}{$device});
+  return $promise->reject ("Device $device is not running")
+    unless ($self->{ready}{$device});
+  $self->{lastId}++;
+  my $id = $self->{lastId};
+  my $timer = Mojo::IOLoop->timer ($timeout => sub {
+    delete $self->{pending}{$id};
+    $promise->reject ("Device $device did not answer $what within " .
+      "$timeout seconds; it may still run");
+  });
+  $self->{pending}{$id} = {
+    device => $device, command => $what, promise => $promise, timer => $timer
+  };
+  $self->{streams}{$device}->write (encodeMessage ({ %{$message}, id => $id }));
+  return $promise;
+};
+
 # _receiveMessage
 # Handle a message from a device process. Called from within the main process.
 $_receiveMessage = sub {
@@ -1823,6 +1879,19 @@ $_spawnDeviceProcess = sub {
         # Without an id there is no way to reply.
         unless (defined $id && !ref $id) {
           warn "Device $device: ignored a message without an id\n";
+          next;
+        }
+        # The device is being calibrated until then: Measure doesn't save.
+        if (exists $message->{calibrating}) {
+          my $seconds = $message->{calibrating};
+          if (defined $seconds && !ref $seconds && $seconds =~ /\A\d+\z/) {
+            $self->{calibratingUntil} = time + $seconds;
+            $stream->write (encodeMessage ({ id => $id, result => [] }));
+          }
+          else {
+            $stream->write (encodeMessage ({ id => $id, error =>
+              "Calibrating takes a whole number of seconds" }));
+          }
           next;
         }
         my $command = $message->{command} // '';

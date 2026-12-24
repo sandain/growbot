@@ -60,6 +60,12 @@ subtest 'the drivers have the commands' => sub {
     is_deeply (\@missing, [], "EZO_$type");
     is (!!(grep { $_ eq 'calibration' } @methods), $type !~ /HUM|FLO/,
       "EZO_$type can " . ($type =~ /HUM|FLO/ ? 'not ' : '') . 'be calibrated');
+    # Each mode is a choice of the device's own points.
+    my $calibrate = $actions->{Calibrate} // {};
+    my %points = map { $_->{Arg} => 1 } @{$calibrate->{Points} // []};
+    my @unknown = grep { !$points{$_} }
+      map { @{$_} } values %{$calibrate->{Modes} // {}};
+    is_deeply (\@unknown, [], "EZO_$type modes name its points");
   }
 };
 
@@ -163,6 +169,36 @@ subtest 'a measurement that is called' => sub {
   ], 'sends it to the main process');
   my @files = map { s{.*/}{}r } glob "$dir/data/pH/*";
   like ("@files", qr/\Aph-\d{4}-\d\d-\d\d\.txt ph\.txt\z/, 'and saves it');
+};
+
+subtest 'readings while calibrating' => sub {
+  # The saved readings, as the lines of the day files.
+  my $saved = sub {
+    return [map {
+      open my $fh, '<', $_ or die $!;
+      <$fh>;
+    } glob "$dir/data/pH/ph-*.txt"];
+  };
+  my $before = $saved->();
+  my ($reply) = ask ('pH', 1, encodeMessage ({ id => 17, calibrating => 900 }));
+  is_deeply ($reply, { id => 17, result => [] }, 'the device is calibrated');
+  @events = ();
+  is (command ('pH', 'Measure')->{result}[0]{ph}{value}, '6.98',
+    'a reading is returned');
+  is_deeply (\@events, [], 'but not sent to the main process');
+  is_deeply ($saved->(), $before, 'nor saved');
+  ($reply) = ask ('pH', 1, encodeMessage ({ id => 17, calibrating => 0 }));
+  is_deeply ($reply, { id => 17, result => [] }, 'and then no longer');
+  command ('pH', 'Measure');
+  is (scalar @events, 1, 'a reading is sent again');
+  like ($saved->()[-1], qr/\A\Q$events[0]{time}\E\t6\.98\t/, 'and saved');
+  foreach my $seconds (-1, 'x', 1.5, '', undef, [1]) {
+    ($reply) = ask ('pH', 1,
+      encodeMessage ({ id => 17, calibrating => $seconds }));
+    is_deeply ($reply,
+      { id => 17, error => 'Calibrating takes a whole number of seconds' },
+      'refused: ' . (defined $seconds ? "'$seconds'" : 'none'));
+  }
 };
 
 subtest 'a plot that is called' => sub {

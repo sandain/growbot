@@ -107,6 +107,10 @@ has 'users';
 # The failed logins, by client address, kept by the login page.
 has 'login_failures' => sub { {} };
 
+# The calibration sessions, by device, as { user, until }, kept by the
+# calibration page.
+has 'calibrations' => sub { {} };
+
 # Private methods. Defined below.
 my $_registerHelpers;
 my $_registerRoutes;
@@ -372,6 +376,17 @@ $_registerHelpers = sub {
     return $dm->{config};
   });
 
+  # Helper: calibration
+  # Return the Calibrate action of a device that is calibrated on its
+  # calibration page, or undef. A pump is calibrated by dispensing, so on its
+  # dosing page.
+  $self->helper ('calibration' => sub {
+    my ($c, $device) = @_;
+    my $config = $dm->{config}{Devices}{$device} or return;
+    return if (exists $config->{Actions}{Dispense});
+    return $config->{Actions}{Calibrate};
+  });
+
   # Helper: gb_devices
   # Return a sorted list of device names.
   $self->helper ('gb_devices' => sub {
@@ -633,6 +648,27 @@ $_registerRoutes = sub {
     '/device/:name/history/:type',
     [format => ['html', 'json', 'svg', 'txt']]
   )->to ('Device#history_type', format => 'html');
+
+  # Calibrating a device needs the operator role. Its pages are added to this
+  # group, as the viewer pages are to theirs.
+  my $operator = $r->under (sub {
+    my $c = shift;
+    return $c->require_role ('operator');
+  })->name ('operator');
+
+  # Calibration page of a device.
+  $operator->get (
+    '/device/:name/calibrate',
+    [format => ['html']]
+  )->to ('Calibrate#show', format => 'html');
+
+  # The requests of the calibration page, answered in JSON.
+  foreach my $request (qw (start step reading finish)) {
+    $operator->post (
+      "/device/:name/calibrate/$request",
+      [format => ['json']]
+    )->to ("Calibrate#$request", format => 'json');
+  }
 };
 
 # Split a line of a data file, "time TAB value TAB unit", into a reading.
