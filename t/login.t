@@ -351,6 +351,9 @@ subtest 'the control log' => sub {
   @logged = ();
   $t->app->build_controller->control_log ("odd\tname\n", 'test', 'ok');
   is ((split /\n/, $file->slurp)[-1] =~ tr/\t//, 4, 'tabs and line breaks are replaced');
+  $t->app->build_controller->control_log ('jürgen', 'test', 'at 20 °C');
+  like ((split /\n/, $file->slurp ('UTF-8'))[-1], qr/\tjürgen\ttest\tat 20 °C\z/,
+    'in UTF-8');
 };
 
 # Let the test client send its secure cookies to the test server, which it

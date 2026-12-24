@@ -56,7 +56,8 @@ sub reading {
 sub plot {
   my ($device, $file) = @_;
   $data->child ($device)->make_path->child ($file)->spew (
-    qq{<svg xmlns="http://www.w3.org/2000/svg"><title>$device $file</title></svg>\n}
+    qq{<svg xmlns="http://www.w3.org/2000/svg"><title>$device $file °</title></svg>\n},
+    'UTF-8'
   );
 }
 
@@ -211,10 +212,10 @@ subtest 'plots' => sub {
   $t->get_ok ('/device/Tank/history/temperature.svg')->status_is (200)
     ->content_type_like (qr{^image/svg\+xml})
     ->content_like (qr{^<\?xml version="1\.0"})
-    ->content_like (qr{Tank temperature-history\.svg});
+    ->content_like (qr{Tank temperature-history\.svg °}, 'sent as written');
   $t->get_ok ('/device/Air/current/humidity.svg')->status_is (200)
     ->content_type_like (qr{^image/svg\+xml})
-    ->content_like (qr{Air humidity-gauge\.svg});
+    ->content_like (qr{Air humidity-gauge\.svg °}, 'sent as written');
 };
 
 subtest 'static files' => sub {
