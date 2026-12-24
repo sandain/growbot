@@ -18,6 +18,7 @@ use Device::I2C;
 use FakeEZO;
 use File::Temp qw (tempdir);
 use JSON::PP;
+use Mojo::File qw (path);
 use GrowBot::Config;
 use GrowBot::Model::DeviceManager;
 use GrowBot::Model::Message qw (encodeMessage decodeMessages);
@@ -453,6 +454,8 @@ subtest 'measurement events' => sub {
   Mojo::IOLoop->start;
   is_deeply ([outcomes ($manager->command ('Water', 'Calibrate'))], [['1']],
     'a device answers commands between its measurements');
+  is_deeply ([outcomes ($manager->command ('Water', 'HistoryPlot'),
+    $manager->command ('Water', 'GaugePlot'))], [[], []], 'the plots are drawn');
   $manager->close;
   my %first = map { $_ => $events{$_}[0] } keys %events;
   my %time = map { $_ => delete $first{$_}{time} } keys %first;
@@ -466,6 +469,13 @@ subtest 'measurement events' => sub {
   }, 'an event for each type, with the device');
   like ($_, qr/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/, 'and the time')
     foreach (values %time);
+  # The unit, °C, is written in UTF-8.
+  my ($day) = glob "$dir/data/Water/temperature-*.txt";
+  like (path ($day)->slurp ('UTF-8'), qr/\t20\.1\t°C\n/, 'the day file is UTF-8');
+  foreach my $plot (qw (history gauge)) {
+    like (path ("$dir/data/Water/temperature-$plot.svg")->slurp ('UTF-8'),
+      qr/°C/, "the $plot plot is UTF-8");
+  }
   is_deeply (\%written, { map { $_ => 1 } keys %first },
     'sent once the reading is written');
   cmp_ok (scalar @{$events{'Water temperature'}}, '>', 1,
