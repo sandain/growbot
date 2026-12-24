@@ -1105,7 +1105,6 @@ sub reportedTypes {
 
 ## Private methods.
 
-# _deviceCalibrate
 # Calibrate a device, or ask for its calibration. Takes no values for the
 # status, clear, or one of the device's Points: its Arg, then a value if it
 # has a Value. A device without a status (Status 0) takes only its points.
@@ -1127,7 +1126,6 @@ $_deviceCalibrate = sub {
   return $driver->calibration (@args);
 };
 
-# _deviceCalibrationExport
 # Return the device's calibration, as the strings CalibrationImport takes.
 $_deviceCalibrationExport = sub {
   my $self = shift;
@@ -1136,7 +1134,6 @@ $_deviceCalibrationExport = sub {
   return $driver->calibrationExport;
 };
 
-# _deviceCalibrationImport
 # Load a calibration from the strings CalibrationExport returned: at least
 # one, and how many depends on the device.
 $_deviceCalibrationImport = sub {
@@ -1146,7 +1143,6 @@ $_deviceCalibrationImport = sub {
   return $driver->calibrationImport (@args);
 };
 
-# _deviceDispense
 # Dispense an amount, or * (or -* in reverse) until stopped; or an amount over
 # a number of minutes. Without values, return the volume last dispensed, and
 # whether the pump is dispensing.
@@ -1157,7 +1153,6 @@ $_deviceDispense = sub {
   return $driver->dispense (@args);
 };
 
-# _deviceDispenseConstant
 # Dispense at a rate for a number of minutes, or * until stopped. Without
 # values, return the maximum rate. A rate needs a time: the driver takes a
 # rate alone as a question.
@@ -1168,7 +1163,6 @@ $_deviceDispenseConstant = sub {
   return $driver->dispenseConstant (@args);
 };
 
-# _deviceDispensePause
 # Pause dispensing, or carry on if it is paused.
 $_deviceDispensePause = sub {
   my $self = shift;
@@ -1177,7 +1171,6 @@ $_deviceDispensePause = sub {
   return $driver->dispensePause;
 };
 
-# _deviceDispensePauseStatus
 # Return whether dispensing is paused.
 $_deviceDispensePauseStatus = sub {
   my $self = shift;
@@ -1186,7 +1179,6 @@ $_deviceDispensePauseStatus = sub {
   return $driver->dispensePauseStatus;
 };
 
-# _deviceDispenseStop
 # Stop dispensing.
 $_deviceDispenseStop = sub {
   my $self = shift;
@@ -1195,7 +1187,6 @@ $_deviceDispenseStop = sub {
   return $driver->dispenseStop;
 };
 
-# _deviceDispensedTotalVolume
 # Return the total volume dispensed.
 $_deviceDispensedTotalVolume = sub {
   my $self = shift;
@@ -1204,7 +1195,6 @@ $_deviceDispensedTotalVolume = sub {
   return $driver->dispensedTotalVolume;
 };
 
-# _deviceMeasure
 # Perform a hardware read using the provided driver, then write the
 # result to the daily log file and the most-recent measurement file.
 # Uses a temp-file-and-rename pattern for the recent file so the web
@@ -1387,7 +1377,6 @@ $_deviceGaugePlot = sub {
   }
 };
 
-# _drawPlot
 # Draw a plot with the given method, in a subprocess so the device goes on
 # answering, and return a promise kept once its files are written. A plot
 # still being drawn isn't started again: the promise of that drawing is
@@ -1410,7 +1399,6 @@ $_drawPlot = sub {
   return $promise;
 };
 
-# _checkArguments
 # Die unless an action was given one of the numbers of values it takes.
 $_checkArguments = sub {
   my $self = shift;
@@ -1535,7 +1523,6 @@ $_loadDeviceConfig = sub {
   return $config;
 };
 
-# _loadRules
 # Check the rules in config.json against the loaded devices, and return the
 # ones that can be used. A rule watches one limit of a measurement, and runs
 # its responses when the reading passes that limit.
@@ -1608,7 +1595,6 @@ $_loadRules = sub {
   return \@loaded;
 };
 
-# _loadResponse
 # Check one response of a rule, and return it, or undef if it can't be used.
 $_loadResponse = sub {
   my $self = shift;
@@ -1660,7 +1646,6 @@ $_loadResponse = sub {
   return \%loaded;
 };
 
-# _executeAction
 # Execute a single action for a device, from its schedule or called by the
 # main process, and return a promise of its result. Called from within the
 # child subprocess. The driver is owned by this subprocess exclusively, so
@@ -1721,7 +1706,6 @@ $_executeAction = sub {
   return $promise->resolve (@result);
 };
 
-# _request
 # Send a message to a device process, with an id, and return a promise of its
 # answer. Takes the device, what the message asks for, as an error names it,
 # the seconds to wait for the answer, and the message. Called from within the
@@ -1748,7 +1732,6 @@ $_request = sub {
   return $promise;
 };
 
-# _receiveMessage
 # Handle a message from a device process. Called from within the main process.
 $_receiveMessage = sub {
   my $self = shift;
@@ -1780,7 +1763,6 @@ $_receiveMessage = sub {
   }
 };
 
-# _deviceStopped
 # Forget the stream of a device process that stopped, and reject the commands
 # it hasn't answered. Called from within the main process.
 $_deviceStopped = sub {
@@ -1797,7 +1779,6 @@ $_deviceStopped = sub {
   }
 };
 
-# _spawnDeviceProcess
 # Fork a persistent subprocess for a single device. The subprocess
 # owns the device driver exclusively and runs its own Mojo::IOLoop
 # to schedule recurring actions. The parent communicates with the
@@ -2030,7 +2011,6 @@ $_spawnDeviceProcess = sub {
   push @{$self->{loopid}{$device}}, $watcher_id;
 };
 
-# _latestLine
 # Returns the time, value, and unit of a type's latest reading, as written,
 # or nothing if there is no reading.
 $_latestLine = sub {
