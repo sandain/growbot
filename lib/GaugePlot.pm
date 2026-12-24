@@ -77,7 +77,6 @@ use v5.14;
 use strict;
 use warnings;
 use utf8;
-use open qw (:std :utf8);
 use Exporter qw (import);
 use POSIX qw (ceil floor);
 
