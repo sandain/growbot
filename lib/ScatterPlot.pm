@@ -80,7 +80,6 @@ use v5.14;
 use strict;
 use warnings;
 use utf8;
-use open qw (:std :utf8);
 use Exporter qw (import);
 use DateTime;
 use DateTime::Duration;
@@ -243,7 +242,7 @@ $_loadData = sub {
       );
       next if (DateTime->compare ($date, $start) == -1);
       next if (DateTime->compare ($date, $end) == 1);
-      open my $fh, '<', "$folder/$file" or
+      open my $fh, '<:encoding(UTF-8)', "$folder/$file" or
         die "Unable to open data file $file: $!";
       while (my $line = <$fh>) {
         $line =~ s/[\0\r\n]+//;
