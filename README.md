@@ -227,6 +227,7 @@ of an SI unit also works, such as kPa or mV.
 | `EZO_PRS` | `pressure` | psi | Pa, hPa, kPa, mbar, bar, atm, inHg, mmHg, inH₂O, cmH₂O |
 | `EZO_FLO` | `total_volume` | L | any volume, such as mL, gal, or m³ |
 | `EZO_FLO` | `flow_rate` | L/min | any volume per time, such as L/h, gal/min, or m³/h |
+| `EZO_PMP`, `EZO_PMPL` | `volume`, `total_volume`, `absolute_total_volume` | mL | any volume, such as L, fl oz, or gal |
 | `EZO_RGB` | `red`, `green`, `blue` | none | |
 | `EZO_RGB` | `lux` | lx | fc |
 | `EZO_RGB` | `cie_x`, `cie_y`, `cie_luminance` | none | |

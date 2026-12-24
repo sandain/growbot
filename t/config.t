@@ -271,7 +271,17 @@ subtest 'device types' => sub {
         cie_luminance => ['CIE luminance', '', '%.0f', 0, 65535],
         color_match => ['Color match', '', '%.0f', 0, 1]
       },
-      ['lux'] ]
+      ['lux'] ],
+    map {
+      [ $_,
+        {
+          volume => ['Dose volume', 'mL', '%.2f', 0, 1000],
+          total_volume => ['Total volume', 'mL', '%.2f', 0, 1000],
+          absolute_total_volume =>
+            ['Absolute total volume', 'mL', '%.2f', 0, 1000]
+        },
+        [] ]
+    } qw (EZO_PMP EZO_PMPL)
   );
   foreach my $case (@cases) {
     my ($type, $measurements, $dashboard) = @{$case};
@@ -322,6 +332,10 @@ subtest 'measurement settings' => sub {
     [ 'carbon dioxide in percent', 'EZO_CO2',
       { carbon_dioxide => { Unit => '%' } },
       { carbon_dioxide => { Unit => '%', Minimum => 0, Maximum => 1 } },
+      [] ],
+    [ 'a pump total in litres', 'EZO_PMP',
+      { total_volume => { Unit => 'L' } },
+      { total_volume => { Unit => 'L', Minimum => 0, Maximum => 1 } },
       [] ],
     [ 'a prefixed unit', 'EZO_EC',
       { conductivity => { Unit => 'mS/cm', ErrorMaximum => 1.2 } },
@@ -391,14 +405,6 @@ subtest 'measurement settings' => sub {
     is_deeply ($settings, $expected, $name);
     is_deeply (\@warnings, $warnings, "$name: the warnings");
   }
-
-  my ($manager, @warnings) = manager ({ Devices => {
-    Pump => { Type => 'EZO_PMP', Measurements => { volume => {} } }
-  } });
-  ok (!exists device ($manager, 'Pump')->{Actions}{Measure},
-    'a device type without measurements gets none');
-  is_deeply (\@warnings, ["Device Pump has no measurement volume, ignored\n"],
-    'and warns');
 };
 
 subtest 'rules' => sub {
@@ -441,10 +447,10 @@ subtest 'rules' => sub {
       [ $rule->(Measurement => 'humidity') ],
       [],
       [ "Rule 1: device Tank has no measurement 'humidity', ignored\n" ] ],
-    [ 'a device without measurements',
-      [ $rule->(Device => 'Pump', Measurement => 'volume') ],
-      [],
-      [ "Rule 1: device Pump has no measurement 'volume', ignored\n" ] ],
+    [ 'a rule on a pump total',
+      [ $rule->(Device => 'Pump', Measurement => 'total_volume', Limit => 'Maximum') ],
+      [ $rule->(Device => 'Pump', Measurement => 'total_volume', Limit => 'Maximum') ],
+      [] ],
     [ 'a limit that does not exist',
       [ $rule->(Limit => 'Lowest') ],
       [],

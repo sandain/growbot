@@ -77,11 +77,14 @@ Device::I2C->add (0x63, FakeEZO->new (model => 'PH', replies => {
   'pHext,?'     => '?pHext,0',
   'Cal,low,4'   => [FakeEZO::ERROR, '']
 }));
-# The pump answers D,? with the commands it was sent before it.
+# The pump answers D,? with the commands it was sent before it, leaving out
+# those of its scheduled readings.
 my $pump;
 $pump = Device::I2C->add (0x67, FakeEZO->new (model => 'PMP', replies => {
+  'O,?' => '?O,V,TV,ATV',
+  'R'   => '5.00,12.50,20.00',
   'D,?' => sub {
-    my @sent = grep { !/^(?:I|D,\?)$/ } $pump->commands;
+    my @sent = grep { !/^(?:I|D,\?|O,\?|R)$/ } $pump->commands;
     return '?D,' . join (' ', map { tr/,/:/r } @sent) . ',0';
   }
 }));
@@ -170,6 +173,19 @@ subtest 'a measurement that is called' => sub {
   ], 'sends it to the main process');
   my @files = map { s{.*/}{}r } glob "$dir/data/pH/*";
   like ("@files", qr/\Aph-\d{4}-\d\d-\d\d\.txt ph\.txt\z/, 'and saves it');
+};
+
+subtest 'a pump reading' => sub {
+  @events = ();
+  my $reading = command ('Pump', 'Measure')->{result}[0];
+  is_deeply ({ map { $_ => $reading->{$_}{value} } keys %{$reading} },
+    { volume => '5.00', total_volume => '12.50',
+      absolute_total_volume => '20.00' }, 'has the dose and the totals');
+  is (scalar @events, 3, 'sends them to the main process');
+  my @files = sort map { s{.*/}{}r } glob "$dir/data/Pump/*.txt";
+  is_deeply ([grep { !/-\d/ } @files],
+    [qw (absolute_total_volume.txt total_volume.txt volume.txt)],
+    'and saves them');
 };
 
 subtest 'readings while calibrating' => sub {
@@ -324,6 +340,8 @@ subtest 'the command method' => sub {
   # Pumps that take 2 seconds to answer one command.
   $pump->reply ('P,?' => sub { sleep 2; '?P,0' });
   Device::I2C->add (0x66, FakeEZO->new (model => 'PMP', replies => {
+    'O,?' => '?O,V,TV,ATV',
+    'R' => '0.00,0.00,0.00',
     'Cal,?' => '?CAL,1',
     'P,?' => sub { sleep 2; '?P,0' }
   }));

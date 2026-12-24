@@ -54,7 +54,10 @@ $ec = Device::I2C->add (0x64, FakeEZO->new (model => 'EC', replies => {
   'Cal,?'    => sub { '?CAL,' . grep { /\Acal,dry\z/i } $ec->commands }
 }));
 Device::I2C->add (0x6c, FakeEZO->new (model => 'RGB'));
-Device::I2C->add (0x67, FakeEZO->new (model => 'PMP'));
+Device::I2C->add (0x67, FakeEZO->new (model => 'PMP', replies => {
+  'O,?' => '?O,V,TV,ATV',
+  'R'   => '0.00,0.00,0.00'
+}));
 
 $home->child ('config.json')->spew (encode_json ({
   AppName => 'Test GrowBot',

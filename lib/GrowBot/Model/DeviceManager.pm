@@ -779,6 +779,34 @@ my %SUPPORTED_DEVICES = (
   "EZO_PMP" => {
     "Driver" => "AtlasScientific",
     "Actions" => {
+      "Measure" => {
+        # Each is reported only if its output is turned on; all three are
+        # from the factory. The totals are lost when the power is cut.
+        "Type" => {
+          "volume" => {
+            "Name" => "Dose volume",
+            "Unit" => "mL",
+            "Format" => "%.2f",
+            "Minimum" => 0,
+            "Maximum" => 1000
+          },
+          "total_volume" => {
+            "Name" => "Total volume",
+            "Unit" => "mL",
+            "Format" => "%.2f",
+            "Minimum" => 0,
+            "Maximum" => 1000
+          },
+          "absolute_total_volume" => {
+            "Name" => "Absolute total volume",
+            "Unit" => "mL",
+            "Format" => "%.2f",
+            "Minimum" => 0,
+            "Maximum" => 1000
+          }
+        },
+        "Interval" => 30
+      },
       "Calibrate" => {
         "ReplyTimeout" => 30,
         # The volume a test dose dispensed, in ml.
@@ -806,11 +834,39 @@ my %SUPPORTED_DEVICES = (
       }
     },
     "Dashboard" => [],
-    "DefaultActions" => [ "HistoryPlot", "GaugePlot" ]
+    "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
   },
   "EZO_PMPL" => {
     "Driver" => "AtlasScientific",
     "Actions" => {
+      "Measure" => {
+        # Each is reported only if its output is turned on; all three are
+        # from the factory. The totals are lost when the power is cut.
+        "Type" => {
+          "volume" => {
+            "Name" => "Dose volume",
+            "Unit" => "mL",
+            "Format" => "%.2f",
+            "Minimum" => 0,
+            "Maximum" => 1000
+          },
+          "total_volume" => {
+            "Name" => "Total volume",
+            "Unit" => "mL",
+            "Format" => "%.2f",
+            "Minimum" => 0,
+            "Maximum" => 1000
+          },
+          "absolute_total_volume" => {
+            "Name" => "Absolute total volume",
+            "Unit" => "mL",
+            "Format" => "%.2f",
+            "Minimum" => 0,
+            "Maximum" => 1000
+          }
+        },
+        "Interval" => 30
+      },
       "Calibrate" => {
         "ReplyTimeout" => 30,
         # The volume a test dose dispensed, in ml.
@@ -838,7 +894,7 @@ my %SUPPORTED_DEVICES = (
       }
     },
     "Dashboard" => [],
-    "DefaultActions" => [ "HistoryPlot", "GaugePlot" ]
+    "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
   },
   "BME280" => {
     "Driver" => "Bosch280",
@@ -1578,7 +1634,7 @@ $_loadDeviceConfig = sub {
     warn "Device $device: Measurements is not an object, ignored\n";
     return $config;
   }
-  # A device type without measurements, such as a pump, has no Measure.
+  # A device type without measurements has no Measure.
   my $types = $config->{Actions}{Measure} && $config->{Actions}{Measure}{Type};
   foreach my $type (sort keys %{$d->{Measurements}}) {
     my $given = $d->{Measurements}{$type};
@@ -1679,7 +1735,7 @@ $_loadRules = sub {
       warn "$what: no device '$device', ignored\n";
       next;
     }
-    # A device type without measurements, such as a pump, has no Measure.
+    # A device type without measurements has no Measure.
     my $measure = $devices->{$device}{Actions}{Measure};
     unless ($measure && exists $measure->{Type}{$type}) {
       warn "$what: device $device has no measurement '$type', ignored\n";
