@@ -80,6 +80,11 @@ use Mojolicious::Commands;
 # Set the script name.
 $0 = "growbot";
 
+# Print text as UTF-8, such as the units in the log. The modules leave the
+# standard handles alone, since they may be used in other programs.
+binmode STDOUT, ':encoding(UTF-8)';
+binmode STDERR, ':encoding(UTF-8)';
+
 # With no command, measure the devices and serve the web interface.
 @ARGV = ('daemon') unless (@ARGV);
 

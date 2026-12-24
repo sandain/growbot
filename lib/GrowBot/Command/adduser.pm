@@ -74,6 +74,7 @@ Jason M. Wood L<sandain@hotmail.com|mailto:sandain@hotmail.com>
 package GrowBot::Command::adduser;
 
 use Mojo::Base 'Mojolicious::Command';
+use Encode qw (decode);
 use POSIX qw ();
 
 use GrowBot::Model::Users;
@@ -143,7 +144,12 @@ $_readPassword = sub {
   $restore->();
   die "No password given; nothing was changed.\n" unless (defined $password);
   $password =~ s/\r?\n\z//;
-  return $password;
+  # Standard input gives bytes, and a login gives the password as text.
+  my $text = eval {
+    decode ('UTF-8', $password, Encode::FB_CROAK | Encode::LEAVE_SRC)
+  };
+  die "The password is not UTF-8; nothing was changed.\n" unless (defined $text);
+  return $text;
 };
 
 1;

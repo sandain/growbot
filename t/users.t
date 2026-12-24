@@ -16,6 +16,7 @@ BEGIN {
     unless ((crypt ('x', '$y$j9T$' . ('.' x 22)) // '') =~ /\A\$y\$/);
 }
 
+use Encode qw (encode);
 use File::Temp qw (tempdir);
 use JSON::PP;
 use Mojo::File qw (path);
@@ -357,6 +358,14 @@ subtest 'the adduser command' => sub {
   like ($output, qr/Changed jason to operator\.\n\z/, 'and what it did');
   is (GrowBot::Model::Users->new ("$file")->role ('jason'), 'operator', 'the role');
 
+  # A password that isn't ASCII, typed as UTF-8.
+  my $password = 'grün und süß';
+  ($output, $error) = adduser ($home, encode ('UTF-8', "$password\n" x 2),
+    'jason', 'operator');
+  is ($error, '', 'a password that is not ASCII');
+  ok (GrowBot::Model::Users->new ("$file")->checkPassword ('jason', $password),
+    'is read as text, as a login gives it');
+
   my $before = $file->slurp;
   ($output, $error) = adduser ($home, "a long password\na long passwore\n",
     'jason', 'admin');
@@ -366,6 +375,9 @@ subtest 'the adduser command' => sub {
   like ($error, qr/at least 12 characters/, 'a short password is refused');
   ($output, $error) = adduser ($home, "a long password\n", 'jason', 'admin');
   like ($error, qr/No password given/, 'a missing password is refused');
+  ($output, $error) = adduser ($home, "a long passw\xf6rd\n" x 2, 'jason', 'admin');
+  like ($error, qr/The password is not UTF-8; nothing was changed/,
+    'a password that is not UTF-8 is refused');
   ($output, $error) = adduser ($home, "a long password\na long password\n",
     'jason', 'boss');
   like ($error, qr/viewer, operator, or admin/, 'an unknown role is refused');

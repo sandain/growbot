@@ -82,7 +82,6 @@ Email sandain@hotmail.com
 
 package GrowBot::App;
 
-use open qw (:std :utf8);
 use Mojo::Base 'Mojolicious', -signatures;
 use Mojo::File qw (path);
 use Mojo::JSON qw (to_json);
@@ -354,7 +353,7 @@ $_registerHelpers = sub {
     s/[\t\r\n]+/ /g foreach (@fields = map { $_ // '' } @fields);
     $c->app->log->info (sprintf '%s %s %s: %s', @fields[1 .. 4]);
     my $file = path ($cfg->dataFolder)->make_path->child ('control.log');
-    open my $fh, '>>', "$file" or do {
+    open my $fh, '>>:encoding(UTF-8)', "$file" or do {
       $c->app->log->warn ("Unable to write $file: $!");
       return;
     };
@@ -398,7 +397,7 @@ $_registerHelpers = sub {
     my $filepath = sprintf "%s/%s/%s-gauge.%s",
       $cfg->dataFolder, $device, $measurement, $type;
     return unless (-s $filepath);
-    open my $fh, '<', $filepath or die "Can't load gauge data: $!";
+    open my $fh, '<:encoding(UTF-8)', $filepath or die "Can't load gauge data: $!";
     my $data = join " " x $indent, <$fh>;
     close $fh;
     return $data;
@@ -416,7 +415,7 @@ $_registerHelpers = sub {
     my $filepath = sprintf "%s/%s/%s-history.%s",
       $cfg->dataFolder, $device, $measurement, $type;
     return unless (-s $filepath);
-    open my $fh, '<', $filepath or die "Can't load history data: $!";
+    open my $fh, '<:encoding(UTF-8)', $filepath or die "Can't load history data: $!";
     my $data = join " " x $indent, <$fh>;
     close $fh;
     return $data;
@@ -464,7 +463,7 @@ $_registerHelpers = sub {
     ) {
       my $file = sprintf "%s/%s/%s-%s.txt",
         $cfg->dataFolder, $device, $measurement, $date->ymd;
-      open my $fh, '<', $file or next;
+      open my $fh, '<:encoding(UTF-8)', $file or next;
       while (my $line = <$fh>) {
         my $reading = $self->$_parseReading ($line) or next;
         my $epoch = $self->$_epoch ($reading->{time});
