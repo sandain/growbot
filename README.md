@@ -32,7 +32,8 @@ change settings or control devices.
       `?days=`, for example `/device/<name>/history/<type>.json?days=7`.
     - A calibration page for operators, which leads through a device's
       calibration points with a live reading. Readings aren't saved while a
-      device is being calibrated.
+      device is being calibrated. Before each change, the calibration is
+      backed up, and an operator can restore a backup.
 * Unit conversion
     - `UnitConversion` converts between SI and US customary units. Each
       measurement is shown in its display unit, which can be chosen in

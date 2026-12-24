@@ -3,6 +3,7 @@
 % content_for description => sprintf "Calibrate device %s", $name;
 % my $device = gb_config->{Devices}{$name};
 % my $modes = $calibrate->{Modes};
+% use Mojo::JSON qw (to_json);
     <h1>Calibrate <%= $device->{Name} %></h1>
     <h2>Type: <%= $device->{Type} %></h2>
     % # The page's script sends the requests, with the form token.
@@ -41,5 +42,18 @@
       <table class="table w-auto">
         <tbody id="calibration-readings"></tbody>
       </table>
+      <h2>Backups</h2>
+      % if (defined $backups) {
+      <p>The calibration is saved before each change, and can be restored during a session.</p>
+      <table class="table w-auto">
+        <thead>
+          <tr><th>Saved</th><th>By</th><th>Before</th><th></th></tr>
+        </thead>
+        % # The page's script lists them, here and after each change.
+        <tbody id="calibration-backups" data-backups="<%= to_json $backups %>"></tbody>
+      </table>
+      % } else {
+      <p>This device can't export its calibration, so a change can't be undone.</p>
+      % }
     </div>
     <script src="/assets/calibrate.js"></script>

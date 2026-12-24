@@ -650,7 +650,7 @@ $_registerRoutes = sub {
   )->to ('Calibrate#show', format => 'html');
 
   # The requests of the calibration page, answered in JSON.
-  foreach my $request (qw (start step reading finish)) {
+  foreach my $request (qw (start step restore reading finish)) {
     $operator->post (
       "/device/:name/calibrate/$request",
       [format => ['json']]

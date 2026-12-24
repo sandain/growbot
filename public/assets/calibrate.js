@@ -1,6 +1,7 @@
 // The calibration page: starts and finishes a calibration session, leads
-// through the device's points in order, and shows the live reading. The
-// server keeps no step state: the page knows which point is next.
+// through the device's points in order, shows the live reading, and lists the
+// backups, which it can restore. The server keeps no step state: the page
+// knows which point is next.
 'use strict';
 
 (function () {
@@ -19,6 +20,7 @@
   const modeSelect = document.getElementById('calibration-mode');
   const pointList = document.getElementById('calibration-points');
   const readingTable = document.getElementById('calibration-readings');
+  const backupTable = document.getElementById('calibration-backups');
   const points = Array.from(pointList.querySelectorAll('.calibration-point'));
 
   // How often to measure, and how many readings to compare.
@@ -70,6 +72,49 @@
       ? '' : 'Calibration status: ' + status;
   }
 
+  // List the backups, newest first, each with a button that restores it
+  // during a session.
+  function showBackups(backups) {
+    if (!backupTable || !backups) {
+      return;
+    }
+    backupTable.textContent = '';
+    backups.forEach(function (backup) {
+      const row = backupTable.insertRow();
+      row.insertCell().textContent = backup.time;
+      row.insertCell().textContent = backup.user;
+      row.insertCell().textContent = backup.change;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-outline-secondary btn-sm';
+      button.textContent = 'Restore';
+      button.disabled = !calibrating;
+      button.addEventListener('click', function () {
+        restore(backup);
+      });
+      row.insertCell().appendChild(button);
+    });
+  }
+
+  // Restore a backup, then start the points again. The server backs up the
+  // calibration first, so that the restore can be undone too.
+  async function restore(backup) {
+    if (!window.confirm('Restore the calibration saved at ' + backup.time +
+        '?')) {
+      return;
+    }
+    showError(null);
+    try {
+      const answer = await send('restore', { backup: backup.name });
+      showStatus(answer.status);
+      showBackups(answer.backups);
+      chooseSteps();
+    }
+    catch (error) {
+      showError(error);
+    }
+  }
+
   // Only the next point can be taken, and only during a session.
   function showSteps() {
     points.forEach(function (point) {
@@ -117,6 +162,11 @@
     finishButton.disabled = !on;
     if (clearButton) {
       clearButton.disabled = !on;
+    }
+    if (backupTable) {
+      backupTable.querySelectorAll('button').forEach(function (button) {
+        button.disabled = !on;
+      });
     }
     showSteps();
     if (on) {
@@ -193,6 +243,7 @@
     try {
       const answer = await send('start');
       showStatus(answer.status);
+      showBackups(answer.backups);
       chooseSteps();
       setCalibrating(true);
     }
@@ -223,6 +274,7 @@
       try {
         const answer = await send('step', { point: 'clear' });
         showStatus(answer.status);
+        showBackups(answer.backups);
         chooseSteps();
       }
       catch (error) {
@@ -250,6 +302,7 @@
       try {
         const answer = await send('step', fields);
         showStatus(answer.status);
+        showBackups(answer.backups);
         point.querySelector('.calibration-answer').textContent = 'done';
         next++;
       }
@@ -259,4 +312,8 @@
       showSteps();
     });
   });
+
+  if (backupTable) {
+    showBackups(JSON.parse(backupTable.dataset.backups));
+  }
 })();

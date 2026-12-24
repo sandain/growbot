@@ -25,7 +25,13 @@ leave it on. Every request but C<start> needs the session, and answers 409
 Conflict without it. A device that fails answers 502 Bad Gateway, with its
 error.
 
-Each start, step, and finish is written to the control log, with the
+Before each change to the calibration, a step or a restore, the calibration
+is backed up, with the user and the change, if the device can export it. A
+change whose backup fails isn't made. The backups are listed on the page, and
+in the answers to C<start>, C<step>, and C<restore>, as C<backups>, newest
+first: { name, time, user, change }.
+
+Each start, step, restore, and finish is written to the control log, with the
 device's answer or the error.
 
 =head2 Actions
@@ -39,13 +45,20 @@ Renders the calibration page.
 =item C<start>
 
 Starts a calibration session, or carries on the operator's own, and returns
-the calibration C<status>: null for a device that has none.
+the calibration C<status>: null for a device that has none. Also returns
+C<backups>.
 
 =item C<step>
 
 Sends one calibration command, and returns its C<result> and the new
-C<status>. Takes C<point>, the word of one of the device's points, and
-C<value> for a point that takes one, or C<point> C<clear>.
+C<status>, and C<backups>. Takes C<point>, the word of one of the device's
+points, and C<value> for a point that takes one, or C<point> C<clear>.
+
+=item C<restore>
+
+Restores the backup named by C<backup>, and returns its C<result>, the new
+C<status>, and C<backups>. Answers 404 if the device has no such backup, and
+400 if it can't export its calibration.
 
 =item C<reading>
 
@@ -121,14 +134,23 @@ my $_session;
 my $_hasSession;
 my $_extend;
 my $_status;
+my $_backup;
+my $_listBackups;
 
 ## Public methods.
 
 sub show {
   my $self = shift;
-  my $calibrate = $self->calibration ($self->stash ('name'));
+  my $device = $self->stash ('name');
+  my $calibrate = $self->calibration ($device);
   return $self->reply->not_found unless (defined $calibrate);
-  $self->render (template => 'calibrate', calibrate => $calibrate);
+  # No backups for a device that can't be backed up.
+  my $backups = $self->app->device_manager->canBackupCalibration ($device)
+    ? $self->$_listBackups ($device)
+    : undef;
+  $self->render (
+    template => 'calibrate', calibrate => $calibrate, backups => $backups
+  );
 }
 
 sub start {
@@ -146,7 +168,9 @@ sub start {
     return $self->$_status ($device, $calibrate);
   })->then (sub {
     my ($status) = @_;
-    $self->render (json => { status => $status });
+    $self->render (json => {
+      status => $status, backups => $self->$_listBackups ($device)
+    });
   })->catch (sub {
     my ($error) = @_;
     # Not started, so another operator may start.
@@ -185,6 +209,8 @@ sub step {
   my ($logged, @result);
   $self->render_later;
   $self->$_extend ($device)->then (sub {
+    return $self->$_backup ($device, "@args");
+  })->then (sub {
     return $self->app->device_manager->command ($device, 'Calibrate', @args);
   })->then (sub {
     @result = @_;
@@ -193,10 +219,54 @@ sub step {
     return $self->$_status ($device, $calibrate);
   })->then (sub {
     my ($status) = @_;
-    $self->render (json => { result => \@result, status => $status });
+    $self->render (json => {
+      result => \@result, status => $status,
+      backups => $self->$_listBackups ($device)
+    });
   })->catch (sub {
     my ($error) = @_;
     $self->control_log ($user, 'calibrate', "$device @args: $error")
+      unless ($logged);
+    $self->$_fail (502, $error);
+  });
+}
+
+sub restore {
+  my $self = shift;
+  my $calibrate = $self->$_calibrate or return;
+  return unless ($self->$_tokenOk);
+  my $device = $self->stash ('name');
+  my $dm = $self->app->device_manager;
+  return $self->$_fail (400,
+    "$device can't export its calibration, so it can't be restored"
+  ) unless ($dm->canBackupCalibration ($device));
+  return unless ($self->$_hasSession ($device));
+  my $backup = $self->param ('backup') // '';
+  return $self->$_fail (404, "There is no backup $backup of $device")
+    unless (grep { $_->{name} eq $backup } $dm->calibrationBackups ($device));
+  my $user = $self->$_user;
+  my ($logged, @result);
+  $self->render_later;
+  $self->$_extend ($device)->then (sub {
+    return $self->$_backup ($device, "restore $backup");
+  })->then (sub {
+    return $dm->restoreCalibration ($device, $backup);
+  })->then (sub {
+    @result = @_;
+    $self->control_log (
+      $user, 'calibrate', "$device restore $backup: restored"
+    );
+    $logged = 1;
+    return $self->$_status ($device, $calibrate);
+  })->then (sub {
+    my ($status) = @_;
+    $self->render (json => {
+      result => \@result, status => $status,
+      backups => $self->$_listBackups ($device)
+    });
+  })->catch (sub {
+    my ($error) = @_;
+    $self->control_log ($user, 'calibrate', "$device restore $backup: $error")
       unless ($logged);
     $self->$_fail (502, $error);
   });
@@ -318,6 +388,29 @@ $_status = sub {
   my ($device, $calibrate) = @_;
   return Mojo::Promise->resolve (undef) unless ($calibrate->{Status} // 1);
   return $self->app->device_manager->command ($device, 'Calibrate');
+};
+
+# Back up the device's calibration before a change, if it can be backed up.
+# Returns a promise, rejected if the backup fails, so that the change isn't
+# made.
+$_backup = sub {
+  my $self = shift;
+  my ($device, $change) = @_;
+  my $dm = $self->app->device_manager;
+  return Mojo::Promise->resolve unless ($dm->canBackupCalibration ($device));
+  return $dm->backupCalibration ($device, $self->$_user, $change)->catch (sub {
+    my ($error) = @_;
+    return Mojo::Promise->reject (
+      "Unable to back up the calibration, so it wasn't changed: $error"
+    );
+  });
+};
+
+# The device's backups, newest first.
+$_listBackups = sub {
+  my $self = shift;
+  my ($device) = @_;
+  return [ $self->app->device_manager->calibrationBackups ($device) ];
 };
 
 1;

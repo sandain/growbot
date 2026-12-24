@@ -68,6 +68,45 @@ readings are saved again.
     ...
   });
 
+=item C<canBackupCalibration>
+
+Takes a device, and returns true if its calibration can be backed up and
+restored: if it can export its calibration, and import it again.
+
+=item C<backupCalibration>
+
+Takes a device, and the user and the change about to be made, as text to
+record, and saves the device's calibration, as C<CalibrationExport> gives it,
+to a JSON file in C<< <data folder>/<device>/calibration/ >>. The file is
+named by the time, in the configured time zone, such as
+C<2026-12-24T13-32-14.json>, with a number added for a second backup in the
+same second, and holds C<Time>, C<User>, C<Change>, and C<Calibration>, the
+exported strings: none for a device that isn't calibrated. Returns a
+L<Mojo::Promise>, resolved with the backup's name, the file's name without
+C<.json>, or rejected if the device can't export its calibration, or the
+export fails.
+
+  $manager->backupCalibration ('pH', 'jason', 'mid 7.00')->then (sub {
+    my ($name) = @_;
+    ...
+  });
+
+=item C<calibrationBackups>
+
+Takes a device, and returns its backups, newest first, as
+{ name, time, user, change }. A file that isn't a backup is left out, with a
+warning.
+
+=item C<restoreCalibration>
+
+Takes a device and the name of one of its backups, checks the backup, and
+loads it into the device with C<CalibrationImport>. A backup without strings
+was taken before the device was calibrated, so restoring it clears the
+calibration. Returns a L<Mojo::Promise>, resolved once the device has the
+calibration, or rejected if there is no such backup, it isn't a calibration,
+or the device fails. It takes no backup of its own: C<backupCalibration> may
+be called first.
+
 =item C<currentReading>
 
 Takes a device and one of its measurement types, and returns the latest
@@ -165,6 +204,7 @@ use DateTime;
 use DateTime::Format::ISO8601;
 use File::Path qw (make_path);
 use IO::Socket;
+use Mojo::JSON qw (decode_json encode_json);
 use POSIX qw (WNOHANG);
 use Scalar::Util qw (blessed looks_like_number);
 use Storable qw (dclone);
@@ -954,6 +994,8 @@ my $_receiveMessage;
 my $_deviceStopped;
 my $_spawnDeviceProcess;
 my $_latestLine;
+my $_calibrationFolder;
+my $_readBackup;
 
 
 ## Public methods.
@@ -1058,6 +1100,93 @@ sub calibrating {
   return $self->$_request ($device, 'calibrating', 10, {
     calibrating => 0 + $seconds
   });
+}
+
+sub canBackupCalibration {
+  my $self = shift;
+  my ($device) = @_;
+  my $config = $self->{config}{Devices}{$device} or return 0;
+  return exists $config->{Actions}{CalibrationExport} &&
+    exists $config->{Actions}{CalibrationImport};
+}
+
+sub backupCalibration {
+  my $self = shift;
+  my ($device, $user, $change) = @_;
+  return Mojo::Promise->new->reject (
+    "Device $device can't export its calibration"
+  ) unless ($self->canBackupCalibration ($device));
+  return $self->command ($device, 'CalibrationExport')->then (sub {
+    my @calibration = @_;
+    my $folder = $self->$_calibrationFolder ($device);
+    make_path ($folder);
+    my $now = DateTime->now (time_zone => $self->{settings}->timeZone);
+    my $base = $now->strftime ('%Y-%m-%dT%H-%M-%S');
+    my $name = $base;
+    my $number = 1;
+    while (-e "$folder/$name.json") {
+      $number++;
+      $name = "$base-$number";
+    }
+    # Written whole, then renamed, so that no backup is ever half written.
+    my $file = "$folder/$name.json";
+    open my $fh, '>:raw', "$file.tmp" or die "Unable to write $file: $!\n";
+    print $fh encode_json ({
+      Time => $now->rfc3339,
+      User => $user,
+      Change => $change,
+      Calibration => \@calibration
+    });
+    $fh->close or die "Unable to write $file: $!\n";
+    rename "$file.tmp", $file or die "Unable to write $file: $!\n";
+    return $name;
+  });
+}
+
+sub calibrationBackups {
+  my $self = shift;
+  my ($device) = @_;
+  my $folder = $self->$_calibrationFolder ($device);
+  # There is no folder until the first backup.
+  opendir my $dh, $folder or return ();
+  my @names = map { /\A(.+)\.json\z/ ? $1 : () } readdir $dh;
+  closedir $dh;
+  my @backups;
+  foreach my $name (@names) {
+    my $backup = eval { $self->$_readBackup ($device, $name) };
+    unless (defined $backup) {
+      warn $@;
+      next;
+    }
+    # The names follow the clock, which goes back an hour in the autumn.
+    my $epoch = eval {
+      DateTime::Format::ISO8601->parse_datetime ($backup->{Time})->epoch
+    } // 0;
+    push @backups, {
+      name => $name, time => $backup->{Time}, user => $backup->{User},
+      change => $backup->{Change}, epoch => $epoch
+    };
+  }
+  @backups = sort {
+    $b->{epoch} <=> $a->{epoch} || $b->{name} cmp $a->{name}
+  } @backups;
+  delete $_->{epoch} foreach (@backups);
+  return @backups;
+}
+
+sub restoreCalibration {
+  my $self = shift;
+  my ($device, $name) = @_;
+  return Mojo::Promise->new->reject (
+    "Device $device can't import a calibration"
+  ) unless ($self->canBackupCalibration ($device));
+  my $backup = eval { $self->$_readBackup ($device, $name) };
+  return Mojo::Promise->new->reject ($@ =~ s/\n\z//r) unless (defined $backup);
+  my @calibration = @{$backup->{Calibration}};
+  # A device that wasn't calibrated exported nothing, and clearing its
+  # calibration brings it back to that.
+  return $self->command ($device, 'Calibrate', 'clear') unless (@calibration);
+  return $self->command ($device, 'CalibrationImport', @calibration);
 }
 
 sub currentReading {
@@ -2023,6 +2152,38 @@ $_latestLine = sub {
   return unless (defined $line && $line =~ /\S/);
   $line =~ s/[\r\n]+\z//;
   return split /\t/, $line, -1;
+};
+
+# The folder of a device's calibration backups.
+$_calibrationFolder = sub {
+  my $self = shift;
+  my ($device) = @_;
+  return sprintf "%s/%s/calibration", $self->{settings}->dataFolder, $device;
+};
+
+# Read one of a device's backups, by its name, and check it. Dies unless it is
+# a backup: the name is checked first, so that it can't reach another folder.
+$_readBackup = sub {
+  my $self = shift;
+  my ($device, $name) = @_;
+  die "There is no backup $name of device $device\n" unless (
+    defined $name && $name =~ /\A\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d(?:-\d+)?\z/
+  );
+  my $file = $self->$_calibrationFolder ($device) . "/$name.json";
+  open my $fh, '<:raw', $file
+    or die "There is no backup $name of device $device\n";
+  my $json = do { local $/; <$fh> };
+  $fh->close;
+  my $backup = eval { decode_json ($json) };
+  my $ok = ref $backup eq 'HASH' && ref $backup->{Calibration} eq 'ARRAY' &&
+    !grep {
+      !defined $_ || ref $_ || !/\A[0-9A-F]{1,12}\z/i
+    } @{$backup->{Calibration}};
+  $ok &&= !grep {
+    !defined $backup->{$_} || ref $backup->{$_}
+  } qw (Time User Change);
+  die "Backup $name of device $device is not a calibration\n" unless ($ok);
+  return $backup;
 };
 
 1;

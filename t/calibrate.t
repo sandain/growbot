@@ -21,7 +21,7 @@ use FakeEZO;
 use File::Temp qw (tempdir);
 use Mojo::File qw (path);
 use Mojo::IOLoop;
-use Mojo::JSON qw (encode_json);
+use Mojo::JSON qw (decode_json encode_json);
 use Test::Mojo;
 use GrowBot::Model::Users;
 
@@ -38,9 +38,21 @@ Device::I2C->add (0x63, FakeEZO->new (model => 'PH', replies => {
   'Cal,?'     => '?CAL,2',
   'R'         => '6.98',
   'pHext,?'   => '?pHext,0',
-  'Cal,low,4' => [FakeEZO::ERROR, '']
+  'Cal,low,4' => [FakeEZO::ERROR, ''],
+  # One string of calibration, then the end, in turn.
+  'Export,?'  => '?EXPORT,1,12',
+  'Export'    => do {
+    my $exported = 0;
+    sub { $exported++ % 2 ? '*DONE' : '0123456789AB' }
+  }
 }));
-Device::I2C->add (0x64, FakeEZO->new (model => 'EC'));
+# The conductivity device can't export, and its status is how many times it
+# was sent the dry point.
+my $ec;
+$ec = Device::I2C->add (0x64, FakeEZO->new (model => 'EC', replies => {
+  'Export,?' => [FakeEZO::ERROR, ''],
+  'Cal,?'    => sub { '?CAL,' . grep { /\Acal,dry\z/i } $ec->commands }
+}));
 Device::I2C->add (0x6c, FakeEZO->new (model => 'RGB'));
 Device::I2C->add (0x67, FakeEZO->new (model => 'PMP'));
 
@@ -217,7 +229,7 @@ subtest 'a calibration' => sub {
   request ($operator, 'forged', 'pH', 'start')->status_is (403);
 
   request ($operator, $token, 'pH', 'start')->status_is (200)
-    ->json_is ({ status => '2' });
+    ->json_is ('/status' => '2');
   request ($other, $otherToken, 'pH', 'start')->status_is (409)
     ->json_is ('/error' => 'pH is being calibrated by jason');
   request ($other, $otherToken, 'pH', 'reading')->status_is (409);
@@ -231,7 +243,7 @@ subtest 'a calibration' => sub {
   is_deeply (saved (), $before, 'the reading is not saved');
 
   request ($operator, $token, 'pH', 'step', point => 'mid', value => '7.00')
-    ->status_is (200)->json_is ({ result => [1], status => '2' });
+    ->status_is (200)->json_is ('/result' => [1])->json_is ('/status' => '2');
   request ($operator, $token, 'pH', 'step', point => 'low', value => 4)
     ->status_is (502)->json_is ('/error' => 'Syntax error');
   request ($operator, $token, 'pH', 'step', point => 'low')
@@ -239,7 +251,7 @@ subtest 'a calibration' => sub {
   request ($operator, $token, 'pH', 'step', point => 'dry')
     ->status_is (400)->json_is ('/error' => "pH has no calibration point 'dry'");
   request ($operator, $token, 'pH', 'step', point => 'clear')
-    ->status_is (200)->json_is ({ result => [0], status => '2' });
+    ->status_is (200)->json_is ('/result' => [0])->json_is ('/status' => '2');
 
   request ($other, $otherToken, 'pH', 'finish')->status_is (409,
     'only the operator with the session finishes it');
@@ -259,7 +271,7 @@ subtest 'a calibration' => sub {
   request ($other, $otherToken, 'pH', 'finish')->status_is (200);
 
   request ($operator, $token, 'Light', 'start')->status_is (200)
-    ->json_is ('' => { status => undef }, 'a device without a status');
+    ->json_is ('/status' => undef, 'a device without a status');
   request ($operator, $token, 'Light', 'step', point => 'clear')
     ->status_is (400, 'and without clear');
   request ($operator, $token, 'Light', 'finish')->status_is (200);
@@ -279,6 +291,120 @@ subtest 'a calibration' => sub {
     "ana\tcalibrate\tpH: started",
     "ana\tcalibrate\tpH: finished",
     "jason\tcalibrate\tLight: started",
+    "jason\tcalibrate\tLight: finished"
+  ], 'the control log');
+};
+
+subtest 'backups' => sub {
+  # Only this subtest's backups and control log.
+  $data->child ('pH', 'calibration')->remove_tree;
+  unlink $data->child ('control.log');
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  my $operator = login (client (), 'jason');
+  my $token = token ($operator, 'pH');
+  is ($operator->tx->res->dom->at ('#calibration-backups')->attr ('data-backups'),
+    '[]', 'the page lists the backups, none yet');
+  $operator->get_ok ('/device/Light/calibrate')
+    ->element_exists_not ('#calibration-backups')
+    ->content_like (qr/a change can't be undone/,
+      'and says when a device has none');
+
+  request ($operator, $token, 'pH', 'start')->status_is (200)
+    ->json_is ('/backups' => []);
+  request ($operator, $token, 'pH', 'step', point => 'mid', value => '7.00')
+    ->status_is (200)->json_is ('/backups/0/change' => 'mid 7.00')
+    ->json_is ('/backups/0/user' => 'jason')
+    ->json_like ('/backups/0/name' => qr/\A\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\z/,
+      'named by the time');
+  my $first = $operator->tx->res->json ('/backups/0/name');
+  is_deeply (
+    decode_json ($data->child ('pH', 'calibration', "$first.json")->slurp),
+    {
+      Time => $operator->tx->res->json ('/backups/0/time'),
+      User => 'jason', Change => 'mid 7.00', Calibration => ['0123456789AB']
+    }, 'a backup is taken before each change');
+  request ($operator, $token, 'pH', 'step', point => 'high', value => 10)
+    ->status_is (200);
+  is_deeply ([map { $_->{change} } @{$operator->tx->res->json ('/backups')}],
+    ['high 10', 'mid 7.00'], 'newest first');
+
+  request ($operator, $token, 'pH', 'restore')->status_is (404)
+    ->json_is ('/error' => 'There is no backup  of pH');
+  request ($operator, $token, 'pH', 'restore', backup => '../../users')
+    ->status_is (404, 'a name that would leave the folder');
+  request ($operator, $token, 'pH', 'restore', backup => $first)
+    ->status_is (200)->json_is ('/result' => [1])->json_is ('/status' => '2')
+    ->json_is ('/backups/0/change' => "restore $first",
+      'a restore is backed up too');
+
+  # Before the first point, a device has no calibration to export.
+  $data->child ('pH', 'calibration', '2020-01-01T00-00-00.json')->spew (
+    encode_json ({ Time => '2020-01-01T00:00:00Z', User => 'ana',
+      Change => 'mid 7.00', Calibration => [] })
+  );
+  request ($operator, $token, 'pH', 'restore', backup => '2020-01-01T00-00-00')
+    ->status_is (200)->json_is ('/result' => [0],
+      'restoring an empty backup clears the calibration');
+  $data->child ('pH', 'calibration', '2020-01-02T00-00-00.json')
+    ->spew (encode_json ({ Time => '2020-01-02T00:00:00Z', User => 'ana',
+      Change => 'mid 7.00', Calibration => ['not a string of the device'] }));
+  @warnings = ();
+  request ($operator, $token, 'pH', 'restore', backup => '2020-01-02T00-00-00')
+    ->status_is (404, 'a file that is not a backup');
+  like ("@warnings", qr/Backup 2020-01-02T00-00-00 of device pH is not a calibration/,
+    'is left out, with a warning');
+  request ($operator, $token, 'pH', 'finish')->status_is (200);
+  request ($operator, $token, 'pH', 'restore', backup => $first)
+    ->status_is (409, 'restoring needs a session');
+
+  request ($operator, $token, 'EC', 'start')->status_is (200)
+    ->json_is ('/status' => '0');
+  request ($operator, $token, 'EC', 'step', point => 'dry')->status_is (502)
+    ->json_is ('/error' =>
+      "Unable to back up the calibration, so it wasn't changed: Syntax error");
+  request ($operator, $token, 'EC', 'start')->status_is (200)
+    ->json_is ('/status' => '0', 'a change whose backup failed is not made');
+  request ($operator, $token, 'EC', 'finish')->status_is (200);
+
+  request ($operator, $token, 'Light', 'start')->status_is (200);
+  request ($operator, $token, 'Light', 'step', point => 'single')
+    ->status_is (200, 'a device that cannot export is changed without one')
+    ->json_is ('/backups' => []);
+  request ($operator, $token, 'Light', 'restore', backup => $first)
+    ->status_is (400)->json_is ('/error' =>
+      "Light can't export its calibration, so it can't be restored");
+  request ($operator, $token, 'Light', 'finish')->status_is (200);
+
+  my @outcomes;
+  Mojo::Promise->all_settled (
+    $manager->backupCalibration ('Light', 'jason', 'single'),
+    $manager->restoreCalibration ('pH', '../calibration/2020-01-01T00-00-00')
+  )->then (sub { @outcomes = map { $_->{reason}[0] } @_ })->wait;
+  is_deeply (\@outcomes, [
+    "Device Light can't export its calibration",
+    'There is no backup ../calibration/2020-01-01T00-00-00 of device pH'
+  ], 'the device manager checks them too, and the name of a backup');
+  my @names;
+  Mojo::Promise->all (map {
+    $manager->backupCalibration ('pH', 'jason', "test $_")
+  } 1, 2)->then (sub { @names = map { $_->[0] } @_ })->wait;
+  isnt ($names[0], $names[1], 'two backups in the same second are both kept');
+
+  my @log = @{control_log ()};
+  is_deeply ([grep { !/\tlogin\t/ } @log], [
+    "jason\tcalibrate\tpH: started",
+    "jason\tcalibrate\tpH mid 7.00: calibrated",
+    "jason\tcalibrate\tpH high 10: calibrated",
+    "jason\tcalibrate\tpH restore $first: restored",
+    "jason\tcalibrate\tpH restore 2020-01-01T00-00-00: restored",
+    "jason\tcalibrate\tpH: finished",
+    "jason\tcalibrate\tEC: started",
+    "jason\tcalibrate\tEC dry: Unable to back up the calibration, so it wasn't changed: Syntax error",
+    "jason\tcalibrate\tEC: started",
+    "jason\tcalibrate\tEC: finished",
+    "jason\tcalibrate\tLight: started",
+    "jason\tcalibrate\tLight single: calibrated",
     "jason\tcalibrate\tLight: finished"
   ], 'the control log');
 };
