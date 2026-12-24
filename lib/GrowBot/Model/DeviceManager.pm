@@ -157,7 +157,6 @@ use strict;
 use warnings;
 use utf8;
 use parent 'Mojo::EventEmitter';
-use open qw (:std :utf8);
 use Mojo::IOLoop;
 use Mojo::IOLoop::Stream;
 use Mojo::IOLoop::Subprocess;
@@ -1214,7 +1213,7 @@ $_deviceMeasure = sub {
   foreach my $type (sort keys %{$measure}) {
     # Append the measurement to the current day's file.
     my $dayfile = sprintf "%s/%s-%s.txt", $folder, $type, $now->date;
-    open my $dayfh, '>>', $dayfile
+    open my $dayfh, '>>:encoding(UTF-8)', $dayfile
       or do { warn "Can't output sensor data: $!\n"; next };
     printf $dayfh "%s\t%s\t%s\n",
       $now->rfc3339, $measure->{$type}{value}, $measure->{$type}{unit};
@@ -1223,7 +1222,7 @@ $_deviceMeasure = sub {
     # temp-file-and-rename to prevent the web layer from ever
     # reading a partially written file.
     my $recentfile = sprintf "%s/%s.txt", $folder, $type;
-    open my $recentfh, '>', $recentfile . ".tmp"
+    open my $recentfh, '>:encoding(UTF-8)', $recentfile . ".tmp"
       or do { warn "Can't output sensor data: $!\n"; next };
     printf $recentfh "%s\t%s\t%s\n",
       $now->rfc3339, $measure->{$type}{value}, $measure->{$type}{unit};
@@ -1304,7 +1303,7 @@ $_deviceHistoryPlot = sub {
     );
     my $file = sprintf "%s/%s-history", $folder, $type;
     # Write the svg data to a temporary file.
-    open my $fh, '>', $file . ".tmp" or warn "Can't output sensor data: $!\n";
+    open my $fh, '>:encoding(UTF-8)', $file . ".tmp" or warn "Can't output sensor data: $!\n";
     print $fh $painter->paint;
     $fh->close;
     # Rename the temporary file.
@@ -1369,7 +1368,7 @@ $_deviceGaugePlot = sub {
     );
     my $file = sprintf "%s/%s-gauge", $folder, $type;
     # Write the svg data to a temporary file.
-    open my $fh, '>', $file . ".tmp" or warn "Can't output sensor data: $!\n";
+    open my $fh, '>:encoding(UTF-8)', $file . ".tmp" or warn "Can't output sensor data: $!\n";
     print $fh $painter->paint;
     $fh->close;
     # Rename the temporary file.
@@ -2018,7 +2017,7 @@ $_latestLine = sub {
   my ($device, $type) = @_;
   my $file = sprintf "%s/%s/%s.txt", $self->{settings}->dataFolder, $device, $type;
   # There is no file until the first reading.
-  open my $fh, '<', $file or return;
+  open my $fh, '<:encoding(UTF-8)', $file or return;
   my $line = <$fh>;
   $fh->close;
   return unless (defined $line && $line =~ /\S/);
