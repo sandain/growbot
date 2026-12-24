@@ -71,13 +71,7 @@ package GrowBot::Controller::Dashboard;
 
 use Mojo::Base 'Mojolicious::Controller';
 
-=head2 Actions
-
-=head3 index
-
-  Renders the dashboard.
-
-=cut
+## Public methods.
 
 sub index {
   my $self = shift;
