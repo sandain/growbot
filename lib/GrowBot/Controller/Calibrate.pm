@@ -241,7 +241,6 @@ sub finish {
 
 ## Private methods.
 
-# _fail
 # Answer with an error, in JSON.
 $_fail = sub {
   my $self = shift;
@@ -249,14 +248,12 @@ $_fail = sub {
   $self->render (json => { error => $error }, status => $status);
 };
 
-# _user
 # The user making the request, for the session and the control log.
 $_user = sub {
   my $self = shift;
   return $self->current_user // 'anonymous';
 };
 
-# _calibrate
 # The Calibrate action of the device in the URL. Answers 404, and returns
 # undef, if it isn't calibrated on this page.
 $_calibrate = sub {
@@ -267,7 +264,6 @@ $_calibrate = sub {
   return $calibrate;
 };
 
-# _tokenOk
 # Whether the request has the page's form token. Answers 403, and returns
 # false, if it doesn't: it came from another site, or an earlier session.
 $_tokenOk = sub {
@@ -279,7 +275,6 @@ $_tokenOk = sub {
   return 0;
 };
 
-# _session
 # The calibration session of a device, as { user, until }, or undef if there
 # is none, or it has lapsed.
 $_session = sub {
@@ -292,7 +287,6 @@ $_session = sub {
   return;
 };
 
-# _hasSession
 # Whether the user has the device's session. Answers 409, and returns false,
 # if not.
 $_hasSession = sub {
@@ -306,7 +300,6 @@ $_hasSession = sub {
   return 0;
 };
 
-# _extend
 # Count the session's time again from now, here and in the device process.
 # Returns a promise.
 $_extend = sub {
@@ -318,7 +311,6 @@ $_extend = sub {
   return $self->app->device_manager->calibrating ($device, SESSION_SECONDS);
 };
 
-# _status
 # A promise of the device's calibration status, or of undef for a device that
 # has none.
 $_status = sub {
