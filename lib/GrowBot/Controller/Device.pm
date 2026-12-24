@@ -97,39 +97,11 @@ use Mojo::Base 'Mojolicious::Controller';
 use constant DEFAULT_DAYS => 1;
 use constant MAX_DAYS => 31;
 
-# Whether the URL names a configured device and, if it names a measurement,
-# one the device has.
-my $_known = sub {
-  my $self = shift;
-  my $name = $self->stash ('name');
-  my $type = $self->stash ('type');
-  my $devices = $self->gb_config->{Devices};
-  return 0 unless (exists $devices->{$name});
-  return 1 unless (defined $type);
-  return defined $devices->{$name}{Actions}{Measure}{Type}{$type};
-};
+# Private methods. Defined below.
+my $_known;
+my $_plot;
 
-# Stash the SVG plot drawn by the given helper, current or history, when the
-# format is svg.  Returns false if the plot hasn't been drawn yet.
-my $_plot = sub {
-  my $self = shift;
-  my ($helper) = @_;
-  return 1 unless ($self->stash ('format') eq 'svg');
-  my $svg = $self->helpers->$helper (
-    $self->stash ('name'), $self->stash ('type'), 'svg', 0
-  );
-  return 0 unless (defined $svg);
-  $self->stash (svg => $svg);
-  return 1;
-};
-
-=head2 Actions
-
-=head3 show
-
-  Renders the device page.
-
-=cut
+## Public methods.
 
 sub show {
   my $self = shift;
@@ -137,23 +109,11 @@ sub show {
   $self->render (template => 'device');
 }
 
-=head3 current
-
-  Renders the current status of the device.
-
-=cut
-
 sub current {
   my $self = shift;
   return $self->reply->not_found unless ($self->$_known);
   $self->render (template => 'device_current');
 }
-
-=head3 current_type
-
-  Renders the current status of the device action type.
-
-=cut
 
 sub current_type {
   my $self = shift;
@@ -162,23 +122,11 @@ sub current_type {
   $self->render (template => 'device_current_type');
 }
 
-=head3 history
-
-  Renders the history for the device.
-
-=cut
-
 sub history {
   my $self = shift;
   return $self->reply->not_found unless ($self->$_known);
   $self->render (template => 'device_history');
 }
-
-=head3 history_type
-
-  Renders the history for the device action type.
-
-=cut
 
 sub history_type {
   my $self = shift;
@@ -196,5 +144,33 @@ sub history_type {
   }
   $self->render (template => 'device_history_type');
 }
+
+## Private methods.
+
+# Whether the URL names a configured device and, if it names a measurement,
+# one the device has.
+$_known = sub {
+  my $self = shift;
+  my $name = $self->stash ('name');
+  my $type = $self->stash ('type');
+  my $devices = $self->gb_config->{Devices};
+  return 0 unless (exists $devices->{$name});
+  return 1 unless (defined $type);
+  return defined $devices->{$name}{Actions}{Measure}{Type}{$type};
+};
+
+# Stash the SVG plot drawn by the given helper, current or history, when the
+# format is svg.  Returns false if the plot hasn't been drawn yet.
+$_plot = sub {
+  my $self = shift;
+  my ($helper) = @_;
+  return 1 unless ($self->stash ('format') eq 'svg');
+  my $svg = $self->helpers->$helper (
+    $self->stash ('name'), $self->stash ('type'), 'svg', 0
+  );
+  return 0 unless (defined $svg);
+  $self->stash (svg => $svg);
+  return 1;
+};
 
 1;
