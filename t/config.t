@@ -285,6 +285,8 @@ subtest 'device types' => sub {
     } keys %{$device->{Actions}{Measure}{Type}};
     is_deeply (\%settings, $measurements, "$type: the measurement types");
     is_deeply ($device->{Dashboard}, $dashboard, "$type: the dashboard");
+    is_deeply ($device->{DefaultActions}, [qw (Measure HistoryPlot GaugePlot)],
+      "$type: measured and plotted on a schedule");
   }
 };
 
