@@ -83,6 +83,8 @@
   }
 
   // The points of the chosen mode, in its order; without modes, all of them.
+  // A mode may be chosen before or during a session, which starts again at
+  // its first point.
   function chooseSteps() {
     if (!modeSelect) {
       steps = points;
@@ -115,9 +117,6 @@
     finishButton.disabled = !on;
     if (clearButton) {
       clearButton.disabled = !on;
-    }
-    if (modeSelect) {
-      modeSelect.disabled = !on;
     }
     showSteps();
     if (on) {

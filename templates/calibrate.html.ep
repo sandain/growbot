@@ -18,7 +18,7 @@
         % }
       </div>
       % if (defined $modes) {
-      <select id="calibration-mode" class="form-select w-auto mb-3" disabled>
+      <select id="calibration-mode" class="form-select w-auto mb-3">
         <option value="" selected>Mode</option>
         % foreach my $mode (sort keys %{$modes}) {
         <option value="<%= $mode %>" data-points="<%= join ' ', @{$modes->{$mode}} %>"><%= $mode %></option>
