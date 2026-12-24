@@ -261,14 +261,7 @@ sub start {
 
 ## Private methods.
 
-=head2 Private Methods
-
-=head3 _registerHelpers
-
-  Register Mojolicious helpers used by templates.
-
-=cut
-
+# Register Mojolicious helpers used by templates.
 $_registerHelpers = sub {
   my $self = shift;
   my $cfg = $self->settings;
@@ -581,12 +574,7 @@ $_registerHelpers = sub {
   });
 };
 
-=head3 _registerRoutes
-
-  Set up the application routes.
-
-=cut
-
+# Set up the application routes.
 $_registerRoutes = sub {
   my $self = shift;
   my $r = $self->routes;
