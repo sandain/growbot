@@ -9,7 +9,7 @@ Device::Bosch280 - Driver for Bosch BMP280 and BME280 environmental sensors.
   use strict;
   use warnings;
   use utf8;
-  use v5.14;
+  use v5.10.1;
 
   use Device::Bosch280 qw (
     BOSCH280_SENSOR_BME280
@@ -198,7 +198,7 @@ Get or set the configuration of the device.
 
 =head1 DEPENDENCIES
 
-Device::Bosch280 requires Perl version 5.14 or later.
+Device::Bosch280 requires Perl version 5.10.1 or later.
 
 =head1 FEEDBACK
 
@@ -246,7 +246,7 @@ package Device::Bosch280;
 use strict;
 use warnings;
 use utf8;
-use v5.14;
+use v5.10.1;
 
 use Device::I2C;
 use IO::File;
@@ -410,7 +410,7 @@ sub new {
   # Make sure the parameters are valid.
   die "Invalid I2C device path: $i2c"
     unless -e $i2c && -c $i2c;
-  # The address may be a number (e.g. 0x77) or a hexadecimal string (e.g. '0x77').
+  # The address may be a number (0x77) or a hexadecimal string ('0x77').
   # The BME280 and BMP280 respond at 0x76 (SDO to GND) or 0x77 (SDO to VDDIO).
   # Any non-reserved 7-bit address (0x08 to 0x77) is accepted so the device can
   # be used behind an I2C address translator.
