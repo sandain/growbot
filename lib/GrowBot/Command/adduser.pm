@@ -25,11 +25,6 @@ GrowBot::Command::adduser is the C<adduser> command of GrowBot, which keeps
 the users with L<GrowBot::Model::Users>. When standard input isn't a
 terminal, such as a pipe, the password is read from it as it comes.
 
-=head1 DEPENDENCIES
-
-GrowBot::Command::adduser requires Perl version 5.14 or later, and
-Mojolicious.
-
 =head1 FEEDBACK
 
 =head2 Reporting Bugs
