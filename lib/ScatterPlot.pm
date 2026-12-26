@@ -31,7 +31,7 @@ Closes the ScatterPlot input/output.
 
 =head1 DEPENDENCIES
 
-Device requires Perl version 5.14 or later.
+ScatterPlot requires Perl version 5.10 or later.
 
 =head1 FEEDBACK
 
@@ -76,7 +76,7 @@ Jason M. Wood L<sandain@hotmail.com|mailto:sandain@hotmail.com>
 
 package ScatterPlot;
 
-use v5.14;
+use v5.10;
 use strict;
 use warnings;
 use utf8;
