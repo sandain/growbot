@@ -56,4 +56,5 @@
       <p>This device can't export its calibration, so a change can't be undone.</p>
       % }
     </div>
+    <script src="/assets/request.js"></script>
     <script src="/assets/calibrate.js"></script>

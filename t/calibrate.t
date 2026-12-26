@@ -184,6 +184,7 @@ subtest 'the page' => sub {
   my $operator = login (client (), 'jason');
   $operator->get_ok ('/device/pH/calibrate')->status_is (200)
     ->text_is (h1 => 'Calibrate pH')
+    ->element_exists ('script[src="/assets/request.js"]')
     ->element_exists ('script[src="/assets/calibrate.js"]')
     ->element_exists ('#calibration-clear')
     ->element_exists_not ('#calibration-mode', 'one mode needs no choice');

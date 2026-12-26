@@ -126,10 +126,7 @@ use Mojo::Promise;
 use constant SESSION_SECONDS => 900;
 
 # Private methods. Defined below.
-my $_fail;
-my $_user;
 my $_calibrate;
-my $_tokenOk;
 my $_session;
 my $_hasSession;
 my $_extend;
@@ -156,12 +153,13 @@ sub show {
 sub start {
   my $self = shift;
   my $calibrate = $self->$_calibrate or return;
-  return unless ($self->$_tokenOk);
   my $device = $self->stash ('name');
-  my $user = $self->$_user;
+  return unless ($self->check_form_token ('calibrate', $device));
+  my $user = $self->acting_user;
   my $session = $self->$_session ($device);
-  return $self->$_fail (409, "$device is being calibrated by $session->{user}")
-    if (defined $session && $session->{user} ne $user);
+  return $self->json_error (409,
+    "$device is being calibrated by $session->{user}"
+  ) if (defined $session && $session->{user} ne $user);
   $self->render_later;
   $self->$_extend ($device)->then (sub {
     $self->control_log ($user, 'calibrate', "$device: started");
@@ -176,15 +174,15 @@ sub start {
     # Not started, so another operator may start.
     delete $self->app->calibrations->{$device} unless (defined $session);
     $self->control_log ($user, 'calibrate', "$device: $error");
-    $self->$_fail (502, $error);
+    $self->json_error (502, $error);
   });
 }
 
 sub step {
   my $self = shift;
   my $calibrate = $self->$_calibrate or return;
-  return unless ($self->$_tokenOk);
   my $device = $self->stash ('name');
+  return unless ($self->check_form_token ('calibrate', $device));
   return unless ($self->$_hasSession ($device));
   my $point = $self->param ('point') // '';
   my @args;
@@ -193,18 +191,18 @@ sub step {
   }
   else {
     my ($found) = grep { $_->{Arg} eq $point } @{$calibrate->{Points}};
-    return $self->$_fail (400, "$device has no calibration point '$point'")
+    return $self->json_error (400, "$device has no calibration point '$point'")
       unless (defined $found);
     @args = ($point);
     # The driver checks the value itself.
     if (exists $found->{Value}) {
       my $value = $self->param ('value') // '';
-      return $self->$_fail (400, "The $point point needs a value")
+      return $self->json_error (400, "The $point point needs a value")
         unless (length $value);
       push @args, $value;
     }
   }
-  my $user = $self->$_user;
+  my $user = $self->acting_user;
   my $done = $point eq 'clear' ? 'cleared' : 'calibrated';
   my ($logged, @result);
   $self->render_later;
@@ -227,24 +225,24 @@ sub step {
     my ($error) = @_;
     $self->control_log ($user, 'calibrate', "$device @args: $error")
       unless ($logged);
-    $self->$_fail (502, $error);
+    $self->json_error (502, $error);
   });
 }
 
 sub restore {
   my $self = shift;
   my $calibrate = $self->$_calibrate or return;
-  return unless ($self->$_tokenOk);
   my $device = $self->stash ('name');
+  return unless ($self->check_form_token ('calibrate', $device));
   my $dm = $self->app->device_manager;
-  return $self->$_fail (400,
+  return $self->json_error (400,
     "$device can't export its calibration, so it can't be restored"
   ) unless ($dm->canBackupCalibration ($device));
   return unless ($self->$_hasSession ($device));
   my $backup = $self->param ('backup') // '';
-  return $self->$_fail (404, "There is no backup $backup of $device")
+  return $self->json_error (404, "There is no backup $backup of $device")
     unless (grep { $_->{name} eq $backup } $dm->calibrationBackups ($device));
-  my $user = $self->$_user;
+  my $user = $self->acting_user;
   my ($logged, @result);
   $self->render_later;
   $self->$_extend ($device)->then (sub {
@@ -268,15 +266,15 @@ sub restore {
     my ($error) = @_;
     $self->control_log ($user, 'calibrate', "$device restore $backup: $error")
       unless ($logged);
-    $self->$_fail (502, $error);
+    $self->json_error (502, $error);
   });
 }
 
 sub reading {
   my $self = shift;
   $self->$_calibrate or return;
-  return unless ($self->$_tokenOk);
   my $device = $self->stash ('name');
+  return unless ($self->check_form_token ('calibrate', $device));
   return unless ($self->$_hasSession ($device));
   $self->render_later;
   $self->$_extend ($device)->then (sub {
@@ -286,17 +284,17 @@ sub reading {
     $self->render (json => { reading => $reading });
   })->catch (sub {
     my ($error) = @_;
-    $self->$_fail (502, $error);
+    $self->json_error (502, $error);
   });
 }
 
 sub finish {
   my $self = shift;
   $self->$_calibrate or return;
-  return unless ($self->$_tokenOk);
   my $device = $self->stash ('name');
+  return unless ($self->check_form_token ('calibrate', $device));
   return unless ($self->$_hasSession ($device));
-  my $user = $self->$_user;
+  my $user = $self->acting_user;
   delete $self->app->calibrations->{$device};
   $self->render_later;
   $self->app->device_manager->calibrating ($device, 0)->then (sub {
@@ -305,44 +303,20 @@ sub finish {
   })->catch (sub {
     my ($error) = @_;
     $self->control_log ($user, 'calibrate', "$device: $error");
-    $self->$_fail (502, $error);
+    $self->json_error (502, $error);
   });
 }
 
 ## Private methods.
-
-# Answer with an error, in JSON.
-$_fail = sub {
-  my $self = shift;
-  my ($status, $error) = @_;
-  $self->render (json => { error => $error }, status => $status);
-};
-
-# The user making the request, for the session and the control log.
-$_user = sub {
-  my $self = shift;
-  return $self->current_user // 'anonymous';
-};
 
 # The Calibrate action of the device in the URL. Answers 404, and returns
 # undef, if it isn't calibrated on this page.
 $_calibrate = sub {
   my $self = shift;
   my $calibrate = $self->calibration ($self->stash ('name'));
-  $self->$_fail (404, 'There is no device ' . $self->stash ('name') .
+  $self->json_error (404, 'There is no device ' . $self->stash ('name') .
     ' to calibrate here') unless (defined $calibrate);
   return $calibrate;
-};
-
-# Whether the request has the page's form token. Answers 403, and returns
-# false, if it doesn't: it came from another site, or an earlier session.
-$_tokenOk = sub {
-  my $self = shift;
-  return 1 unless ($self->validation->csrf_protect->has_error ('csrf_token'));
-  $self->control_log ($self->$_user, 'calibrate',
-    $self->stash ('name') . ': refused: the page had expired');
-  $self->$_fail (403, 'The page had expired. Please reload it.');
-  return 0;
 };
 
 # The calibration session of a device, as { user, until }, or undef if there
@@ -363,8 +337,8 @@ $_hasSession = sub {
   my $self = shift;
   my ($device) = @_;
   my $session = $self->$_session ($device);
-  return 1 if (defined $session && $session->{user} eq $self->$_user);
-  $self->$_fail (409, defined $session
+  return 1 if (defined $session && $session->{user} eq $self->acting_user);
+  $self->json_error (409, defined $session
     ? "$device is being calibrated by $session->{user}"
     : "Start calibrating $device first");
   return 0;
@@ -376,7 +350,7 @@ $_extend = sub {
   my $self = shift;
   my ($device) = @_;
   $self->app->calibrations->{$device} = {
-    user => $self->$_user, until => time + SESSION_SECONDS
+    user => $self->acting_user, until => time + SESSION_SECONDS
   };
   return $self->app->device_manager->calibrating ($device, SESSION_SECONDS);
 };
@@ -398,7 +372,8 @@ $_backup = sub {
   my ($device, $change) = @_;
   my $dm = $self->app->device_manager;
   return Mojo::Promise->resolve unless ($dm->canBackupCalibration ($device));
-  return $dm->backupCalibration ($device, $self->$_user, $change)->catch (sub {
+  my $backup = $dm->backupCalibration ($device, $self->acting_user, $change);
+  return $backup->catch (sub {
     my ($error) = @_;
     return Mojo::Promise->reject (
       "Unable to back up the calibration, so it wasn't changed: $error"

@@ -104,7 +104,6 @@ use constant NEEDS_HTTPS =>
 my $_next;
 my $_givenName;
 my $_needsHTTPS;
-my $_leavingName;
 
 ## Public methods.
 
@@ -186,13 +185,13 @@ sub login {
 sub logout {
   my $self = shift;
   if ($self->validation->csrf_protect->has_error ('csrf_token')) {
-    $self->control_log ($self->$_leavingName, 'logout', 'refused: the page had expired');
+    $self->control_log ($self->acting_user, 'logout', 'refused: the page had expired');
     return $self->render (
       text => "The page had expired. Please try again.\n", format => 'txt',
       status => 403
     );
   }
-  $self->control_log ($self->$_leavingName, 'logout', 'logged out');
+  $self->control_log ($self->acting_user, 'logout', 'logged out');
   $self->session (expires => 1);
   $self->redirect_to ('/');
 }
@@ -221,12 +220,6 @@ $_givenName = sub {
 $_needsHTTPS = sub {
   my $self = shift;
   return $self->app->settings->requireHTTPS && !$self->req->is_secure;
-};
-
-# Who is logging out, for the control log.
-$_leavingName = sub {
-  my $self = shift;
-  return $self->current_user // 'anonymous';
 };
 
 1;

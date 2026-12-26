@@ -38,29 +38,9 @@
   // doesn't carry on into the next.
   let session = 0;
 
-  // Send a request, with the form token, and return its answer. An error
-  // carries the HTTP status. A refusal of the role check is text, not JSON.
-  async function send(request, fields) {
-    const response = await fetch(base + request, {
-      method: 'POST',
-      headers: { 'X-CSRF-Token': token },
-      body: new URLSearchParams(fields || {}),
-      credentials: 'same-origin'
-    });
-    const text = await response.text();
-    let answer;
-    try {
-      answer = JSON.parse(text);
-    }
-    catch (e) {
-      answer = { error: text.trim() || response.statusText };
-    }
-    if (!response.ok) {
-      const error = new Error(answer.error || response.statusText);
-      error.status = response.status;
-      throw error;
-    }
-    return answer;
+  // Send one of the page's requests, and return its answer (request.js).
+  function send(request, fields) {
+    return sendRequest(base + request, token, fields);
   }
 
   function showError(error) {

@@ -361,6 +361,35 @@ $_registerHelpers = sub {
     close $fh;
   });
 
+  # Helper: acting_user
+  # Return the name of the user making the request, for the control log: the
+  # user who is logged in, or anonymous.
+  $self->helper ('acting_user' => sub {
+    my ($c) = @_;
+    return $c->current_user // 'anonymous';
+  });
+
+  # Helper: json_error
+  # Answer a page's request with the given status and error, in JSON.
+  $self->helper ('json_error' => sub {
+    my ($c, $status, $error) = @_;
+    $c->render (json => { error => $error }, status => $status);
+  });
+
+  # Helper: check_form_token
+  # Return true if a page's request has the page's form token, in the
+  # X-CSRF-Token header or the csrf_token field. Otherwise it came from
+  # another site, or an earlier session: write it to the control log under
+  # the given action and subject, answer 403 in JSON, and return false.
+  $self->helper ('check_form_token' => sub {
+    my ($c, $action, $subject) = @_;
+    return 1 unless ($c->validation->csrf_protect->has_error ('csrf_token'));
+    $c->control_log ($c->acting_user, $action,
+      "$subject: refused: the page had expired");
+    $c->json_error (403, 'The page had expired. Please reload it.');
+    return 0;
+  });
+
   # Helper: gb_config
   # Return the configuration of the devices and rules, as the device manager
   # loaded it.
