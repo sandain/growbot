@@ -9,7 +9,7 @@ UnitConversion - Convert values between units of measurement.
   use strict;
   use warnings;
   use utf8;
-  use v5.14;
+  use v5.8.3;
 
   use UnitConversion qw (convert CELSIUS FAHRENHEIT);
 
@@ -201,7 +201,7 @@ C<PERCENT> (%), C<PARTSPERTHOUSAND> (ppt), C<PARTSPERMILLION> (ppm)
 
 =head1 DEPENDENCIES
 
-UnitConversion requires Perl version 5.14 or later.
+UnitConversion requires Perl version 5.8.3 or later.
 
 =head1 FEEDBACK
 
@@ -246,7 +246,7 @@ Jason M. Wood L<sandain@hotmail.com|mailto:sandain@hotmail.com>
 
 package UnitConversion;
 
-use v5.14;
+use v5.8.3;
 use strict;
 use warnings;
 use utf8;

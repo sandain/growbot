@@ -28,7 +28,7 @@ Paints the GaugePlot and returns it as SVG.
 
 =head1 DEPENDENCIES
 
-GaugePlot requires Perl version 5.14 or later.
+GaugePlot requires Perl version 5.8.3 or later.
 
 =head1 FEEDBACK
 
@@ -73,7 +73,7 @@ Jason M. Wood L<sandain@hotmail.com|mailto:sandain@hotmail.com>
 
 package GaugePlot;
 
-use v5.14;
+use v5.8.3;
 use strict;
 use warnings;
 use utf8;
