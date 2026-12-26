@@ -37,11 +37,6 @@ Logs out, then goes to the dashboard. Each try is written to the control log.
 
 =back
 
-=head1 DEPENDENCIES
-
-GrowBot::Controller::Login requires Perl version 5.14 or later, in addition
-to Mojolicious.
-
 =head1 FEEDBACK
 
 =head2 Reporting Bugs

@@ -17,10 +17,6 @@ secure, so that the browser never sends it over plain HTTP, when the request
 arrived over HTTPS. Mojolicious marks it secure for every request, or for
 none, and GrowBot may be reached both ways.
 
-=head1 DEPENDENCIES
-
-GrowBot::Sessions requires Perl version 5.14 or later, and Mojolicious.
-
 =head1 FEEDBACK
 
 =head2 Reporting Bugs

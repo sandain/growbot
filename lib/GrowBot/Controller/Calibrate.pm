@@ -72,11 +72,6 @@ Ends the calibration session, so the readings are saved again.
 
 =back
 
-=head1 DEPENDENCIES
-
-GrowBot::Controller::Calibrate requires Perl version 5.14 or later, in
-addition to Mojolicious.
-
 =head1 FEEDBACK
 
 =head2 Reporting Bugs

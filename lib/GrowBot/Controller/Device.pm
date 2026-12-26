@@ -43,11 +43,6 @@ default, and at most 31.
 
 =back
 
-=head1 DEPENDENCIES
-
-GrowBot::Controller::Device requires Perl version 5.14 or later, in addition
-to Mojolicious.
-
 =head1 FEEDBACK
 
 =head2 Reporting Bugs

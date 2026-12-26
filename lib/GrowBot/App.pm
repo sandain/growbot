@@ -36,10 +36,6 @@ command returns when it gets SIGINT or SIGTERM.
 
 =back
 
-=head1 DEPENDENCIES
-
-GrowBot::App requires Perl version 5.14 or later, in addition to Mojolicious.
-
 =head1 FEEDBACK
 
 =head2 Reporting Bugs

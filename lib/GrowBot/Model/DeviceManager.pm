@@ -153,10 +153,6 @@ the others still get the reading.
 
 =back
 
-=head1 DEPENDENCIES
-
-GrowBot::Model::DeviceManager requires Perl version 5.14 or later.
-
 =head1 FEEDBACK
 
 =head2 Reporting Bugs
@@ -200,7 +196,6 @@ Jason M. Wood L<sandain@hotmail.com|mailto:sandain@hotmail.com>
 
 package GrowBot::Model::DeviceManager;
 
-use v5.14;
 use strict;
 use warnings;
 use utf8;

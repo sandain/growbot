@@ -67,10 +67,6 @@ checks it.
 
 =back
 
-=head1 DEPENDENCIES
-
-GrowBot::Config requires Perl version 5.14 or later, and Mojolicious.
-
 =head1 FEEDBACK
 
 =head2 Reporting Bugs
@@ -114,7 +110,6 @@ Jason M. Wood L<sandain@hotmail.com|mailto:sandain@hotmail.com>
 
 package GrowBot::Config;
 
-use v5.14;
 use strict;
 use warnings;
 use utf8;
