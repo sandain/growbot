@@ -9,7 +9,7 @@ Device::lm_sensors - Driver for sensors supported by lm-sensors.
   use strict;
   use warnings;
   use utf8;
-  use v5.14;
+  use v5.16;
 
   use Device::lm_sensors;
 
@@ -58,7 +58,7 @@ Get a measurement from the device.
 
 =head1 DEPENDENCIES
 
-Device::lm_sensors requires Perl version 5.14 or later, lm-sensors version
+Device::lm_sensors requires Perl version 5.16 or later, lm-sensors version
 3.6.0 or later, and Mojo::JSON (or any other JSON::XS compatible parser).
 
 =head1 FEEDBACK
@@ -108,7 +108,7 @@ use strict;
 use warnings;
 use utf8;
 use version;
-use v5.14;
+use v5.16;
 use Mojo::JSON qw(decode_json);
 
 my $DEFAULT_BIN = '/usr/bin/sensors';
