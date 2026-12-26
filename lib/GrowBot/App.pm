@@ -78,7 +78,7 @@ Email sandain@hotmail.com
 
 package GrowBot::App;
 
-use Mojo::Base 'Mojolicious', -signatures;
+use Mojo::Base 'Mojolicious';
 use Mojo::File qw (path);
 use Mojo::JSON qw (to_json);
 use Mojo::Util qw (network_contains secure_compare);
