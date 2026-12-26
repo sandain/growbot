@@ -1057,6 +1057,7 @@ my $_loadResponse;
 my $_executeAction;
 my $_request;
 my $_recordDose;
+my $_sumDoses;
 my $_receiveMessage;
 my $_deviceStopped;
 my $_spawnDeviceProcess;
@@ -2012,15 +2013,7 @@ $_recordDose = sub {
   my $now = time;
   if (defined $limits->{Day}) {
     seek $fh, 0, 0;
-    my $dosed = 0;
-    while (my $line = <$fh>) {
-      # The time in seconds comes first, so that a long record is quick to sum.
-      my ($epoch, undef, $dose) = split /\t/, $line;
-      $dosed += $dose if (
-        looks_like_number ($epoch) && $epoch > $now - 24 * 60 * 60 &&
-        defined $dose && looks_like_number ($dose)
-      );
-    }
+    my $dosed = $self->$_sumDoses ($fh, $now);
     # Within a millionth of a mL, so that adding up fractions can't refuse the
     # dose that reaches the limit exactly.
     if ($dosed + $volume > $limits->{Day} + 1e-6) {
@@ -2035,6 +2028,23 @@ $_recordDose = sub {
   );
   print $fh join ("\t", $now, $time->rfc3339, $volume, "$command @args"), "\n";
   $fh->close or die "Unable to record the dose in $file: $!\n";
+};
+
+# Sum the volumes in a dose record, read from where it is, of the 24 hours
+# before the given time.
+$_sumDoses = sub {
+  my $self = shift;
+  my ($fh, $now) = @_;
+  my $dosed = 0;
+  while (my $line = <$fh>) {
+    # The time in seconds comes first, so that a long record is quick to sum.
+    my ($epoch, undef, $dose) = split /\t/, $line;
+    $dosed += $dose if (
+      looks_like_number ($epoch) && $epoch > $now - 24 * 60 * 60 &&
+      defined $dose && looks_like_number ($dose)
+    );
+  }
+  return $dosed;
 };
 
 # Handle a message from a device process. Called from within the main process.
