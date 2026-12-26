@@ -407,6 +407,40 @@ subtest 'measurement settings' => sub {
   }
 };
 
+subtest 'dose limits' => sub {
+  # The name of each case, the device type, its Limits, the limits loaded,
+  # and the warnings.
+  my @cases = (
+    [ 'both limits', 'EZO_PMP', { Dose => 5, Day => 20 },
+      { Dose => 5, Day => 20 }, [] ],
+    [ 'the large pump', 'EZO_PMPL', { Dose => 50, Day => 200 },
+      { Dose => 50, Day => 200 }, [] ],
+    [ 'no limits', 'EZO_PMP', undef, {}, [] ],
+    [ 'only a dose limit', 'EZO_PMP', { Dose => 5 }, { Dose => 5 }, [] ],
+    [ 'only a day limit', 'EZO_PMP', { Day => 20 }, { Day => 20 }, [] ],
+    [ 'limits that are not numbers above 0', 'EZO_PMP',
+      { Dose => 0, Day => 'lots' }, {},
+      [ "Device Pump: limit Day is not a number above 0, ignored\n",
+        "Device Pump: limit Dose is not a number above 0, ignored\n" ] ],
+    [ 'an unknown limit', 'EZO_PMP', { Dose => 5, Day => 20, Week => 100 },
+      { Dose => 5, Day => 20 },
+      [ "Device Pump: unknown limit Week, ignored\n" ] ],
+    [ 'limits that are not an object', 'EZO_PMP', [5, 20], {},
+      [ "Device Pump: Limits is not an object, ignored\n" ] ],
+    [ 'a device that cannot dispense', 'EZO_PH', { Dose => 5, Day => 20 },
+      undef, [ "Device Pump can't dispense, Limits ignored\n" ] ],
+    [ 'nor has limits', 'EZO_PH', undef, undef, [] ]
+  );
+  foreach my $case (@cases) {
+    my ($name, $type, $limits, $expected, $warnings) = @{$case};
+    my ($manager, @warnings) = manager ({ Devices => { Pump => {
+      Type => $type, (defined $limits ? (Limits => $limits) : ())
+    } } });
+    is_deeply (device ($manager, 'Pump')->{Limits}, $expected, $name);
+    is_deeply (\@warnings, $warnings, "$name: the warnings");
+  }
+};
+
 subtest 'rules' => sub {
   my $devices = {
     Tank => { Type => 'EZO_PH', Measurements => { ph => { WarningMinimum => 5.8 } } },

@@ -409,6 +409,134 @@ subtest 'the command method' => sub {
     ['Device pH is not running'], 'and refuses new ones');
 };
 
+subtest 'dose limits' => sub {
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  # Like Pump, each answers D,? with the commands it was sent before it.
+  foreach my $address (0x69, 0x6a, 0x6b) {
+    my $fake;
+    $fake = Device::I2C->add ($address, FakeEZO->new (model => 'PMP',
+      replies => {
+        'O,?' => '?O,V,TV,ATV',
+        'R'   => '0.00,0.00,0.00',
+        'D,?' => sub {
+          my @sent = grep { !/^(?:I|D,\?|O,\?|R)$/ } $fake->commands;
+          return '?D,' . join (' ', map { tr/,/:/r } @sent) . ',0';
+        }
+      }
+    ));
+  }
+  my $devices = {
+    Pump  => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x67],
+      Limits => { Dose => 25, Day => 100 } },
+    Free  => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x69] },
+    Small => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x6a],
+      Limits => { Dose => 5 } },
+    Daily => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x6b],
+      Limits => { Day => 10 } }
+  };
+  $manager = manager ($devices);
+  is_deeply (\@warnings, [], 'limits are optional');
+  # A dose from more than a day ago doesn't count.
+  my $record = path ("$dir/data/Pump")->make_path->child ('doses.log');
+  $record->spew (
+    join ("\t", time - 25 * 60 * 60, 'yesterday', 100, 'Dispense 100') . "\n"
+  );
+  $manager->start;
+  untilReady ($manager, qw (Pump Free Small Daily));
+  # A dose that is sent answers with a list; one that is refused, its error.
+  my $sent = sub { map { ref $_ ? 'sent' : $_ } outcomes (@_) };
+  my $noEnd = sub {
+    "Device $_[0] can't dispense without an end, as its limits can't be " .
+      'checked'
+  };
+
+  my $dose = "Device Pump can't dispense 30 mL: its limit is 25 mL a dose";
+  is_deeply ([$sent->(
+    $manager->command ('Pump', 'Dispense', 30),
+    $manager->command ('Pump', 'Dispense', -30),
+    $manager->command ('Pump', 'Dispense', 30, 10),
+    $manager->command ('Pump', 'DispenseConstant', 10, 3),
+    $manager->command ('Pump', 'Dispense', '*'),
+    $manager->command ('Pump', 'Dispense', '-*'),
+    $manager->command ('Pump', 'DispenseConstant', 10, '*'),
+    $manager->command ('Pump', 'Dispense', '5ml'),
+    $manager->command ('Free', 'Dispense', '5ml'),
+    $manager->command ('Small', 'Dispense', 6),
+    $manager->command ('Small', 'Dispense', '*'),
+    $manager->command ('Daily', 'Dispense', 11),
+    $manager->command ('Daily', 'Dispense', '-*')
+  )], [
+    $dose, $dose, $dose, $dose,
+    $noEnd->('Pump'), $noEnd->('Pump'), $noEnd->('Pump'),
+    "Device Pump can't dispense '5ml': not a number",
+    "Device Free can't dispense '5ml': not a number",
+    "Device Small can't dispense 6 mL: its limit is 5 mL a dose",
+    $noEnd->('Small'),
+    "Device Daily can't dispense 11 mL: it has dispensed 0 mL in the last " .
+      '24 hours, and its limit is 10 mL',
+    $noEnd->('Daily')
+  ], 'doses that are refused');
+  is_deeply ([$sent->(
+    $manager->command ('Pump', 'Dispense', 20, 5),
+    $manager->command ('Pump', 'Dispense', 25),
+    $manager->command ('Pump', 'DispenseConstant', 2.5, 10),
+    $manager->command ('Pump', 'Dispense', -25),
+    $manager->command ('Pump', 'Dispense', 10),
+    $manager->command ('Pump', 'Dispense', 5)
+  )], [
+    'sent', 'sent', 'sent', 'sent',
+    "Device Pump can't dispense 10 mL: it has dispensed 95 mL in the last " .
+      '24 hours, and its limit is 100 mL',
+    'sent'
+  ], "doses within the limits, up to the day's");
+  is_deeply ([$sent->(
+    $manager->command ('Free', 'Dispense', 500),
+    $manager->command ('Free', 'Dispense', '*'),
+    $manager->command ('Free', 'DispenseConstant', 105, '*'),
+    $manager->command ('Free', 'DispenseStop')
+  )], [('sent') x 4], 'a pump without limits doses anything');
+  is_deeply ([$sent->(
+    $manager->command ('Small', 'Dispense', 5),
+    $manager->command ('Small', 'Dispense', 5),
+    $manager->command ('Small', 'Dispense', 5),
+    $manager->command ('Daily', 'Dispense', 10, 60),
+    $manager->command ('Daily', 'Dispense', 1)
+  )], [
+    'sent', 'sent', 'sent', 'sent',
+    "Device Daily can't dispense 1 mL: it has dispensed 10 mL in the last " .
+      '24 hours, and its limit is 10 mL'
+  ], 'a pump with one limit is checked against only that one');
+  is_deeply ([map { outcomes ($manager->command ($_, 'Dispense')) }
+    qw (Pump Free Small Daily)], [
+    ['D:20:5 D:25 DC:2.5:10 D:-25 D:5', '0'],
+    ['D:500 D:* DC:105:* X', '0'],
+    ['D:5 D:5 D:5', '0'],
+    ['D:10:60', '0']
+  ], 'only the doses that are allowed reach the pumps');
+  my $doses = sub {
+    [map { join ' ', (split /\t/)[2, 3] }
+      split /\n/, path ("$dir/data/$_[0]/doses.log")->slurp]
+  };
+  is_deeply ([map { $doses->($_) } qw (Pump Free Small Daily)], [
+    ['100 Dispense 100', '20 Dispense 20 5', '25 Dispense 25',
+      '25 DispenseConstant 2.5 10', '25 Dispense -25', '5 Dispense 5'],
+    ['500 Dispense 500'],
+    ['5 Dispense 5', '5 Dispense 5', '5 Dispense 5'],
+    ['10 Dispense 10 60']
+  ], 'and each with an end is recorded');
+  $manager->close;
+
+  $manager = manager ($devices);
+  $manager->start;
+  untilReady ($manager, qw (Pump));
+  is_deeply ([outcomes ($manager->command ('Pump', 'Dispense', 1))],
+    ["Device Pump can't dispense 1 mL: it has dispensed 100 mL in the last " .
+      '24 hours, and its limit is 100 mL'],
+    'the record outlasts the device manager');
+  $manager->close;
+};
+
 subtest 'device processes that exit' => sub {
   my @warnings;
   local $SIG{__WARN__} = sub { push @warnings, @_ };

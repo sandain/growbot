@@ -53,6 +53,15 @@ A command to a device that isn't running, or is still starting, is rejected
 at once. It is never kept for later, or sent twice. If the device doesn't
 answer in time, or stops before it answers, the command may still have run.
 
+A dose, C<Dispense> or C<DispenseConstant> with values, is checked against
+the pump's C<Limits> first, if it has any, and rejected at once if it is
+over one: the largest dose, or the most in the last 24 hours. A volume over
+a time counts as its volume, a rate as the rate times the minutes, and a
+reverse dose as its size. A pump with a limit can't dispense without an end
+(C<*>, C<-*>), as that volume can't be checked. Each dose with an end that
+is sent is recorded in C<< <data folder>/<device>/doses.log >>, and counts
+towards the day's limit even if it is stopped early.
+
 =item C<calibrating>
 
 Takes a device and a number of seconds, and keeps the device's readings from
@@ -202,6 +211,7 @@ use Mojo::IOLoop::Subprocess;
 use Mojo::Promise;
 use DateTime;
 use DateTime::Format::ISO8601;
+use Fcntl qw (:flock);
 use File::Path qw (make_path);
 use IO::Socket;
 use Mojo::JSON qw (decode_json encode_json);
@@ -1023,6 +1033,10 @@ my %RESPONSE_SETTINGS = (
   Dispense   => { map { $_ => 1 } qw (Action Device Value Delay) }
 );
 
+# The limits of a pump, in mL: the largest dose, and the most in the last 24
+# hours.
+my %DOSE_LIMITS = map { $_ => 1 } qw (Dose Day);
+
 our @EXPORT_OK = qw ();
 
 # Private methods. Defined below.
@@ -1042,10 +1056,12 @@ my $_drawPlot;
 my $_checkArguments;
 my $_loadConfig;
 my $_loadDeviceConfig;
+my $_loadLimits;
 my $_loadRules;
 my $_loadResponse;
 my $_executeAction;
 my $_request;
+my $_recordDose;
 my $_receiveMessage;
 my $_deviceStopped;
 my $_spawnDeviceProcess;
@@ -1142,9 +1158,14 @@ sub command {
   my $action = exists $devices->{$device}
     ? $devices->{$device}{Actions}{$command} // {}
     : {};
+  # A dose is checked against the pump's limits, and recorded, just before it
+  # is sent.
+  my $before;
+  $before = sub { $self->$_recordDose ($device, $command, @args) }
+    if ($command eq 'Dispense' || $command eq 'DispenseConstant');
   return $self->$_request ($device, $command, $action->{ReplyTimeout} // 10, {
     command => $command, args => \@args
-  });
+  }, $before);
 }
 
 sub calibrating {
@@ -1629,6 +1650,8 @@ $_loadDeviceConfig = sub {
   $config->{Options} = $d->{Options} if (defined $d->{Options});
   $config->{Dashboard} = $d->{Dashboard}
       if (defined $d->{Dashboard} && ref $d->{Dashboard} eq 'ARRAY');
+  my $limits = $self->$_loadLimits ($device, $config, $d->{Limits});
+  $config->{Limits} = $limits if (defined $limits);
   return $config unless (defined $d->{Measurements});
   unless (ref $d->{Measurements} eq 'HASH') {
     warn "Device $device: Measurements is not an object, ignored\n";
@@ -1705,6 +1728,37 @@ $_loadDeviceConfig = sub {
     }
   }
   return $config;
+};
+
+# Check the Limits of a device in config.json, and return the ones that can be
+# used, or undef for a device that can't dispense. Each limit is optional.
+$_loadLimits = sub {
+  my $self = shift;
+  my ($device, $config, $given) = @_;
+  unless (exists $config->{Actions}{Dispense}) {
+    warn "Device $device can't dispense, Limits ignored\n" if (defined $given);
+    return;
+  }
+  my %limits;
+  if (defined $given && ref $given ne 'HASH') {
+    warn "Device $device: Limits is not an object, ignored\n";
+  }
+  elsif (defined $given) {
+    foreach my $key (sort keys %{$given}) {
+      my $value = $given->{$key};
+      if (!$DOSE_LIMITS{$key}) {
+        warn "Device $device: unknown limit $key, ignored\n";
+      }
+      elsif (defined $value && !ref $value && looks_like_number ($value) &&
+          $value > 0) {
+        $limits{$key} = $value;
+      }
+      else {
+        warn "Device $device: limit $key is not a number above 0, ignored\n";
+      }
+    }
+  }
+  return \%limits;
 };
 
 # Check the rules in config.json against the loaded devices, and return the
@@ -1892,16 +1946,21 @@ $_executeAction = sub {
 
 # Send a message to a device process, with an id, and return a promise of its
 # answer. Takes the device, what the message asks for, as an error names it,
-# the seconds to wait for the answer, and the message. Called from within the
+# the seconds to wait for the answer, the message, and optionally code to run
+# just before it is sent, which rejects it if it dies. Called from within the
 # main process.
 $_request = sub {
   my $self = shift;
-  my ($device, $what, $timeout, $message) = @_;
+  my ($device, $what, $timeout, $message, $before) = @_;
   my $promise = Mojo::Promise->new;
   return $promise->reject ("There is no device $device")
     unless (exists $self->{config}{Devices}{$device});
   return $promise->reject ("Device $device is not running")
     unless ($self->{ready}{$device});
+  # Last, so that nothing it records is left unsent.
+  if (defined $before) {
+    eval { $before->(); 1 } or return $promise->reject ($@ =~ s/\n\z//r);
+  }
   $self->{lastId}++;
   my $id = $self->{lastId};
   my $timer = Mojo::IOLoop->timer ($timeout => sub {
@@ -1914,6 +1973,73 @@ $_request = sub {
   };
   $self->{streams}{$device}->write (encodeMessage ({ %{$message}, id => $id }));
   return $promise;
+};
+
+# Check a dose against the pump's limits, if it has any, and record it, or die
+# with why it can't be sent. Dispense and DispenseConstant dispense only with
+# values: without them they are questions, and the device process refuses any
+# other number of values.
+$_recordDose = sub {
+  my $self = shift;
+  my ($device, $command, @args) = @_;
+  return unless (
+    ($command eq 'Dispense' && (@args == 1 || @args == 2)) ||
+    ($command eq 'DispenseConstant' && @args == 2)
+  );
+  my $limits = $self->{config}{Devices}{$device}{Limits} // {};
+  # A dose without an end has no volume, so it can't be checked against a
+  # limit, nor recorded.
+  if (grep { defined $_ && /\A-?\*\z/ } @args) {
+    die "Device $device can't dispense without an end, as its limits can't " .
+      "be checked\n" if (%{$limits});
+    return;
+  }
+  die "Device $device can't dispense '" . join (' ', map { $_ // '' } @args) .
+    "': not a number\n"
+    if (grep { !defined $_ || ref $_ || !looks_like_number ($_) } @args);
+  # A rate is in mL a minute.
+  my $volume = abs (
+    $command eq 'DispenseConstant' ? $args[0] * $args[1] : $args[0]
+  );
+  die sprintf "Device %s can't dispense %g mL: its limit is %g mL a dose\n",
+    $device, $volume, $limits->{Dose}
+    if (defined $limits->{Dose} && $volume > $limits->{Dose});
+  # Every pump's doses are recorded, so that a Day limit added later counts
+  # the doses before it.
+  my $folder = sprintf "%s/%s", $self->{settings}->dataFolder, $device;
+  make_path ($folder);
+  my $file = "$folder/doses.log";
+  # Read and written under a lock, so that two doses can't both be checked
+  # against the record before either is in it.
+  open my $fh, '+>>:encoding(UTF-8)', $file
+    or die "Unable to record the dose in $file: $!\n";
+  flock $fh, LOCK_EX or die "Unable to record the dose in $file: $!\n";
+  my $now = time;
+  if (defined $limits->{Day}) {
+    seek $fh, 0, 0;
+    my $dosed = 0;
+    while (my $line = <$fh>) {
+      # The time in seconds comes first, so that a long record is quick to sum.
+      my ($epoch, undef, $dose) = split /\t/, $line;
+      $dosed += $dose if (
+        looks_like_number ($epoch) && $epoch > $now - 24 * 60 * 60 &&
+        defined $dose && looks_like_number ($dose)
+      );
+    }
+    # Within a millionth of a mL, so that adding up fractions can't refuse the
+    # dose that reaches the limit exactly.
+    if ($dosed + $volume > $limits->{Day} + 1e-6) {
+      $fh->close;
+      die sprintf "Device %s can't dispense %g mL: it has dispensed %g mL " .
+        "in the last 24 hours, and its limit is %g mL\n",
+        $device, $volume, $dosed, $limits->{Day};
+    }
+  }
+  my $time = DateTime->from_epoch (
+    epoch => $now, time_zone => $self->{settings}->timeZone
+  );
+  print $fh join ("\t", $now, $time->rfc3339, $volume, "$command @args"), "\n";
+  $fh->close or die "Unable to record the dose in $file: $!\n";
 };
 
 # Handle a message from a device process. Called from within the main process.

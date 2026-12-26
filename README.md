@@ -235,6 +235,30 @@ of an SI unit also works, such as kPa or mV.
 | `EZO_HUM`, `BME280` | `humidity` | % | ppt, ppm |
 | `BME280`, `BMP280` | `pressure` | hPa | Pa, kPa, mbar, bar, atm, psi, inHg, mmHg, inH₂O, cmH₂O |
 
+## Dose limits
+A pump in `config.json` may have `Limits`, in mL, on what it can dispense:
+
+```json
+"Pump_1": {
+  "Type": "EZO_PMP",
+  "Options": ["/dev/i2c-1", "0x67"],
+  "Limits": { "Dose": 5, "Day": 20 }
+}
+```
+
+* `Dose`: the largest single dose.
+* `Day`: the most in the last 24 hours.
+
+Each limit is optional, and there are no defaults, as a safe dose depends on
+the size of the tank and the strength of the solution. A pump without limits
+can dispense as much as it can pump, even without an end (`*`). A dose over
+a limit is refused, and on a pump with a limit, so is one without an end, as
+its volume can't be checked. A volume over a time counts as its volume, a
+constant rate as the rate times the minutes, and a reverse dose as its size.
+Each dose with an end that is sent is recorded in
+`<data folder>/<pump>/doses.log`, so the day's total survives restarts and
+power cuts, and a dose stopped early still counts in full.
+
 ## Rules
 `Rules`, beside `Devices` in `config.json`, lists what to do when a reading
 passes one of a measurement's limits. GrowBot reads and checks the rules,
