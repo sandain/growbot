@@ -45,7 +45,7 @@ change settings or control devices.
       requires one.
 
 ## Running
-GrowBot needs Perl 5.14 or later, and these Perl modules:
+GrowBot needs Perl 5.16 or later, and these Perl modules:
 [Mojolicious](https://metacpan.org/pod/Mojolicious),
 [DateTime](https://metacpan.org/pod/DateTime),
 [DateTime::Format::ISO8601](https://metacpan.org/pod/DateTime::Format::ISO8601),

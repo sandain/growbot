@@ -27,7 +27,8 @@ changes one.
 
 =head1 DEPENDENCIES
 
-GrowBot requires Perl version 5.14 or later, and Mojolicious.
+GrowBot requires Perl version 5.16 or later, Mojolicious, and a C<crypt> that
+supports yescrypt.
 
 =head1 FEEDBACK
 
@@ -71,6 +72,7 @@ Email sandain@hotmail.com
 
 use strict;
 use warnings;
+use v5.16;
 
 use FindBin;
 BEGIN { unshift @INC, "$FindBin::Bin/lib" }
