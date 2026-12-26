@@ -525,6 +525,8 @@ subtest 'dose limits' => sub {
     ['5 Dispense 5', '5 Dispense 5', '5 Dispense 5'],
     ['10 Dispense 10 60']
   ], 'and each with an end is recorded');
+  is_deeply ([map { $manager->dosed ($_) } qw (Pump Free Small Daily Tank)],
+    [100, 500, 15, 10, 0], 'the volume dosed in the last 24 hours');
   $manager->close;
 
   $manager = manager ($devices);

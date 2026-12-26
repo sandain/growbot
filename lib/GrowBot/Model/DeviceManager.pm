@@ -131,6 +131,11 @@ measurement, sorted. A device may report only some of its types, such as
 the outputs turned on in an Atlas Scientific device. Returns nothing before
 the first reading.
 
+=item C<dosed>
+
+Takes a pump, and returns the volume it has dosed in the last 24 hours, in
+mL, from its record (see C<command>): 0 if it has none.
+
 =back
 
 =head2 Events
@@ -1302,6 +1307,18 @@ sub reportedTypes {
   return () unless (%epoch);
   my ($latest) = sort { $b <=> $a } values %epoch;
   return sort grep { $epoch{$_} == $latest } keys %epoch;
+}
+
+sub dosed {
+  my $self = shift;
+  my ($device) = @_;
+  my $file = sprintf "%s/%s/doses.log", $self->{settings}->dataFolder, $device;
+  open my $fh, '<:encoding(UTF-8)', $file or return 0;
+  # Shared, so that a dose being recorded is either all in or not yet.
+  flock $fh, LOCK_SH or die "Unable to read the doses in $file: $!\n";
+  my $dosed = $self->$_sumDoses ($fh, time);
+  $fh->close;
+  return $dosed;
 }
 
 ## Private methods.
