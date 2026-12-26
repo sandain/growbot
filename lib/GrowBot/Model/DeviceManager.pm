@@ -60,7 +60,9 @@ a time counts as its volume, a rate as the rate times the minutes, and a
 reverse dose as its size. A pump with a limit can't dispense without an end
 (C<*>, C<-*>), as that volume can't be checked. Each dose with an end that
 is sent is recorded in C<< <data folder>/<device>/doses.log >>, and counts
-towards the day's limit even if it is stopped early.
+towards the day's limit even if it is stopped early. A dose that is refused
+is rejected with the reason, then C<refused>, so that it can be told from a
+device that fails.
 
 =item C<calibrating>
 
@@ -1960,8 +1962,9 @@ $_executeAction = sub {
 # Send a message to a device process, with an id, and return a promise of its
 # answer. Takes the device, what the message asks for, as an error names it,
 # the seconds to wait for the answer, the message, and optionally code to run
-# just before it is sent, which rejects it if it dies. Called from within the
-# main process.
+# just before it is sent, which rejects it if it dies, with its error and
+# 'refused', to be told from a device that fails. Called from within the main
+# process.
 $_request = sub {
   my $self = shift;
   my ($device, $what, $timeout, $message, $before) = @_;
@@ -1972,7 +1975,8 @@ $_request = sub {
     unless ($self->{ready}{$device});
   # Last, so that nothing it records is left unsent.
   if (defined $before) {
-    eval { $before->(); 1 } or return $promise->reject ($@ =~ s/\n\z//r);
+    eval { $before->(); 1 }
+      or return $promise->reject ($@ =~ s/\n\z//r, 'refused');
   }
   $self->{lastId}++;
   my $id = $self->{lastId};

@@ -477,6 +477,17 @@ subtest 'dose limits' => sub {
       '24 hours, and its limit is 10 mL',
     $noEnd->('Daily')
   ], 'doses that are refused');
+  my @reasons;
+  Mojo::Promise->all_settled (
+    $manager->command ('Small', 'Dispense', 6),
+    $manager->command ('Small', 'Dispense', '5ml'),
+    $manager->command ('Tank', 'Dispense', 5)
+  )->then (sub { @reasons = map { $_->{reason} } @_ })->wait;
+  is_deeply (\@reasons, [
+    ["Device Small can't dispense 6 mL: its limit is 5 mL a dose", 'refused'],
+    ["Device Small can't dispense '5ml': not a number", 'refused'],
+    ['There is no device Tank']
+  ], 'a refused dose says so, after its reason');
   is_deeply ([$sent->(
     $manager->command ('Pump', 'Dispense', 20, 5),
     $manager->command ('Pump', 'Dispense', 25),
