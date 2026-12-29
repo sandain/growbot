@@ -18,7 +18,8 @@ GrowBot::Config reads config.json, and holds the settings that aren't about
 the devices, such as the name, the time zone, the data folder, and where the
 web server listens. A setting that can't be used is left at its default, with a
 warning. The devices and rules are checked by
-L<GrowBot::Model::DeviceManager>, which takes them from C<section>.
+L<GrowBot::Model::DeviceManager>, which takes them from C<section>. It also
+writes new devices to config.json, with C<saveDevices>.
 
 =head2 Methods
 
@@ -64,6 +65,17 @@ doesn't. 1 by default.
 Takes a top-level key of config.json, such as C<Devices> or C<Rules>, and
 returns its value as given in the file, or undef. The module that uses it
 checks it.
+
+=item C<saveDevices>
+
+Takes a new C<Devices> section, and writes it to config.json, keeping the
+file's other keys as they are in it now. The file is written whole, then
+renamed into place, so it is never half written, and the previous one is
+kept as config.json.bak. Then C<section> returns the new devices; the other
+settings stay as they were read. It doesn't check the devices: see
+L<GrowBot::Model::DeviceManager>. Dies if the file can't be read or written.
+The file is written with its keys sorted, and indented by two spaces, so any
+other layout it had is lost.
 
 =back
 
@@ -115,6 +127,8 @@ use warnings;
 use utf8;
 use Mojo::JSON qw (decode_json);
 use Cwd;
+use File::Copy qw (copy);
+use JSON::PP;
 use Storable qw (dclone);
 
 my $default_config = {
@@ -178,6 +192,30 @@ sub requireHTTPS {
 sub section {
   my ($self, $key) = @_;
   return $self->{data}{$key};
+}
+
+sub saveDevices {
+  my $self = shift;
+  my ($devices) = @_;
+  my $file = $self->{file};
+  # Read again, so that changes made by hand since GrowBot started are kept.
+  open my $in, '<:raw', $file or die "Unable to read $file: $!\n";
+  my $c = decode_json (join "", <$in>);
+  $in->close;
+  $c->{Devices} = $devices;
+  # Mojo::JSON can't indent.
+  my $json = JSON::PP->new->utf8->canonical->indent->indent_length (2)
+    ->space_after;
+  # Written beside the file, so that the rename can't cross file systems, and
+  # with the file's permissions.
+  my $mode = (stat $file)[2] & 07777;
+  open my $out, '>:raw', "$file.tmp" or die "Unable to write $file.tmp: $!\n";
+  print $out $json->encode ($c);
+  $out->close or die "Unable to write $file.tmp: $!\n";
+  chmod $mode, "$file.tmp" or die "Unable to write $file.tmp: $!\n";
+  copy ($file, "$file.bak") or die "Unable to write $file.bak: $!\n";
+  rename "$file.tmp", $file or die "Unable to write $file: $!\n";
+  $self->{data}{Devices} = dclone ($devices);
 }
 
 ## Private methods.

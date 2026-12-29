@@ -595,4 +595,64 @@ subtest 'separate managers' => sub {
     "and not the earlier manager's devices");
 };
 
+subtest 'saving the devices' => sub {
+  my $file = "$dir/saved.json";
+  my $before = qq({"AppName": "Tank \xc2\xb0C", "RequireHTTPS": false,\n) .
+    qq( "Devices": {"pH": {"Type": "EZO_PH"}}, "Rules": []}\n);
+  open my $fh, '>:raw', $file or die $!;
+  print $fh $before;
+  close $fh;
+  chmod 0600, $file or die $!;
+  my $config = GrowBot::Config->new ($file);
+  # A change made by hand since the start is kept.
+  my $edited = $before =~ s/"Rules": \[\]/"Rules": [], "TimeZone": "UTC"/r;
+  open $fh, '>:raw', $file or die $!;
+  print $fh $edited;
+  close $fh;
+  my $devices = {
+    RTD => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', '0x66'] }
+  };
+  $config->saveDevices ($devices);
+  $devices->{RTD}{Name} = 'Changed after saving';
+  open $fh, '<:raw', $file or die $!;
+  my $saved = join '', <$fh>;
+  close $fh;
+  is ($saved, <<"JSON", 'the new devices, the rest kept, sorted and indented');
+{
+  "AppName": "Tank \xc2\xb0C",
+  "Devices": {
+    "RTD": {
+      "Options": [
+        "/dev/i2c-1",
+        "0x66"
+      ],
+      "Type": "EZO_RTD"
+    }
+  },
+  "RequireHTTPS": false,
+  "Rules": [],
+  "TimeZone": "UTC"
+}
+JSON
+  open $fh, '<:raw', "$file.bak" or die $!;
+  is (join ('', <$fh>), $edited, 'the previous file is kept');
+  close $fh;
+  is ((stat $file)[2] & 07777, 0600, 'with the permissions it had');
+  ok (!-e "$file.tmp", 'and nothing left half written');
+  is_deeply ($config->section ('Devices'), {
+    RTD => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', '0x66'] }
+  }, 'the section has the devices as saved');
+  is ($config->name, "Tank \x{b0}C",
+    'the other settings are as they were read');
+
+  open $fh, '>:raw', $file or die $!;
+  print $fh '{"Devices": {';
+  close $fh;
+  eval { $config->saveDevices ({}) };
+  isnt ($@, '', 'a file that is no longer JSON is not written');
+  open $fh, '<:raw', "$file.bak" or die $!;
+  is (join ('', <$fh>), $edited, 'and the previous file is still kept');
+  close $fh;
+};
+
 done_testing;
