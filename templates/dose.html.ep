@@ -1,0 +1,59 @@
+% layout 'default';
+% title "Dose $name";
+% content_for description => sprintf "Dose from pump %s", $name;
+% my $device = gb_config->{Devices}{$name};
+% my $limits = $device->{Limits} // {};
+    <h1>Dose <%= $device->{Name} %></h1>
+    <h2>Type: <%= $device->{Type} %></h2>
+    % # The page's script sends the requests, with the form token.
+    <div id="dosing" data-device="<%= $name %>" data-token="<%= csrf_token %>" data-day="<%= $limits->{Day} // '' %>">
+      <p id="dosing-error" class="text-danger"></p>
+      <noscript><p class="text-danger">Dosing needs JavaScript.</p></noscript>
+      <h2>Limits</h2>
+      % if (%{$limits}) {
+      <ul id="dosing-limits">
+        % if (defined $limits->{Dose}) {
+        <li>At most <%= $limits->{Dose} %> mL a dose</li>
+        % }
+        % if (defined $limits->{Day}) {
+        <li>At most <%= $limits->{Day} %> mL in any 24 hours</li>
+        % }
+      </ul>
+      % } else {
+      <p id="dosing-limits">This pump has no limits.</p>
+      % }
+      <h2>Pump</h2>
+      <table class="table w-auto">
+        <tbody>
+          <tr><th>State</th><td id="dosing-state"></td></tr>
+          <tr><th>Current or last dose</th><td id="dosing-last"></td></tr>
+          <tr><th>Dosed in the last 24 hours</th><td id="dosing-dosed"></td></tr>
+          <tr><th>Total since the pump was powered on</th><td id="dosing-total"></td></tr>
+        </tbody>
+      </table>
+      <h2>Dispense</h2>
+      <select id="dosing-mode" class="form-select w-auto mb-2">
+        <option value="volume" selected>A volume</option>
+        <option value="time">A volume over a time</option>
+        <option value="rate">A rate for a time</option>
+      </select>
+      <div class="mb-2">
+        <label class="dosing-field me-2" data-modes="volume time">Volume (mL)
+          <input type="number" step="any" id="dosing-amount" class="form-control d-inline-block w-auto">
+        </label>
+        <label class="dosing-field me-2" data-modes="rate" hidden>Rate (mL a minute)
+          <input type="number" step="any" id="dosing-rate" class="form-control d-inline-block w-auto">
+        </label>
+        <label class="dosing-field me-2" data-modes="time rate" hidden>Time (minutes)
+          <input type="number" step="any" id="dosing-minutes" class="form-control d-inline-block w-auto">
+        </label>
+      </div>
+      <p class="form-text">A negative volume runs the pump in reverse.</p>
+      <div class="mb-3">
+        <button type="button" id="dosing-dispense" class="btn btn-primary">Dispense</button>
+        <button type="button" id="dosing-pause" class="btn btn-secondary">Pause</button>
+        <button type="button" id="dosing-stop" class="btn btn-danger">Stop</button>
+      </div>
+    </div>
+    <script src="/assets/request.js"></script>
+    <script src="/assets/dose.js"></script>

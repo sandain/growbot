@@ -404,6 +404,15 @@ $_registerHelpers = sub {
     return $config->{Actions}{Calibrate};
   });
 
+  # Helper: dosing
+  # Return the Dispense action of a device that is dosed on its dosing page,
+  # a pump, or undef.
+  $self->helper ('dosing' => sub {
+    my ($c, $device) = @_;
+    my $config = $dm->{config}{Devices}{$device} or return;
+    return $config->{Actions}{Dispense};
+  });
+
   # Helper: gb_devices
   # Return a sorted list of device names.
   $self->helper ('gb_devices' => sub {
@@ -661,8 +670,8 @@ $_registerRoutes = sub {
     [format => ['html', 'json', 'svg', 'txt']]
   )->to ('Device#history_type', format => 'html');
 
-  # Calibrating a device needs the operator role. Its pages are added to this
-  # group, as the viewer pages are to theirs.
+  # Calibrating and dosing need the operator role. Their pages are added to
+  # this group, as the viewer pages are to theirs.
   my $operator = $r->under (sub {
     my $c = shift;
     return $c->require_role ('operator');
@@ -680,6 +689,20 @@ $_registerRoutes = sub {
       "/device/:name/calibrate/$request",
       [format => ['json']]
     )->to ("Calibrate#$request", format => 'json');
+  }
+
+  # Dosing page of a pump.
+  $operator->get (
+    '/device/:name/dose',
+    [format => ['html']]
+  )->to ('Dose#show', format => 'html');
+
+  # The requests of the dosing page, answered in JSON.
+  foreach my $request (qw (status dispense pause stop)) {
+    $operator->post (
+      "/device/:name/dose/$request",
+      [format => ['json']]
+    )->to ("Dose#$request", format => 'json');
   }
 };
 

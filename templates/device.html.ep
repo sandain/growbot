@@ -9,6 +9,9 @@
     % if (has_role ('operator') && defined calibration ($name)) {
     <p><a id="calibrate" href="/device/<%= $name %>/calibrate">Calibrate</a></p>
     % }
+    % if (has_role ('operator') && defined dosing ($name)) {
+    <p><a id="dose" href="/device/<%= $name %>/dose">Dose</a></p>
+    % }
     % if (defined $device->{measurements} && !%{$device->{measurements}}) {
     <h3>No reading yet</h3>
     % }
