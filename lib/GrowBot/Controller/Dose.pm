@@ -47,7 +47,8 @@ as does a missing value or an unknown mode.
 =item C<pause>
 
 Pauses the dose, or carries on if it is paused, and returns whether it is
-C<paused>.
+C<paused>. Answers 409 Conflict, and sends nothing, if the pump has no dose
+running or paused.
 
 =item C<stop>
 
@@ -99,6 +100,7 @@ package GrowBot::Controller::Dose;
 
 use Mojo::Base 'Mojolicious::Controller';
 use Mojo::JSON qw (true false);
+use Mojo::Promise;
 use Scalar::Util qw (looks_like_number);
 
 # The ways to dose, and the values each takes, in the order the device
@@ -191,9 +193,20 @@ sub pause {
   return unless ($self->check_form_token ('dose', $device));
   my $dm = $self->app->device_manager;
   my $user = $self->acting_user;
+  my $dispensing;
   $self->render_later;
-  # The pump's pause carries on a paused dose, so ask which it did.
-  $dm->command ($device, 'DispensePause')->then (sub {
+  $dm->command ($device, 'Dispense')->then (sub {
+    (undef, $dispensing) = @_;
+    return $dm->command ($device, 'DispensePauseStatus');
+  })->then (sub {
+    my ($paused) = @_;
+    # The pump answers a pause without a dose with an error that doesn't
+    # say why.
+    return Mojo::Promise->reject ("$device has no dose to pause", 'idle')
+      unless ($dispensing || $paused);
+    return $dm->command ($device, 'DispensePause');
+  })->then (sub {
+    # The pump's pause carries on a paused dose, so ask which it did.
     return $dm->command ($device, 'DispensePauseStatus');
   })->then (sub {
     my ($paused) = @_;
@@ -201,9 +214,9 @@ sub pause {
       "$device: " . ($paused ? 'paused' : 'carried on'));
     $self->render (json => { paused => $paused ? true : false });
   })->catch (sub {
-    my ($error) = @_;
+    my ($error, $idle) = @_;
     $self->control_log ($user, 'dose', "$device pause: $error");
-    $self->json_error (502, $error);
+    $self->json_error (defined $idle ? 409 : 502, $error);
   });
 }
 

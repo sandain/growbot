@@ -55,6 +55,8 @@
       (day ? ' of ' + day + ' mL' : '');
     totalCell.textContent = status.total + ' mL';
     pauseButton.textContent = status.paused ? 'Carry on' : 'Pause';
+    // The pump can only pause a dose, or carry on a paused one.
+    pauseButton.disabled = !status.dispensing && !status.paused;
   }
 
   // Ask for the pump's state, and again after a while if it is dispensing.

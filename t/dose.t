@@ -34,19 +34,31 @@ my $data = $home->child ('data');
 my $password = 'a long password';
 
 # The devices run in processes of their own, each with a copy of these. A
-# pump's pause carries on a paused dose.
+# pump is dispensing from a dose until it is stopped. Its pause carries on a
+# paused dose, and fails without a dose, as a real pump's does.
 sub pump {
   my (%replies) = @_;
   my $paused = 0;
-  return FakeEZO->new (model => 'PMP', replies => {
+  my $fake;
+  my $dispensing = sub {
+    my @doses = grep { /\A(?:D,[^?]|DC,[^?]|X\z)/i } $fake->commands;
+    return (@doses && $doses[-1] !~ /\AX\z/i) ? 1 : 0;
+  };
+  $fake = FakeEZO->new (model => 'PMP', replies => {
     'O,?'  => '?O,V,TV,ATV',
     'R'    => '0.00,0.00,0.00',
-    'D,?'  => '?D,2.50,0',
+    'D,?'  => sub { '?D,2.50,' . $dispensing->() },
     'TV,?' => '?TV,12.50',
-    'P'    => sub { $paused = !$paused; '' },
+    'P'    => sub {
+      return [FakeEZO::ERROR, ''] unless ($dispensing->() || $paused);
+      $paused = !$paused;
+      return '';
+    },
     'P,?'  => sub { '?P,' . ($paused ? 1 : 0) },
+    'X'    => sub { $paused = 0; '' },
     %replies
   });
+  return $fake;
 }
 Device::I2C->add (0x63, FakeEZO->new (model => 'PH', replies => {
   'R' => '6.98'
@@ -181,7 +193,9 @@ subtest 'the page' => sub {
     ->element_exists ('script[src="/assets/request.js"]')
     ->element_exists ('script[src="/assets/dose.js"]')
     ->element_exists ('#dosing[data-day="20"]',
-      "the day's limit, for the script");
+      "the day's limit, for the script")
+    ->element_exists ('#dosing-pause[disabled]',
+      'no pause until the script knows there is a dose');
   my $dom = $operator->tx->res->dom;
   is_deeply ($dom->find ('#dosing-limits li')->map ('text')->to_array,
     ['At most 5 mL a dose', 'At most 20 mL in any 24 hours'], 'the limits');
@@ -208,6 +222,8 @@ subtest 'dosing' => sub {
     volume => 2.5, dispensing => false, paused => false, total => 12.5,
     dosed => 0
   });
+  request ($operator, $token, 'Pump', 'pause')->status_is (409)
+    ->json_is ('/error' => 'Pump has no dose to pause');
 
   request ($operator, $token, 'Pump', 'dispense', mode => 'volume',
     volume => 4)->status_is (200)->json_has ('/result');
@@ -216,7 +232,8 @@ subtest 'dosing' => sub {
   request ($operator, $token, 'Pump', 'dispense', mode => 'rate',
     rate => 0.5, minutes => 10)->status_is (200);
   request ($operator, $token, 'Pump', 'status')->status_is (200)
-    ->json_is ('/dosed' => 11, 'each dose is counted, a rate by its volume');
+    ->json_is ('/dosed' => 11, 'each dose is counted, a rate by its volume')
+    ->json_is ('/dispensing' => true);
 
   request ($operator, $token, 'Pump', 'dispense', mode => 'volume',
     volume => 6)->status_is (400)->json_is ('/error' =>
@@ -259,10 +276,13 @@ subtest 'dosing' => sub {
   request ($operator, $token, 'Pump', 'pause')->status_is (200)
     ->json_is ('' => { paused => false }, 'pausing again carries on');
   request ($operator, $token, 'Pump', 'stop')->status_is (200)->json_is ({});
+  request ($operator, $token, 'Pump', 'pause')->status_is (409,
+    'nor after a dose is stopped');
 
   is_deeply (control_log (), [
     "jason\tdose\tPump: refused: the page had expired",
     "jason\tdose\tPump: refused: the page had expired",
+    "jason\tdose\tPump pause: Pump has no dose to pause",
     "jason\tdose\tPump Dispense 4: dispensing",
     "jason\tdose\tPump Dispense 2 10: dispensing",
     "jason\tdose\tPump DispenseConstant 0.5 10: dispensing",
@@ -279,7 +299,8 @@ subtest 'dosing' => sub {
     "jason\tdose\tFree Dispense 500: dispensing",
     "jason\tdose\tPump: paused",
     "jason\tdose\tPump: carried on",
-    "jason\tdose\tPump: stopped"
+    "jason\tdose\tPump: stopped",
+    "jason\tdose\tPump pause: Pump has no dose to pause"
   ], 'the control log');
 };
 
