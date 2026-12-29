@@ -35,7 +35,8 @@ my $password = 'a long password';
 
 # The devices run in processes of their own, each with a copy of these. A
 # pump is dispensing from a dose until it is stopped. Its pause carries on a
-# paused dose, and fails without a dose, as a real pump's does.
+# paused dose, and fails without a dose, as a real pump's does. It is
+# calibrated by a calibration since the last clear.
 sub pump {
   my (%replies) = @_;
   my $paused = 0;
@@ -44,18 +45,23 @@ sub pump {
     my @doses = grep { /\A(?:D,[^?]|DC,[^?]|X\z)/i } $fake->commands;
     return (@doses && $doses[-1] !~ /\AX\z/i) ? 1 : 0;
   };
+  my $calibrated = sub {
+    my @calibrations = grep { /\ACal,(?!\?)/i } $fake->commands;
+    return (@calibrations && $calibrations[-1] !~ /\ACal,clear\z/i) ? 1 : 0;
+  };
   $fake = FakeEZO->new (model => 'PMP', replies => {
-    'O,?'  => '?O,V,TV,ATV',
-    'R'    => '0.00,0.00,0.00',
-    'D,?'  => sub { '?D,2.50,' . $dispensing->() },
-    'TV,?' => '?TV,12.50',
-    'P'    => sub {
+    'O,?'   => '?O,V,TV,ATV',
+    'R'     => '0.00,0.00,0.00',
+    'D,?'   => sub { '?D,2.50,' . $dispensing->() },
+    'TV,?'  => '?TV,12.50',
+    'P'     => sub {
       return [FakeEZO::ERROR, ''] unless ($dispensing->() || $paused);
       $paused = !$paused;
       return '';
     },
-    'P,?'  => sub { '?P,' . ($paused ? 1 : 0) },
-    'X'    => sub { $paused = 0; '' },
+    'P,?'   => sub { '?P,' . ($paused ? 1 : 0) },
+    'X'     => sub { $paused = 0; '' },
+    'Cal,?' => sub { '?CAL,' . $calibrated->() },
     %replies
   });
   return $fake;
@@ -63,8 +69,10 @@ sub pump {
 Device::I2C->add (0x63, FakeEZO->new (model => 'PH', replies => {
   'R' => '6.98'
 }));
-# A dose of 1 mL fails in the pump.
-Device::I2C->add (0x67, pump ('D,1' => [FakeEZO::ERROR, '']));
+# A dose of 1 mL fails in the pump, and so does a calibration with 1 mL.
+Device::I2C->add (0x67, pump (
+  'D,1' => [FakeEZO::ERROR, ''], 'Cal,1' => [FakeEZO::ERROR, '']
+));
 # Its total fails.
 Device::I2C->add (0x69, pump ('TV,?' => [FakeEZO::ERROR, '']));
 
@@ -220,7 +228,7 @@ subtest 'dosing' => sub {
 
   request ($operator, $token, 'Pump', 'status')->status_is (200)->json_is ({
     volume => 2.5, dispensing => false, paused => false, total => 12.5,
-    dosed => 0
+    calibration => 0, dosed => 0
   });
   request ($operator, $token, 'Pump', 'pause')->status_is (409)
     ->json_is ('/error' => 'Pump has no dose to pause');
@@ -301,6 +309,39 @@ subtest 'dosing' => sub {
     "jason\tdose\tPump: carried on",
     "jason\tdose\tPump: stopped",
     "jason\tdose\tPump pause: Pump has no dose to pause"
+  ], 'the control log');
+};
+
+subtest 'calibrating' => sub {
+  # Only this subtest's lines.
+  unlink $data->child ('control.log');
+  my $operator = login (client (), 'jason');
+  my $token = token ($operator, 'Pump');
+  $operator->element_exists ('#dosing-calibrate')
+    ->element_exists ('#dosing-clear', 'the page calibrates');
+
+  request ($operator, 'forged', 'Pump', 'calibrate', volume => 9.8)
+    ->status_is (403);
+  request ($operator, $token, 'Pump', 'calibrate', volume => 9.8)
+    ->status_is (200)->json_is ('' => { result => [1], calibration => 1 });
+  request ($operator, $token, 'Pump', 'status')
+    ->json_is ('/calibration' => 1, 'the status says so');
+  request ($operator, $token, 'Pump', 'calibrate')->status_is (400)
+    ->json_is ('/error' => 'The calibration needs the volume that came out');
+  request ($operator, $token, 'Pump', 'calibrate', volume => 'lots')
+    ->status_is (400)->json_is ('/error' =>
+    "The volume that came out, 'lots', is not a number");
+  request ($operator, $token, 'Pump', 'calibrate', volume => 1)
+    ->status_is (502)
+    ->json_is ('/error' => 'Syntax error', 'a pump that fails');
+  request ($operator, $token, 'Pump', 'calibrate', clear => 1)
+    ->status_is (200)->json_is ('' => { result => [0], calibration => 0 });
+
+  is_deeply (control_log (), [
+    "jason\tcalibrate\tPump: refused: the page had expired",
+    "jason\tcalibrate\tPump single 9.8: calibrated",
+    "jason\tcalibrate\tPump single 1: Syntax error",
+    "jason\tcalibrate\tPump clear: cleared"
   ], 'the control log');
 };
 

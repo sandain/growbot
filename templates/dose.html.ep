@@ -54,6 +54,17 @@
         <button type="button" id="dosing-pause" class="btn btn-secondary" disabled>Pause</button>
         <button type="button" id="dosing-stop" class="btn btn-danger">Stop</button>
       </div>
+      <h2>Calibration</h2>
+      <p>Calibration: <span id="dosing-calibration"></span></p>
+      <p>Dispense a known volume above, such as 10 mL, as a volume or as a volume over a time, and measure the volume that came out. Then enter it here: the pump calibrates the kind of dose that came last. Calibrate after each kind to calibrate both.</p>
+      <div class="mb-2">
+        <label class="me-2">Volume that came out (mL)
+          <input type="number" step="any" id="dosing-measured" class="form-control d-inline-block w-auto">
+        </label>
+        <button type="button" id="dosing-calibrate" class="btn btn-primary">Calibrate</button>
+        <button type="button" id="dosing-clear" class="btn btn-outline-danger">Clear</button>
+      </div>
+      <p>A change to the calibration can't be undone.</p>
     </div>
     <script src="/assets/request.js"></script>
     <script src="/assets/dose.js"></script>

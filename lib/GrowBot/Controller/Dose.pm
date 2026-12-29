@@ -17,8 +17,8 @@ can't dispense, and 403 Forbidden if the request has no valid form token, in
 the C<X-CSRF-Token> header or the C<csrf_token> field. A pump that fails
 answers 502 Bad Gateway, with its error.
 
-Each dose, pause, and stop is written to the control log, with the result or
-the error.
+Each dose, pause, stop, and calibration is written to the control log, with
+the result or the error.
 
 =head2 Actions
 
@@ -32,8 +32,9 @@ Renders the dosing page.
 
 Returns the pump's state: C<volume>, the volume of its current or last dose;
 C<dispensing> and C<paused>, true or false; C<total>, the volume it has
-dispensed since it was powered on; and C<dosed>, the volume in its record of
-the last 24 hours. Volumes are in mL.
+dispensed since it was powered on; C<calibration>, its calibration state, as
+the pump gives it; and C<dosed>, the volume in its record of the last 24
+hours. Volumes are in mL.
 
 =item C<dispense>
 
@@ -53,6 +54,14 @@ running or paused.
 =item C<stop>
 
 Stops the dose.
+
+=item C<calibrate>
+
+Calibrates the pump with C<volume>, the volume its last dose dispensed, as
+measured, or clears its calibration with C<clear>, and returns the C<result>
+and the new C<calibration>. A missing volume, or one that isn't a number,
+answers 400 Bad Request. The pump calibrates the kind of dose that came last:
+a volume, or a volume over a time.
 
 =back
 
@@ -148,6 +157,10 @@ sub status {
   })->then (sub {
     my ($total) = @_;
     $status{total} = $self->$_number ($total);
+    return $dm->command ($device, 'Calibrate');
+  })->then (sub {
+    my ($calibration) = @_;
+    $status{calibration} = $self->$_number ($calibration);
     $status{dosed} = 0 + $dm->dosed ($device);
     $self->render (json => \%status);
   })->catch (sub {
@@ -233,6 +246,48 @@ sub stop {
   })->catch (sub {
     my ($error) = @_;
     $self->control_log ($user, 'dose', "$device stop: $error");
+    $self->json_error (502, $error);
+  });
+}
+
+sub calibrate {
+  my $self = shift;
+  my $device = $self->stash ('name');
+  $self->$_pump or return;
+  return unless ($self->check_form_token ('calibrate', $device));
+  my @args;
+  if ($self->param ('clear')) {
+    @args = ('clear');
+  }
+  else {
+    my $volume = $self->param ('volume') // '';
+    return $self->json_error (400,
+      'The calibration needs the volume that came out'
+    ) unless (length $volume);
+    return $self->json_error (400,
+      "The volume that came out, '$volume', is not a number"
+    ) unless (looks_like_number ($volume));
+    @args = ('single', $volume);
+  }
+  my $dm = $self->app->device_manager;
+  my $user = $self->acting_user;
+  my $done = $args[0] eq 'clear' ? 'cleared' : 'calibrated';
+  my ($logged, @result);
+  $self->render_later;
+  $dm->command ($device, 'Calibrate', @args)->then (sub {
+    @result = @_;
+    $self->control_log ($user, 'calibrate', "$device @args: $done");
+    $logged = 1;
+    return $dm->command ($device, 'Calibrate');
+  })->then (sub {
+    my ($calibration) = @_;
+    $self->render (json => {
+      result => \@result, calibration => $self->$_number ($calibration)
+    });
+  })->catch (sub {
+    my ($error) = @_;
+    $self->control_log ($user, 'calibrate', "$device @args: $error")
+      unless ($logged);
     $self->json_error (502, $error);
   });
 }

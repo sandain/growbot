@@ -698,7 +698,7 @@ $_registerRoutes = sub {
   )->to ('Dose#show', format => 'html');
 
   # The requests of the dosing page, answered in JSON.
-  foreach my $request (qw (status dispense pause stop)) {
+  foreach my $request (qw (status dispense pause stop calibrate)) {
     $operator->post (
       "/device/:name/dose/$request",
       [format => ['json']]

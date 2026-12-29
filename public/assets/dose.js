@@ -1,6 +1,7 @@
 // The dosing page: dispenses a volume, a volume over a time, or a rate for a
-// time, once the operator confirms it; pauses and stops; and shows the pump's
-// state, what it has dosed in the last 24 hours, and its total.
+// time, once the operator confirms it; pauses and stops; calibrates the pump,
+// or clears its calibration; and shows the pump's state, what it has dosed in
+// the last 24 hours, its total, and its calibration.
 'use strict';
 
 (function () {
@@ -26,6 +27,16 @@
   const dispenseButton = document.getElementById('dosing-dispense');
   const pauseButton = document.getElementById('dosing-pause');
   const stopButton = document.getElementById('dosing-stop');
+  const calibrationText = document.getElementById('dosing-calibration');
+  const measuredInput = document.getElementById('dosing-measured');
+  const calibrateButton = document.getElementById('dosing-calibrate');
+  const clearButton = document.getElementById('dosing-clear');
+
+  // The pump's calibration states.
+  const CALIBRATIONS = [
+    'Not calibrated', 'Calibrated by volume', 'Calibrated by volume over time',
+    'Calibrated by both'
+  ];
 
   // How often to ask for the pump's state while it is dispensing.
   const STATUS_MS = 2000;
@@ -57,6 +68,8 @@
     pauseButton.textContent = status.paused ? 'Carry on' : 'Pause';
     // The pump can only pause a dose, or carry on a paused one.
     pauseButton.disabled = !status.dispensing && !status.paused;
+    calibrationText.textContent =
+      CALIBRATIONS[status.calibration] || String(status.calibration);
   }
 
   // Ask for the pump's state, and again after a while if it is dispensing.
@@ -125,6 +138,16 @@
 
   stopButton.addEventListener('click', function () {
     act('stop');
+  });
+
+  calibrateButton.addEventListener('click', function () {
+    act('calibrate', { volume: measuredInput.value });
+  });
+
+  clearButton.addEventListener('click', function () {
+    if (window.confirm('Clear the calibration of ' + device + '?')) {
+      act('calibrate', { clear: 1 });
+    }
   });
 
   modeSelect.addEventListener('change', showFields);
