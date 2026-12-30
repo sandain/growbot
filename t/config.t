@@ -296,8 +296,11 @@ subtest 'device types' => sub {
     } keys %{$device->{Actions}{Measure}{Type}};
     is_deeply (\%settings, $measurements, "$type: the measurement types");
     is_deeply ($device->{Dashboard}, $dashboard, "$type: the dashboard");
-    is_deeply ($device->{DefaultActions}, [qw (Measure HistoryPlot GaugePlot)],
-      "$type: measured and plotted on a schedule");
+    # A flow meter is set up first.
+    is_deeply ($device->{DefaultActions}, [
+      ($type eq 'EZO_FLO' ? 'FlowMeter' : ()),
+      qw (Measure HistoryPlot GaugePlot)
+    ], "$type: measured and plotted on a schedule");
   }
 };
 
@@ -438,6 +441,50 @@ subtest 'dose limits' => sub {
       Type => $type, (defined $limits ? (Limits => $limits) : ())
     } } });
     is_deeply (device ($manager, 'Pump')->{Limits}, $expected, $name);
+    is_deeply (\@warnings, $warnings, "$name: the warnings");
+  }
+};
+
+subtest 'flow meters' => sub {
+  # The name of each case, the device type, its settings, the settings
+  # loaded, and the warnings.
+  my @cases = (
+    [ 'a type', 'EZO_FLO', { FlowMeterType => '1/2' },
+      { FlowMeterType => '1/2' }, [] ],
+    [ 'K values', 'EZO_FLO', { KValues => [[1, 450], [2.5, 900]] },
+      { KValues => [[1, 450], [2.5, 900]] }, [] ],
+    [ 'no K values', 'EZO_FLO', { KValues => [] }, { KValues => [] }, [] ],
+    [ 'neither', 'EZO_FLO', {}, {}, [] ],
+    [ 'both', 'EZO_FLO', { FlowMeterType => '1/2', KValues => [[1, 450]] },
+      {}, [ "Device Flow: FlowMeterType and KValues can't both be given, " .
+        "both ignored\n" ] ],
+    [ 'a type the device does not know', 'EZO_FLO', { FlowMeterType => '1' },
+      {}, [ "Device Flow: FlowMeterType '1' is not one of 1/4, 3/8, 1/2, " .
+        "3/4, ignored\n" ] ],
+    map ({
+      [ "K values $_->[0]", 'EZO_FLO', { KValues => $_->[1] }, {},
+        [ "Device Flow: KValues is not a list of pairs of numbers, " .
+          "ignored\n" ] ]
+    } (
+      ['that are not a list', '1,450'],
+      ['that are not pairs', [[1, 450, 3]]],
+      ['that are not numbers', [[1, 'many']]],
+      ['that are not lists', [1, 450]]
+    )),
+    [ 'a device without a flow meter', 'EZO_PH',
+      { FlowMeterType => '1/2', KValues => [[1, 450]] }, {},
+      [ "Device Flow has no flow meter, FlowMeterType and KValues ignored\n" ] ]
+  );
+  foreach my $case (@cases) {
+    my ($name, $type, $settings, $expected, $warnings) = @{$case};
+    my ($manager, @warnings) = manager ({ Devices => { Flow => {
+      Type => $type, %{$settings}
+    } } });
+    my $device = device ($manager, 'Flow');
+    is_deeply ({
+      map { exists $device->{$_} ? ($_ => $device->{$_}) : () }
+        qw (FlowMeterType KValues)
+    }, $expected, $name);
     is_deeply (\@warnings, $warnings, "$name: the warnings");
   }
 };

@@ -62,12 +62,14 @@ failed to start.
 
 Returns the device types that config.json may give, for a page that
 changes the devices, as { type => { Options, Measurements, Dashboard,
-Dispense } }: the words of the options the type's driver takes, in order;
-its measurement types, with their default C<Name>, C<Unit>, C<Format>,
-C<Minimum>, and C<Maximum>; the measurement types on the dashboard by
-default; and 1 if it can dispense, and so may have C<Limits>, or 0. The
-words of the options are C<bus> and C<address> for an I2C device, and
-C<chip>, C<device>, C<value>, C<type>, C<unit>, C<min>, and C<max> for
+Dispense, FlowMeterTypes } }: the words of the options the type's driver
+takes, in order; its measurement types, with their default C<Name>, C<Unit>,
+C<Format>, C<Minimum>, and C<Maximum>; the measurement types on the
+dashboard by default; 1 if it can dispense, and so may have C<Limits>, or 0;
+and for a type with a flow meter, which may have C<FlowMeterType> or
+C<KValues>, the types that C<FlowMeterType> may be, or undef for another
+type. The words of the options are C<bus> and C<address> for an I2C device,
+and C<chip>, C<device>, C<value>, C<type>, C<unit>, C<min>, and C<max> for
 lm-sensors.
 
 =item C<command>
@@ -285,6 +287,9 @@ my $default_config = {
 #                 calibration import waits for the device to restart, then
 #                 reads the calibration back.
 #   Type          Measure's measurement types.
+#   Types         FlowMeter's flow meter types, which the device knows, by the
+#                 inside diameter of the pipe in inches. Another flow meter is
+#                 set up with K values.
 #   Points        Calibrate's calibration points, in the order to take them.
 #                 A point passes the driver's calibration its Arg, then a
 #                 value if it has a Value: the usual one, which the operator
@@ -727,6 +732,10 @@ my %SUPPORTED_DEVICES = (
         },
         "Interval" => 30
       },
+      "FlowMeter" => {
+        "ReplyTimeout" => 30,
+        "Types" => [ "1/4", "3/8", "1/2", "3/4" ]
+      },
       "HistoryPlot" => {
         "Interval" => 60
       },
@@ -737,7 +746,8 @@ my %SUPPORTED_DEVICES = (
     "Dashboard" => [
       "flow_rate", "total_volume"
     ],
-    "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
+    # The flow meter is set up before the first reading.
+    "DefaultActions" => [ "FlowMeter", "Measure", "HistoryPlot", "GaugePlot" ]
   },
   "EZO_RGB" => {
     "Driver" => "AtlasScientific",
@@ -1097,6 +1107,7 @@ my $_deviceDispensePause;
 my $_deviceDispensePauseStatus;
 my $_deviceDispenseStop;
 my $_deviceDispensedTotalVolume;
+my $_deviceFlowMeter;
 my $_deviceMeasure;
 my $_deviceHistoryPlot;
 my $_deviceGaugePlot;
@@ -1105,6 +1116,7 @@ my $_checkArguments;
 my $_loadConfig;
 my $_loadDeviceConfig;
 my $_loadLimits;
+my $_loadFlowMeter;
 my $_loadRules;
 my $_loadResponse;
 my $_changes;
@@ -1215,7 +1227,9 @@ sub deviceTypes {
       Options => [@{$DRIVER_OPTIONS{$supported->{Driver}}}],
       Measurements => dclone ($measure ? $measure->{Type} : {}),
       Dashboard => [@{$supported->{Dashboard}}],
-      Dispense => exists $supported->{Actions}{Dispense} ? 1 : 0
+      Dispense => exists $supported->{Actions}{Dispense} ? 1 : 0,
+      FlowMeterTypes => $supported->{Actions}{FlowMeter}
+        ? [@{$supported->{Actions}{FlowMeter}{Types}}] : undef
     };
   }
   return \%types;
@@ -1486,6 +1500,33 @@ $_deviceDispensedTotalVolume = sub {
   my ($device, $driver, @args) = @_;
   $self->$_checkArguments ('DispensedTotalVolume', \@args, 0);
   return $driver->dispensedTotalVolume;
+};
+
+# Write the flow meter in config.json to the device, its FlowMeterType or its
+# KValues, if the device has another. The device adds a K value to those it
+# has, so they are cleared first. Returns 1 if it wrote, or 0 if the device
+# already had it, or config.json gives none.
+$_deviceFlowMeter = sub {
+  my $self = shift;
+  my ($device, $driver, @args) = @_;
+  $self->$_checkArguments ('FlowMeter', \@args, 0);
+  my $config = $self->{config}{Devices}{$device};
+  if (defined $config->{FlowMeterType}) {
+    return 0 if ($driver->flowMeterType eq $config->{FlowMeterType});
+    $driver->flowMeterType ($config->{FlowMeterType});
+    return 1;
+  }
+  return 0 unless (defined $config->{KValues});
+  my @want = @{$config->{KValues}};
+  my @have = $driver->kValues;
+  # The device answers 1.00 for 1, so they are compared as numbers.
+  return 0 if (@have == @want && !grep {
+    my ($h, $w) = ($have[$_], $want[$_]);
+    grep { !looks_like_number ($h->[$_]) || $h->[$_] != $w->[$_] } 0, 1;
+  } 0 .. $#want);
+  $driver->kValues ('clear');
+  $driver->kValues (@{$_}) foreach (@want);
+  return 1;
 };
 
 # Perform a hardware read using the provided driver, then write the
@@ -1764,6 +1805,7 @@ $_loadDeviceConfig = sub {
   }
   my $limits = $self->$_loadLimits ($device, $config, $d->{Limits});
   $config->{Limits} = $limits if (defined $limits);
+  $self->$_loadFlowMeter ($device, $config, $d);
   return $config unless (defined $d->{Measurements});
   unless (ref $d->{Measurements} eq 'HASH') {
     warn "Device $device: Measurements is not an object, ignored\n";
@@ -1871,6 +1913,51 @@ $_loadLimits = sub {
     }
   }
   return \%limits;
+};
+
+# Check the flow meter of a device in config.json, FlowMeterType or KValues,
+# and keep the one given in the device's configuration, if it can be used.
+# Neither is needed: without them the device is left as it is.
+$_loadFlowMeter = sub {
+  my $self = shift;
+  my ($device, $config, $d) = @_;
+  my @given = grep { defined $d->{$_} } qw (FlowMeterType KValues);
+  return unless (@given);
+  my $action = $config->{Actions}{FlowMeter};
+  unless (defined $action) {
+    warn "Device $device has no flow meter, " . join (' and ', @given) .
+      " ignored\n";
+    return;
+  }
+  # The device uses one or the other.
+  if (@given == 2) {
+    warn "Device $device: FlowMeterType and KValues can't both be given, " .
+      "both ignored\n";
+    return;
+  }
+  if (defined $d->{FlowMeterType}) {
+    my $type = $d->{FlowMeterType};
+    if (!ref $type && grep { $_ eq $type } @{$action->{Types}}) {
+      $config->{FlowMeterType} = $type;
+    }
+    else {
+      warn "Device $device: FlowMeterType '$type' is not one of " .
+        join (', ', @{$action->{Types}}) . ", ignored\n";
+    }
+    return;
+  }
+  # A volume for a number of pulses, or a flow rate for a pulse rate.
+  my $kValues = $d->{KValues};
+  if (ref $kValues eq 'ARRAY' && !grep {
+        ref $_ ne 'ARRAY' || @{$_} != 2 ||
+        grep { !defined $_ || ref $_ || !looks_like_number ($_) } @{$_}
+      } @{$kValues}) {
+    $config->{KValues} = $kValues;
+  }
+  else {
+    warn "Device $device: KValues is not a list of pairs of numbers, " .
+      "ignored\n";
+  }
 };
 
 # Check the rules in config.json against the loaded devices, and return the
@@ -2053,6 +2140,9 @@ $_executeAction = sub {
     }
     elsif ($action eq 'DispensedTotalVolume') {
       @result = $self->$_deviceDispensedTotalVolume ($device, $driver, @args);
+    }
+    elsif ($action eq 'FlowMeter') {
+      @result = $self->$_deviceFlowMeter ($device, $driver, @args);
     }
     elsif ($action eq 'Measure') {
       @result = $self->$_deviceMeasure ($device, $driver, $stream, @args);

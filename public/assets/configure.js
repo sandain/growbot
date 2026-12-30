@@ -201,6 +201,10 @@
         });
         body.append(limitFields);
       }
+
+      if (type.FlowMeterTypes) {
+        body.append(flowMeterFields(entry, type));
+      }
     }
 
     const removeButton = element('button', {
@@ -213,6 +217,83 @@
     body.append(removeButton);
     card.dataset.type = type ? entry.Type : '';
     card.replaceChildren(body);
+  }
+
+  // A row of a flow meter's K values: a volume and a number of pulses, or a
+  // flow rate and a pulse rate.
+  function kValueRow(pair) {
+    pair = Array.isArray(pair) ? pair : [];
+    const removeButton = element('button', {
+      type: 'button', className: 'btn btn-outline-secondary btn-sm',
+      textContent: 'Remove'
+    });
+    const row = element('div', { className: 'mb-1 config-kvalue' },
+      input('form-control d-inline-block w-auto me-2 config-k-volume',
+        pair[0], 'Volume or flow rate'),
+      input('form-control d-inline-block w-auto me-2 config-k-pulses',
+        pair[1], 'Pulses or pulse rate (Hz)'),
+      removeButton);
+    removeButton.addEventListener('click', function () {
+      row.remove();
+    });
+    return row;
+  }
+
+  // The fields of a flow meter: one of the types the device knows, K values,
+  // or neither, which leaves the device as it is. Both are refused, and are
+  // kept as they are unless another choice is made.
+  function flowMeterFields(entry, type) {
+    const meterSelect = element('select', {
+      className: 'form-select d-inline-block w-auto config-meter'
+    });
+    meterSelect.append(element('option', {
+      value: '', textContent: 'As the device has it'
+    }));
+    type.FlowMeterTypes.forEach(function (name) {
+      meterSelect.append(element('option', {
+        value: name, textContent: name + ' inch'
+      }));
+    });
+    meterSelect.append(element('option', {
+      value: 'k', textContent: 'K values'
+    }));
+    const hasType = entry.FlowMeterType !== undefined;
+    const hasK = entry.KValues !== undefined;
+    if (hasType && hasK) {
+      meterSelect.append(element('option', {
+        value: 'both', textContent: 'A type and K values (both are ignored)'
+      }));
+      meterSelect.value = 'both';
+    }
+    else if (hasK) {
+      meterSelect.value = 'k';
+    }
+    else if (hasType) {
+      if (!type.FlowMeterTypes.includes(entry.FlowMeterType)) {
+        meterSelect.append(element('option', {
+          value: String(entry.FlowMeterType),
+          textContent: entry.FlowMeterType + ' (not supported)'
+        }));
+      }
+      meterSelect.value = String(entry.FlowMeterType);
+    }
+    const rows = element('div', {},
+      ...(Array.isArray(entry.KValues) ? entry.KValues : []).map(kValueRow));
+    const addButton = element('button', {
+      type: 'button', className: 'btn btn-outline-secondary btn-sm',
+      textContent: 'Add a K value'
+    });
+    addButton.addEventListener('click', function () {
+      rows.append(kValueRow());
+    });
+    const kFields = element('div', { className: 'mb-2' }, rows, addButton);
+    kFields.hidden = meterSelect.value !== 'k';
+    meterSelect.addEventListener('change', function () {
+      kFields.hidden = meterSelect.value !== 'k';
+    });
+    return element('div', { className: 'mb-2' },
+      element('label', { className: 'me-2 mb-2' }, 'Flow meter ', meterSelect),
+      kFields);
   }
 
   // The key and the entry of a card's device, from its form and the entry it
@@ -314,13 +395,34 @@
           delete entry.Limits;
         }
       }
+
+      const meter = card.querySelector('.config-meter');
+      if (meter && meter.value !== 'both') {
+        delete entry.FlowMeterType;
+        delete entry.KValues;
+        if (meter.value === 'k') {
+          entry.KValues = [];
+          card.querySelectorAll('.config-kvalue').forEach(function (row) {
+            const pair = ['.config-k-volume', '.config-k-pulses'].map(
+              function (selector) {
+                return number(row.querySelector(selector).value.trim());
+              });
+            if (pair[0] !== '' || pair[1] !== '') {
+              entry.KValues.push(pair);
+            }
+          });
+        }
+        else if (meter.value !== '') {
+          entry.FlowMeterType = meter.value;
+        }
+      }
     }
     const key = card.isNew ? card.keyInput.value.trim() : card.key;
     return [key, entry];
   }
 
   // Draw a card again for its new type, with what was typed, leaving out the
-  // measurements and limits the new type doesn't have.
+  // measurements, limits, and flow meter the new type doesn't have.
   function changeType(card) {
     const [key, entry] = collect(card);
     const type = types[entry.Type];
@@ -342,6 +444,10 @@
       }
       if (!type.Dispense) {
         delete entry.Limits;
+      }
+      if (!type.FlowMeterTypes) {
+        delete entry.FlowMeterType;
+        delete entry.KValues;
       }
     }
     card.key = key;

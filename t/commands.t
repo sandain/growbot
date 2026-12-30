@@ -48,11 +48,13 @@ subtest 'the drivers have the commands' => sub {
     my $class = 'Device::AtlasScientific::EZO_' . ($type =~ s/PMPL/PMP/r);
     eval "require $class; 1" or die $@;
     my $actions = $manager->{config}{Devices}{$type}{Actions};
-    # The driver method each action's handler calls; a plot calls none.
-    my %methods = (Calibrate => 'calibration', HistoryPlot => undef,
-      GaugePlot => undef);
-    my @methods = grep { defined }
-      map { exists $methods{$_} ? $methods{$_} : lcfirst } sort keys %{$actions};
+    # The driver methods each action's handler calls; a plot calls none.
+    my %methods = (Calibrate => ['calibration'],
+      FlowMeter => [qw (flowMeterType kValues)], HistoryPlot => [],
+      GaugePlot => []);
+    my @methods = map {
+      exists $methods{$_} ? @{$methods{$_}} : lcfirst
+    } sort keys %{$actions};
     # The base class has every method, but most of them only die.
     my @missing = grep {
       !$class->can ($_) ||
@@ -710,6 +712,90 @@ subtest 'errors in scheduled actions' => sub {
   cmp_ok (scalar @lines, '>', 1, 'each scheduled run logs it');
   is_deeply ([grep { !/\AError in Measure for Broken: Syntax error\b.*\n\z/ }
     @lines], [], 'with the action and the device');
+};
+
+# A flow meter, with a type and K values to start with, which become those
+# it is sent. Asked for them, it writes the flow meter commands it was sent to
+# a file of the given name, as it runs in a device process.
+sub flowMeter {
+  my ($name, $type, @kValues) = @_;
+  my $fake;
+  my $sent = sub {
+    my @commands = grep { /\A(?:Set|K),/i } $fake->commands;
+    path ("$dir/$name")->spew (join ("\n", @commands) . "\n");
+    return @commands;
+  };
+  my $kValues = sub {
+    my @have = @kValues;
+    foreach ($sent->()) {
+      @have = () if (/\AK,clear\z/i);
+      push @have, [$1, $2] if (/\AK,([^,?]+),([^,]+)\z/i);
+    }
+    return @have;
+  };
+  $fake = FakeEZO->new (model => 'FLO', replies => {
+    'Set,?' => sub {
+      my ($set) = reverse grep { /\ASet,[^?]/i } $sent->();
+      return '?Set,' . (defined $set ? substr ($set, 4) : $type);
+    },
+    'K,?' => sub { '?K,' . scalar (my @have = $kValues->()) },
+    # The device answers the volume with two decimals.
+    map {
+      my $n = $_;
+      ("K,$n" => sub {
+        my $k = ($kValues->())[$n - 1];
+        return sprintf '?%d:K,%.2f,%s', $n, @{$k};
+      })
+    } 1 .. 5
+  });
+  return $fake;
+}
+
+subtest 'flow meters' => sub {
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  Device::I2C->add (0x68, flowMeter ('typed', '1/4'));
+  Device::I2C->add (0x6a, flowMeter ('custom', 'custom', [1, 400], [2, 800]));
+  Device::I2C->add (0x6b, flowMeter ('matched', 'custom', [1.5, 450]));
+  Device::I2C->add (0x6d,
+    flowMeter ('longer', 'custom', [1.5, 450], [3, 900]));
+  # A flow meter that fails if it is asked for its settings.
+  Device::I2C->add (0x6c, FakeEZO->new (model => 'FLO', replies => {
+    'Set,?' => [FakeEZO::ERROR, ''], 'K,?' => [FakeEZO::ERROR, '']
+  }));
+  $manager = manager ({
+    Typed => { Type => 'EZO_FLO', Options => ['/dev/i2c-1', 0x68],
+      FlowMeterType => '1/2' },
+    Custom => { Type => 'EZO_FLO', Options => ['/dev/i2c-1', 0x6a],
+      KValues => [[1.5, 450], [3, 900]] },
+    Matched => { Type => 'EZO_FLO', Options => ['/dev/i2c-1', 0x6b],
+      KValues => [[1.5, 450]] },
+    Longer => { Type => 'EZO_FLO', Options => ['/dev/i2c-1', 0x6d],
+      KValues => [[1.5, 450]] },
+    Left => { Type => 'EZO_FLO', Options => ['/dev/i2c-1', 0x6c] }
+  });
+  $manager->start;
+  untilReady ($manager, qw (Typed Custom Matched Longer Left));
+  # Let each process begin its set up, which it runs once, at the start.
+  Mojo::IOLoop->timer (0.5 => sub { Mojo::IOLoop->stop });
+  Mojo::IOLoop->start;
+  is_deeply ([outcomes (map { $manager->command ($_, 'FlowMeter') }
+    qw (Typed Custom Matched Longer))], [(['0']) x 4],
+    'after the start, each device has the flow meter in config.json');
+  is_deeply ([outcomes ($manager->command ('Left', 'FlowMeter'))], [['0']],
+    'a device without one in config.json is not asked for it');
+  is (path ("$dir/typed")->slurp, "Set,?\nSet,1/2\nSet,?\n",
+    'a type is written if the device has another');
+  is (path ("$dir/custom")->slurp, join ("\n", 'K,?', 'K,1', 'K,2',
+    'K,clear', 'K,1.5,450', 'K,3,900', 'K,?', 'K,1', 'K,2') . "\n",
+    'K values are cleared, then written, if the device has others');
+  is (path ("$dir/matched")->slurp, "K,?\nK,1\nK,?\nK,1\n",
+    'nothing is written to a device that has them, given as 1.50');
+  is (path ("$dir/longer")->slurp, join ("\n", 'K,?', 'K,1', 'K,2', 'K,clear',
+    'K,1.5,450', 'K,?', 'K,1') . "\n",
+    'and to one that has more than config.json gives');
+  is_deeply (\@warnings, [], 'no warnings');
+  $manager->close;
 };
 
 done_testing;

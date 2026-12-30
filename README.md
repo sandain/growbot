@@ -43,14 +43,14 @@ response to the readings is planned.
       hours.
     - A configuration page for admins, which changes the devices in
       `config.json`: adds and removes them, and sets each one's type, name,
-      options, measurement settings, dashboard, and limits. Saving checks the
-      devices as GrowBot does when it starts, and saves nothing if anything
-      would be ignored. Then it restarts the devices that changed, and starts
-      and stops the others that were added or removed, without restarting
-      GrowBot. It refuses to stop a pump with a dose running or paused, or a
-      device being calibrated. The previous file is kept as
-      `config.json.bak`, and the new one is written with its keys sorted, so
-      any other layout it had is lost.
+      options, measurement settings, dashboard, limits, and flow meter (see
+      [Flow meters](#flow-meters)). Saving checks the devices as GrowBot does
+      when it starts, and saves nothing if anything would be ignored. Then it
+      restarts the devices that changed, and starts and stops the others that
+      were added or removed, without restarting GrowBot. It refuses to stop a
+      pump with a dose running or paused, or a device being calibrated. The
+      previous file is kept as `config.json.bak`, and the new one is written
+      with its keys sorted, so any other layout it had is lost.
 * Unit conversion
     - `UnitConversion` converts between SI and US customary units. Each
       measurement is shown in its display unit, which can be chosen in
@@ -277,6 +277,30 @@ constant rate as the rate times the minutes, and a reverse dose as its size.
 Each dose with an end that is sent is recorded in
 `<data folder>/<pump>/doses.log`, so the day's total survives restarts and
 power cuts, and a dose stopped early still counts in full.
+
+## Flow meters
+An `EZO_FLO` in `config.json` may say which flow meter it reads: one of the
+types the device knows, by the inside diameter of the pipe in inches, with
+`FlowMeterType`, or another meter's K values with `KValues`:
+
+```json
+"Flow_1": {
+  "Type": "EZO_FLO",
+  "Options": ["/dev/i2c-1", "0x68"],
+  "FlowMeterType": "1/2"
+}
+```
+
+* `FlowMeterType`: `"1/4"`, `"3/8"`, `"1/2"`, or `"3/4"`.
+* `KValues`: a list of pairs, each a volume and the number of pulses for it,
+  or, for a meter with several K values, a flow rate and its pulse rate in
+  Hz, such as `[[1, 450]]`.
+
+The device keeps these itself. When GrowBot starts the device, it compares
+them with the device's, and writes them only if they differ, so a
+replacement device is set up by itself. K values are cleared before new ones
+are written, as the device adds each to those it has. Giving both settings
+is refused, and with neither, the device is left as it is.
 
 ## Rules
 `Rules`, beside `Devices` in `config.json`, lists what to do when a reading

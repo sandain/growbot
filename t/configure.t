@@ -198,6 +198,8 @@ subtest 'the page' => sub {
     [qw (chip device value type unit min max)], 'those of lm-sensors');
   is_deeply ([map { $page->{types}{$_}{Dispense} } qw (EZO_PMP EZO_PH)],
     [1, 0], 'whether a type can dispense');
+  is_deeply ([map { $page->{types}{$_}{FlowMeterTypes} } qw (EZO_FLO EZO_PH)],
+    [[qw (1/4 3/8 1/2 3/4)], undef], 'the flow meter types of a type with one');
   is_deeply ($page->{types}{EZO_PH}{Measurements}{ph},
     { Name => 'pH', Unit => '', Format => '%.2f', Minimum => 0.001,
       Maximum => 14 }, "a type's measurement defaults");
