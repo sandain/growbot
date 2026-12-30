@@ -2,12 +2,13 @@
 Environmental monitoring web app for gardens, greenhouses, and fish tanks. Using a
 Raspberry Pi with Bosch and Atlas Scientific I2C sensors and Atlas Scientific
 peristaltic dosing pumps, a garden, greenhouse, or fish tank can be monitored from
-any web-capable device. Control of dosing pumps and PWM controlled fans is
-planned.
+any web-capable device, and the dosing pumps controlled from it. Control of PWM
+controlled fans is planned.
 
 This project is in the early stages of development. The hardware drivers are
-mostly complete, and the web interface can show sensor data, but can't yet
-change settings or control devices.
+mostly complete, and the web interface can show sensor data, dose from the
+pumps, calibrate the devices, and change their configuration. Dosing in
+response to the readings is planned.
 
 ## Current state
 * Drivers
