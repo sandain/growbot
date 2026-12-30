@@ -40,6 +40,16 @@ change settings or control devices.
       dose, calibrates the pump from the volume a dose dispensed, and shows
       the pump's state, its calibration, and what it has dosed in the last 24
       hours.
+    - A configuration page for admins, which changes the devices in
+      `config.json`: adds and removes them, and sets each one's type, name,
+      options, measurement settings, dashboard, and limits. Saving checks the
+      devices as GrowBot does when it starts, and saves nothing if anything
+      would be ignored. Then it restarts the devices that changed, and starts
+      and stops the others that were added or removed, without restarting
+      GrowBot. It refuses to stop a pump with a dose running or paused, or a
+      device being calibrated. The previous file is kept as
+      `config.json.bak`, and the new one is written with its keys sorted, so
+      any other layout it had is lost.
 * Unit conversion
     - `UnitConversion` converts between SI and US customary units. Each
       measurement is shown in its display unit, which can be chosen in
@@ -82,8 +92,9 @@ before it:
 
 The pages that show the readings need the viewer role, and calibrating and
 dosing need the operator role: an operator's device page links to the
-device's calibration page, or a pump's dosing page. Configuration from the
-web interface is planned, for admins.
+device's calibration page, or a pump's dosing page. Changing the
+configuration needs the admin role: an admin's navigation bar links to the
+configuration page.
 
 `growbot adduser NAME ROLE` adds a user, or changes the role and password of
 a user that exists. It asks for the password twice, without showing it, and
@@ -119,12 +130,12 @@ After five failed logins from one address, each further try must wait: a
 minute, then two, four, and so on, up to an hour. Failures are forgotten an
 hour after the last one, or after a login that succeeds.
 
-Each login, failed login, and logout, and each dose, pause, stop, and
-calibration, is written to `control.log` in the data folder, one to a line:
-the time, the client's address, the user, the action, and the result,
-separated by tabs. It is also written to GrowBot's log. A failed login with a
-name that isn't a user's is written as `unknown`, in case a password was
-typed there.
+Each login, failed login, and logout, each dose, pause, stop, and
+calibration, and each save of the configuration, is written to `control.log`
+in the data folder, one to a line: the time, the client's address, the user,
+the action, and the result, separated by tabs. It is also written to
+GrowBot's log. A failed login with a name that isn't a user's is written as
+`unknown`, in case a password was typed there.
 
 The login is kept in a cookie, signed with a secret in the file `secrets`,
 beside `config.json`. GrowBot makes the file the first time it starts, and

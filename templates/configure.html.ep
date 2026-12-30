@@ -1,0 +1,24 @@
+% layout 'default';
+% title 'Configuration';
+% content_for description => 'Change the devices of this GrowBot';
+% my $devices = app->settings->section ('Devices');
+% $devices = {} unless (ref $devices eq 'HASH');
+    <h1>Configuration</h1>
+    % # The page's script draws the devices, and sends the requests, with the
+    % # form token.
+    <div id="config" data-token="<%= csrf_token %>">
+      <noscript><p class="text-danger">The configuration page needs JavaScript.</p></noscript>
+      <p>The devices in config.json. An empty field takes the default shown in it. Saving checks the devices first, and saves nothing if anything would be ignored. Then it restarts each device that was changed, starts each that was added, and stops each that was removed; it refuses if one of those is dosing or being calibrated. The previous config.json is kept as config.json.bak. config.json is written with its keys sorted, so any other layout it had is lost.</p>
+      <div id="config-devices"></div>
+      <div class="mb-3">
+        <button type="button" id="config-add" class="btn btn-secondary">Add a device</button>
+        <button type="button" id="config-save" class="btn btn-primary">Save</button>
+      </div>
+      <p id="config-error" class="text-danger"></p>
+      <ul id="config-warnings" class="text-danger"></ul>
+      <p id="config-saved" class="text-success"></p>
+    </div>
+    % # Mojo::JSON writes a slash as \/, so the data can't end the script.
+    <script type="application/json" id="config-data"><%== Mojo::JSON::to_json ({ devices => $devices, types => app->device_manager->deviceTypes }) %></script>
+    <script src="/assets/request.js"></script>
+    <script src="/assets/configure.js"></script>

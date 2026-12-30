@@ -30,6 +30,11 @@
           </ul>
         </li>
         % }
+        % if (has_role 'admin') {
+        <li class="nav-item">
+          <a class="nav-link" id="configure" href="/configure">Configuration</a>
+        </li>
+        % }
         % if (defined (my $user = current_user)) {
         <li class="nav-item ms-auto d-flex align-items-center">
           <span class="navbar-text" id="current-user"><%= $user %> (<%= current_role %>)</span>

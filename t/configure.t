@@ -1,0 +1,356 @@
+use strict;
+use warnings;
+use utf8;
+use v5.14;
+
+use FindBin;
+use lib "$FindBin::Bin/lib";
+
+use Test::More;
+
+BEGIN {
+  foreach my $module (qw (Test::Mojo DateTime DateTime::Format::ISO8601)) {
+    eval "require $module; 1" or plan skip_all => "$module is not installed";
+  }
+  plan skip_all => "this system's crypt has no yescrypt"
+    unless ((crypt ('x', '$y$j9T$' . ('.' x 22)) // '') =~ /\A\$y\$/);
+}
+
+use Device::I2C;
+use FakeEZO;
+use File::Temp qw (tempdir);
+use Mojo::File qw (path);
+use Mojo::IOLoop;
+use Mojo::JSON qw (decode_json encode_json from_json);
+use Test::Mojo;
+use GrowBot::Model::Users;
+
+binmode Test::More->builder->$_, ':encoding(UTF-8)'
+  foreach (qw (output failure_output todo_output));
+
+my $repo = path ($FindBin::Bin)->dirname;
+my $home = path (tempdir (CLEANUP => 1));
+my $data = $home->child ('data');
+my $password = 'a long password';
+
+# The devices run in processes of their own, each with a copy of these. A
+# pump has a dose from when it is sent until it is stopped, and is dispensing
+# it unless it is paused.
+sub pump {
+  my (%replies) = @_;
+  my $paused = 0;
+  my $fake;
+  $fake = FakeEZO->new (model => 'PMP', replies => {
+    'O,?' => '?O,V,TV,ATV',
+    'R'   => '0.00,0.00,0.00',
+    'D,?' => sub {
+      my @doses = grep { /\A(?:D,[^?]|X\z)/i } $fake->commands;
+      my $dose = @doses && $doses[-1] !~ /\AX\z/i;
+      return '?D,2.50,' . (($dose && !$paused) ? 1 : 0);
+    },
+    'P'   => sub { $paused = !$paused; '' },
+    'P,?' => sub { '?P,' . ($paused ? 1 : 0) },
+    'X'   => sub { $paused = 0; '' },
+    %replies
+  });
+  return $fake;
+}
+Device::I2C->add (0x63, FakeEZO->new (model => 'PH', replies => {
+  'R' => '6.98'
+}));
+Device::I2C->add (0x66, FakeEZO->new (model => 'RTD', replies => {
+  'R' => '21.50'
+}));
+Device::I2C->add (0x67, pump ());
+# This pump can't say whether it is dispensing.
+Device::I2C->add (0x69, pump ('D,?' => [FakeEZO::ERROR, '']));
+
+# Spare has no device at its address, so it fails to start, and as it isn't
+# running, it can't be dosing.
+my $config = {
+  AppName => 'Test GrowBot',
+  TimeZone => 'UTC',
+  DataFolder => "$data",
+  RequireHTTPS => Mojo::JSON::false,
+  Devices => {
+    pH    => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x63],
+      Comment => 'Kept, though the page does not show it' },
+    Pump  => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x67] },
+    Mute  => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x69] },
+    Spare => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x70] }
+  }
+};
+$home->child ('config.json')->spew (encode_json ($config));
+my $users = GrowBot::Model::Users->new ($home->child ('users.json')->to_string);
+$users->setUser (@{$_}) foreach (
+  ['ana', 'admin', $password], ['jason', 'operator', $password],
+  ['vic', 'viewer', $password]
+);
+
+my $t = do {
+  local $ENV{MOJO_HOME} = "$home";
+  Test::Mojo->new ('GrowBot::App');
+};
+$t->app->renderer->paths (["$repo/templates"]);
+$t->app->static->paths (["$repo/public"]);
+$t->app->log->level ('fatal');
+$t->app->secrets (['test secret']);
+my $manager = $t->app->device_manager;
+
+# What the device processes warn about goes to a file.
+open my $stderr, '>&', \*STDERR or die $!;
+open STDERR, '>', "$home/warnings" or die $!;
+$manager->start;
+open STDERR, '>&', $stderr or die $!;
+
+# Run the event loop until the given devices are ready for commands.
+sub untilReady {
+  my @devices = @_;
+  my $timeout = Mojo::IOLoop->timer (15 => sub {
+    Mojo::IOLoop->stop;
+    die "The devices are not ready\n";
+  });
+  my $check = Mojo::IOLoop->recurring (0.05 => sub {
+    Mojo::IOLoop->stop unless (grep { !$manager->running ($_) } @devices);
+  });
+  Mojo::IOLoop->start;
+  Mojo::IOLoop->remove ($_) foreach ($timeout, $check);
+}
+untilReady (qw (pH Pump Mute));
+
+# Another test client of the same GrowBot, with cookies of its own.
+sub client {
+  return Test::Mojo->new ($t->app);
+}
+
+# Log in with the login page's form.
+sub login {
+  my ($client, $name) = @_;
+  $client->get_ok ('/login')->status_is (200);
+  my $token = $client->tx->res->dom->at ('input[name="csrf_token"]')->val;
+  $client->post_ok ('/login' => form => {
+    csrf_token => $token, name => $name, password => $password
+  })->status_is (302);
+  return $client;
+}
+
+# The form token on the configuration page.
+sub token {
+  my ($client) = @_;
+  $client->get_ok ('/configure')->status_is (200);
+  return $client->tx->res->dom->at ('#config')->attr ('data-token');
+}
+
+# Send one of the configuration page's requests, with the devices as JSON.
+sub request {
+  my ($client, $token, $request, $devices) = @_;
+  return $client->post_ok ("/configure/$request" =>
+    { 'X-CSRF-Token' => $token } =>
+    form => { devices => ref $devices ? encode_json ($devices) : $devices });
+}
+
+# The lines of the control log, without the time and the address, nor the
+# logins.
+sub control_log {
+  my $file = $data->child ('control.log');
+  return [] unless (-e $file);
+  return [grep { !/\tlogin\t/ }
+    map { join "\t", (split /\t/)[2 .. 4] } split /\n/, $file->slurp];
+}
+
+# The devices in config.json.
+sub saved {
+  return decode_json ($home->child ('config.json')->slurp)->{Devices};
+}
+
+subtest 'only admins' => sub {
+  my $anonymous = client ();
+  $anonymous->get_ok ('/configure')->status_is (302);
+  $anonymous->post_ok ('/configure/check')->status_is (401);
+  $anonymous->get_ok ('/')->element_exists_not ('#configure',
+    'no link for a visitor who is not logged in');
+  foreach my $name (qw (vic jason)) {
+    my $client = login (client (), $name);
+    $client->get_ok ('/configure')->status_is (403);
+    $client->post_ok ('/configure/check')->status_is (403);
+    $client->post_ok ('/configure/save')->status_is (403);
+    $client->get_ok ('/')->element_exists_not ('#configure',
+      "no link for $name");
+  }
+  my $admin = login (client (), 'ana');
+  $admin->get_ok ('/')->element_exists ('#configure[href="/configure"]',
+    'a link for an admin');
+};
+
+subtest 'the page' => sub {
+  my $admin = login (client (), 'ana');
+  $admin->get_ok ('/configure')->status_is (200)
+    ->element_exists ('#config[data-token]')
+    ->element_exists ('#config-add')->element_exists ('#config-save')
+    ->element_exists ('script[src="/assets/request.js"]')
+    ->element_exists ('script[src="/assets/configure.js"]');
+  my $page = from_json ($admin->tx->res->dom->at ('#config-data')->text);
+  is_deeply ($page->{devices}, $config->{Devices},
+    'the devices as config.json has them');
+  is_deeply ($page->{types}{EZO_PMP}{Options}, [qw (bus address)],
+    "the words of a type's options");
+  is_deeply ($page->{types}{CPU}{Options},
+    [qw (chip device value type unit min max)], 'those of lm-sensors');
+  is_deeply ([map { $page->{types}{$_}{Dispense} } qw (EZO_PMP EZO_PH)],
+    [1, 0], 'whether a type can dispense');
+  is_deeply ($page->{types}{EZO_PH}{Measurements}{ph},
+    { Name => 'pH', Unit => '', Format => '%.2f', Minimum => 0.001,
+      Maximum => 14 }, "a type's measurement defaults");
+  is_deeply ($page->{types}{EZO_PH}{Dashboard}, ['ph'], 'and its dashboard');
+  $admin->get_ok ('/assets/configure.js')->status_is (200);
+};
+
+subtest 'checking' => sub {
+  my $admin = login (client (), 'ana');
+  my $token = token ($admin);
+  unlink $data->child ('control.log');
+  request ($admin, 'forged', 'check', {})->status_is (403);
+  request ($admin, $token, 'check', '{"pH":')->status_is (400)
+    ->json_is ('/error' => 'The devices are not a JSON object');
+  request ($admin, $token, 'check', '[]')->status_is (400);
+  request ($admin, $token, 'check', {
+    %{$config->{Devices}},
+    pH => { %{$config->{Devices}{pH}}, Name => 'Tank' },
+    'a.b' => { Type => 'EZO_RTD' }
+  })->status_is (200)->json_is ('' => {
+    warnings => [
+      "Device 'a.b': a name can't be empty, or have a dot, a slash, or a " .
+      'control character, ignored'
+    ],
+    added => [], changed => ['pH'], removed => []
+  }, 'the warnings and the changes');
+  is_deeply (saved (), $config->{Devices}, 'nothing is saved');
+  is ($manager->{config}{Devices}{pH}{Name}, 'pH', 'nor applied');
+  is_deeply (control_log (),
+    ["ana\tconfig\tDevices: refused: the page had expired"],
+    'only the forged request is logged');
+};
+
+subtest 'refused' => sub {
+  my $admin = login (client (), 'ana');
+  my $token = token ($admin);
+  unlink $data->child ('control.log');
+  my %devices = %{$config->{Devices}};
+  request ($admin, 'forged', 'save', \%devices)->status_is (403);
+  request ($admin, $token, 'save', {
+    %devices, Spare => { Type => 'EZO_RTD', Options => '/dev/i2c-1' }
+  })->status_is (400)->json_is ('' => {
+    error => 'The configuration has problems, so nothing was saved',
+    warnings => ['Device Spare: Options is not a list of values, ignored']
+  }, 'a configuration with a warning');
+
+  # A pump with a dose running, and devices with calibration sessions, all of
+  # which are refused.
+  my $dosed;
+  $manager->command ('Pump', 'Dispense', 2)->then (sub { $dosed = 1 })->wait;
+  ok ($dosed, 'a dose is running');
+  $t->app->calibrations->{$_} = { user => 'jason', until => time + 60 }
+    foreach (qw (Mute pH));
+  my $busy = 'Mute is being calibrated by jason; pH is being calibrated by ' .
+    'jason; Pump has a dose running or paused';
+  request ($admin, $token, 'save', {
+    %devices,
+    Mute => { %{$devices{Mute}}, Name => 'Quiet' },
+    pH => { %{$devices{pH}}, Name => 'Tank' },
+    Pump => { %{$devices{Pump}}, Limits => { Dose => 5 } }
+  })->status_is (409)->json_is ('/error' => $busy);
+  # A paused dose.
+  $manager->command ('Pump', 'DispensePause')->wait;
+  $t->app->calibrations->{$_}{until} = time - 1 foreach (qw (Mute pH));
+  request ($admin, $token, 'save', {
+    %devices, Pump => { %{$devices{Pump}}, Limits => { Dose => 5 } }
+  })->status_is (409)->json_is ('/error' => 'Pump has a dose running or paused',
+    'a paused dose, without the lapsed session');
+  request ($admin, $token, 'save', { %devices, Mute => undef })
+    ->status_is (400, "a device that isn't an object");
+  my %withoutMute = %devices;
+  delete $withoutMute{Mute};
+  request ($admin, $token, 'save', \%withoutMute)->status_is (502)
+    ->json_is ('/error' => 'Unable to tell whether Mute is dosing: ' .
+      'Syntax error');
+  is_deeply (saved (), $config->{Devices}, 'nothing is saved');
+  is ($manager->{config}{Devices}{pH}{Name}, 'pH', 'nor applied');
+  is_deeply (control_log (), [
+    "ana\tconfig\tDevices: refused: the page had expired",
+    "ana\tconfig\tDevices: refused: Device Spare: Options is not a list of " .
+      'values, ignored',
+    "ana\tconfig\tDevices: refused: $busy",
+    "ana\tconfig\tDevices: refused: Pump has a dose running or paused",
+    "ana\tconfig\tDevices: refused: Device Mute is not an object, ignored",
+    "ana\tconfig\tDevices: Unable to tell whether Mute is dosing: " .
+      'Syntax error'
+  ], 'the control log');
+
+  # Once the dose is stopped, the pump isn't busy.
+  $manager->command ('Pump', 'DispenseStop')->wait;
+};
+
+subtest 'saving' => sub {
+  my $admin = login (client (), 'ana');
+  my $token = token ($admin);
+  unlink $data->child ('control.log');
+  my %pids = %{$manager->{pids}};
+  my %devices = (
+    pH => { %{$config->{Devices}{pH}}, Name => 'Tank' },
+    Pump => $config->{Devices}{Pump},
+    Mute => $config->{Devices}{Mute},
+    RTD => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', '0x66'] }
+  );
+  request ($admin, $token, 'save', \%devices)->status_is (200)
+    ->json_is ('' => {
+      added => ['RTD'], changed => ['pH'], removed => ['Spare']
+    }, 'what changed');
+  is_deeply (saved (), \%devices,
+    'config.json has the devices, with what the page does not show');
+  is (decode_json ($home->child ('config.json')->slurp)->{AppName},
+    'Test GrowBot', 'and the rest of config.json');
+  is_deeply (decode_json ($home->child ('config.json.bak')->slurp)->{Devices},
+    $config->{Devices}, 'the previous file is kept');
+  is_deeply ([sort $manager->devices], [qw (Mute Pump RTD pH)],
+    'the devices are applied');
+  is ($manager->{pids}{Pump}, $pids{Pump}, 'an unchanged device keeps running');
+  ok (!exists $manager->{pids}{Spare}, 'a removed device is stopped');
+  untilReady (qw (pH RTD));
+  isnt ($manager->{pids}{pH}, $pids{pH}, 'a changed device is restarted');
+  is ($manager->{config}{Devices}{pH}{Name}, 'Tank', 'with its new settings');
+  ok ($manager->running ('RTD'), 'an added device runs');
+  $admin->get_ok ('/configure');
+  is_deeply (from_json ($admin->tx->res->dom->at ('#config-data')->text)
+    ->{devices}, \%devices, 'the page has the saved devices');
+
+  request ($admin, $token, 'save', \%devices)->status_is (200)
+    ->json_is ('' => { added => [], changed => [], removed => [] },
+    'saving the same devices changes nothing');
+
+  # A folder that can't be written to.
+  chmod 0555, "$home" or die $!;
+  request ($admin, $token, 'save', { %devices, Pump => undef })
+    ->status_is (400, 'checked before writing');
+  request ($admin, $token, 'save', {
+    %devices, pH => { %{$devices{pH}}, Name => 'Sump' }
+  })->status_is (500)
+    ->json_like ('/error' => qr/^Unable to write /);
+  chmod 0755, "$home" or die $!;
+  is_deeply (saved (), \%devices, 'nothing is saved');
+  is_deeply ([sort $manager->devices], [qw (Mute Pump RTD pH)], 'nor applied');
+  is ($manager->{config}{Devices}{pH}{Name}, 'Tank', 'nor changed');
+
+  my @log = @{control_log ()};
+  $log[-1] =~ s/Unable to write .*/Unable to write/;
+  is_deeply (\@log, [
+    "ana\tconfig\tDevices: saved: added RTD; changed pH; removed Spare",
+    "ana\tconfig\tDevices: saved: nothing changed",
+    "ana\tconfig\tDevices: refused: Device Pump is not an object, ignored",
+    "ana\tconfig\tDevices: Unable to write"
+  ], 'the control log');
+};
+
+$manager->close;
+is (path ("$home/warnings")->slurp, '', 'the devices warned of nothing');
+
+done_testing;

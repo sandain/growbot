@@ -704,6 +704,27 @@ $_registerRoutes = sub {
       [format => ['json']]
     )->to ("Dose#$request", format => 'json');
   }
+
+  # Changing the configuration needs the admin role. Its page is added to
+  # this group, as the viewer pages are to theirs.
+  my $admin = $r->under (sub {
+    my $c = shift;
+    return $c->require_role ('admin');
+  })->name ('admin');
+
+  # Configuration page.
+  $admin->get (
+    '/configure',
+    [format => ['html']]
+  )->to ('Configure#show', format => 'html');
+
+  # The requests of the configuration page, answered in JSON.
+  foreach my $request (qw (check save)) {
+    $admin->post (
+      "/configure/$request",
+      [format => ['json']]
+    )->to ("Configure#$request", format => 'json');
+  }
 };
 
 # Split a line of a data file, "time TAB value TAB unit", into a reading.

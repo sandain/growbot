@@ -58,6 +58,18 @@ Takes a device, and returns 1 if its process is running and ready for
 commands, or 0: a device that isn't configured, hasn't started yet, or
 failed to start.
 
+=item C<deviceTypes>
+
+Returns the device types that config.json may give, for a page that
+changes the devices, as { type => { Options, Measurements, Dashboard,
+Dispense } }: the words of the options the type's driver takes, in order;
+its measurement types, with their default C<Name>, C<Unit>, C<Format>,
+C<Minimum>, and C<Maximum>; the measurement types on the dashboard by
+default; and 1 if it can dispense, and so may have C<Limits>, or 0. The
+words of the options are C<bus> and C<address> for an I2C device, and
+C<chip>, C<device>, C<value>, C<type>, C<unit>, C<min>, and C<max> for
+lm-sensors.
+
 =item C<command>
 
 Takes a device, one of its actions, and the action's arguments, and has the
@@ -1039,6 +1051,13 @@ my %SUPPORTED_DEVICES = (
   }
 );
 
+# The options each driver takes, in order, by the words of their names.
+my %DRIVER_OPTIONS = (
+  AtlasScientific => [qw (bus address)],
+  Bosch280        => [qw (bus address)],
+  lm_sensors      => [qw (chip device value type unit min max)]
+);
+
 # The settings of a measurement type that config.json may change.
 my %MEASUREMENT_SETTINGS = map { $_ => 1 } qw (
   Name Unit Format Minimum Maximum
@@ -1184,6 +1203,22 @@ sub running {
   my $self = shift;
   my ($device) = @_;
   return $self->{ready}{$device} ? 1 : 0;
+}
+
+sub deviceTypes {
+  my $self = shift;
+  my %types;
+  foreach my $type (keys %SUPPORTED_DEVICES) {
+    my $supported = $SUPPORTED_DEVICES{$type};
+    my $measure = $supported->{Actions}{Measure};
+    $types{$type} = {
+      Options => [@{$DRIVER_OPTIONS{$supported->{Driver}}}],
+      Measurements => dclone ($measure ? $measure->{Type} : {}),
+      Dashboard => [@{$supported->{Dashboard}}],
+      Dispense => exists $supported->{Actions}{Dispense} ? 1 : 0
+    };
+  }
+  return \%types;
 }
 
 sub devices {

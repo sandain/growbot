@@ -1,0 +1,207 @@
+=encoding utf8
+
+=head1 NAME
+
+GrowBot::Controller::Configure
+
+=head1 SYNOPSIS
+
+  # Called automatically by Mojolicious routing.
+
+=head1 DESCRIPTION
+
+Controller for the configuration page, for the admin role, which changes the
+devices in config.json. The page's script sends the other requests, with the
+devices as JSON in the C<devices> field, and each is answered in JSON: the
+result, or C<{ error }>. Each returns 403 Forbidden if the request has no
+valid form token, in the C<X-CSRF-Token> header or the C<csrf_token> field,
+and 400 Bad Request if the devices aren't a JSON object.
+
+Each save is written to the control log under C<config>, with what changed,
+or why it was refused.
+
+=head2 Actions
+
+=over 12
+
+=item C<show>
+
+Renders the configuration page.
+
+=item C<check>
+
+Checks the devices with the loader that reads config.json, without saving
+them, and returns C<warnings>, and the devices that saving would C<add>,
+C<change>, and C<remove>, as L<GrowBot::Model::DeviceManager>'s
+C<checkDevices> does.
+
+=item C<save>
+
+Checks the devices, saves them to config.json, keeping the previous file as
+config.json.bak, and applies them: the device manager restarts the devices
+that were changed, starts those that were added, and stops those that were
+removed. Returns C<added>, C<changed>, and C<removed>. Refuses with 400 Bad
+Request, and C<warnings> as well as the error, if the check gives any
+warning, as something would be ignored. Refuses with 409 Conflict if a
+device that would be stopped is busy: a pump with a dose running or paused,
+or a device with a calibration session. Answers 502 Bad Gateway if a pump
+can't say whether it is busy, and 500 if config.json can't be written.
+
+=back
+
+=head1 FEEDBACK
+
+=head2 Reporting Bugs
+
+Report bugs to the GitHub issue tracker at:
+  https://github.com/sandain/growbot/issues
+
+=head1 AUTHOR - Jason M. Wood
+
+Email sandain@hotmail.com
+
+=head1 COPYRIGHT AND LICENSE
+
+  Copyright (c) 2026  Jason M. Wood <sandain@hotmail.com>
+
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  POSSIBILITY OF SUCH DAMAGE.
+
+=cut
+
+package GrowBot::Controller::Configure;
+
+use Mojo::Base 'Mojolicious::Controller';
+use Mojo::JSON qw (from_json);
+use Mojo::Promise;
+
+# Private methods. Defined below.
+my $_devices;
+my $_busy;
+
+## Public methods.
+
+sub show {
+  my $self = shift;
+  $self->render (template => 'configure');
+}
+
+sub check {
+  my $self = shift;
+  return unless ($self->check_form_token ('config', 'Devices'));
+  my $devices = $self->$_devices or return;
+  $self->render (json => $self->app->device_manager->checkDevices ($devices));
+}
+
+sub save {
+  my $self = shift;
+  return unless ($self->check_form_token ('config', 'Devices'));
+  my $devices = $self->$_devices or return;
+  my $dm = $self->app->device_manager;
+  my $user = $self->acting_user;
+  my $check = $dm->checkDevices ($devices);
+  my @warnings = @{$check->{warnings}};
+  if (@warnings) {
+    $self->control_log ($user, 'config',
+      'Devices: refused: ' . join ('; ', @warnings));
+    return $self->render (status => 400, json => {
+      error => 'The configuration has problems, so nothing was saved',
+      warnings => \@warnings
+    });
+  }
+  $self->render_later;
+  $self->$_busy (@{$check->{removed}}, @{$check->{changed}})->then (sub {
+    my @busy = @_;
+    return Mojo::Promise->reject (join ('; ', @busy), 'busy') if (@busy);
+    $self->app->settings->saveDevices ($devices);
+    my $changes = $dm->reload;
+    my @done = map {
+      @{$changes->{$_}} ? "$_ " . join (', ', @{$changes->{$_}}) : ()
+    } qw (added changed removed);
+    $self->control_log ($user, 'config',
+      'Devices: saved: ' . (@done ? join ('; ', @done) : 'nothing changed'));
+    $self->render (json => $changes);
+  })->catch (sub {
+    my ($error, $why) = @_;
+    $error =~ s/\n\z//;
+    my $refused = defined $why && $why eq 'busy';
+    $self->control_log ($user, 'config',
+      'Devices: ' . ($refused ? 'refused: ' : '') . $error);
+    $self->json_error (
+      $refused ? 409 : defined $why && $why eq 'failed' ? 502 : 500, $error
+    );
+  });
+}
+
+## Private methods.
+
+# The devices sent in the request, from JSON. Answers 400, and returns
+# nothing, if they aren't a JSON object.
+$_devices = sub {
+  my $self = shift;
+  my $devices = eval { from_json ($self->param ('devices') // '') };
+  return $devices if (ref $devices eq 'HASH');
+  $self->json_error (400, 'The devices are not a JSON object');
+  return;
+};
+
+# Find which of the given devices are busy, and return a promise of why each
+# is: a calibration session, or a pump with a dose running or paused. A pump
+# that isn't running can't be dosing. Rejected, with 'failed', if a pump can't
+# say.
+$_busy = sub {
+  my $self = shift;
+  my @devices = @_;
+  my $dm = $self->app->device_manager;
+  my $calibrations = $self->app->calibrations;
+  my @busy;
+  my $promise = Mojo::Promise->resolve;
+  foreach my $device (@devices) {
+    my $session = $calibrations->{$device};
+    if (defined $session && $session->{until} > time) {
+      push @busy, "$device is being calibrated by $session->{user}";
+      next;
+    }
+    next unless (defined $self->dosing ($device) && $dm->running ($device));
+    # One pump after another, each with its own error.
+    $promise = $promise->then (sub {
+      my $dispensing;
+      return $dm->command ($device, 'Dispense')->then (sub {
+        (undef, $dispensing) = @_;
+        return $dm->command ($device, 'DispensePauseStatus');
+      })->then (sub {
+        my ($paused) = @_;
+        push @busy, "$device has a dose running or paused"
+          if ($dispensing || $paused);
+      })->catch (sub {
+        my ($error) = @_;
+        return Mojo::Promise->reject (
+          "Unable to tell whether $device is dosing: $error", 'failed'
+        );
+      });
+    });
+  }
+  return $promise->then (sub { return @busy });
+};
+
+1;

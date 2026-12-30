@@ -2,8 +2,8 @@
 'use strict';
 
 // Post fields to a page's request, with the page's form token, and return its
-// answer. An error carries the HTTP status. A refusal of the role check is
-// text, not JSON.
+// answer. An error carries the HTTP status, and the answer. A refusal of the
+// role check is text, not JSON.
 async function sendRequest(url, token, fields) {
   const response = await fetch(url, {
     method: 'POST',
@@ -22,6 +22,7 @@ async function sendRequest(url, token, fields) {
   if (!response.ok) {
     const error = new Error(answer.error || response.statusText);
     error.status = response.status;
+    error.answer = answer;
     throw error;
   }
   return answer;
