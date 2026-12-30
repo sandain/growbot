@@ -198,7 +198,8 @@ subtest 'devices' => sub {
       'Pi' => { Type => 'CPU', Dashboard => 'temperature' }
     }
   });
-  is_deeply (\@warnings, [], 'no warnings');
+  is_deeply (\@warnings, ["Device Pi: Dashboard is not a list, ignored\n"],
+    'a warning only for the dashboard that is not a list');
   my $tank = device ($manager, 'Tank RTD');
   my $air = device ($manager, 'Air RTD');
   is ($tank->{Type}, 'EZO_RTD', 'the type');
@@ -554,8 +555,9 @@ subtest 'bad entries' => sub {
   ok (defined device ($manager, 'Good RTD'), 'the other devices are loaded');
   is (scalar (grep { /Unsupported device type XYZ/ } @warnings), 1,
     'a warning for the unsupported type');
-  is (scalar (grep { /Unsupported device type\s*$/ } @warnings), 1,
+  is (scalar (grep { /Unsupported device type none$/ } @warnings), 1,
     'a warning for the missing type');
+  is (scalar @warnings, 2, 'and no others');
 };
 
 subtest 'unreadable files' => sub {
@@ -593,6 +595,69 @@ subtest 'separate managers' => sub {
   is (settings ($second)->name, 'GrowBot', 'a later manager has the default name');
   ok (!grep ({ $_ eq 'First RTD' } $second->devices),
     "and not the earlier manager's devices");
+};
+
+subtest 'checking devices' => sub {
+  my ($manager) = manager ({
+    Devices => {
+      pH => { Type => 'EZO_PH' },
+      Air => { Type => 'BME280' },
+      Spare => { Type => 'EZO_RTD' }
+    },
+    Rules => [ {
+      Device => 'pH', Measurement => 'ph', Limit => 'Minimum',
+      Responses => [ { Action => 'EmailAdmin' } ]
+    } ]
+  });
+  my $check = $manager->checkDevices ({
+    pH => { Type => 'EZO_PH' },
+    Air => { Type => 'BME280', Name => 'Outside' },
+    RTD => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', '0x66'] },
+    'a.b' => { Type => 'EZO_RTD' },
+    'a/b' => { Type => 'EZO_RTD' },
+    '' => { Type => 'EZO_RTD' },
+    "a\tb" => { Type => 'EZO_RTD' },
+    Text => 'EZO_RTD',
+    Listed => { Type => 'EZO_RTD', Options => '/dev/i2c-1' },
+    Nested => { Type => 'EZO_RTD', Options => [['/dev/i2c-1']] }
+  });
+  my $name = "a name can't be empty, or have a dot, a slash, or a control " .
+    "character, ignored";
+  is_deeply ($check, {
+    warnings => [
+      "Device '': $name",
+      'Device Listed: Options is not a list of values, ignored',
+      'Device Nested: Options is not a list of values, ignored',
+      'Device Text is not an object, ignored',
+      "Device 'a\tb': $name",
+      "Device 'a.b': $name",
+      "Device 'a/b': $name"
+    ],
+    added => [qw (Listed Nested RTD)],
+    changed => ['Air'],
+    removed => ['Spare']
+  }, 'the warnings, without line ends, and the changes');
+  is_deeply ([sort $manager->devices], [qw (Air Spare pH)],
+    'nothing is applied');
+  is ($manager->{config}{Devices}{Air}{Name}, 'Air', 'nor changed');
+
+  is_deeply ($manager->checkDevices ({ Air => { Type => 'BME280' } }), {
+    warnings => ["Rule 1: no device 'pH', ignored"],
+    added => [], changed => [], removed => [qw (Spare pH)]
+  }, 'the rules in config.json are checked with the devices');
+  is_deeply ($manager->checkDevices ([]), {
+    warnings => [
+      'Devices is not an object, ignored', "Rule 1: no device 'pH', ignored"
+    ],
+    added => [], changed => [], removed => [qw (Air Spare pH)]
+  }, 'devices that are not an object');
+  is_deeply ($manager->checkDevices ({
+    pH => { Type => 'EZO_PH' },
+    Air => { Type => 'BME280' },
+    Spare => { Type => 'EZO_RTD' }
+  }), {
+    warnings => [], added => [], changed => [], removed => []
+  }, 'the same devices change nothing');
 };
 
 subtest 'saving the devices' => sub {

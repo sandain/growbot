@@ -85,6 +85,91 @@ subtest 'close' => sub {
   is_deeply (\@warnings, [], 'no warnings');
 };
 
+subtest 'reloading' => sub {
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  # The settings, with the devices from the start.
+  my $start = sub {
+    my $file = "$dir/reload.json";
+    open my $fh, '>:raw', $file or die $!;
+    print $fh JSON::PP->new->utf8->encode ({
+      DataFolder => "$dir/data",
+      Devices => {
+        Same => { Type => 'CPU', Options => \@cpu },
+        Changed => { Type => 'CPU', Options => \@cpu },
+        Removed => { Type => 'CPU', Options => \@cpu }
+      }
+    });
+    close $fh;
+    return GrowBot::Config->new ($file);
+  };
+  my %devices = (
+    Same => { Type => 'CPU', Options => \@cpu },
+    Changed => { Type => 'CPU', Name => 'Renamed', Options => \@cpu },
+    Added => { Type => 'CPU', Options => \@cpu }
+  );
+
+  # Without started devices, only the configuration changes.
+  my $settings = $start->();
+  my $idle = GrowBot::Model::DeviceManager->new ($settings);
+  $settings->saveDevices (\%devices);
+  is_deeply ($idle->reload, {
+    added => ['Added'], changed => ['Changed'], removed => ['Removed']
+  }, 'the changes');
+  is_deeply ([sort $idle->devices], [qw (Added Changed Same)],
+    'the new devices');
+  is_deeply ($idle->{pids}, {}, 'and no processes, as none were started');
+
+  $settings = $start->();
+  my $manager = GrowBot::Model::DeviceManager->new ($settings);
+  $manager->start;
+  # Run the event loop until the devices are ready, or for 10 seconds.
+  my $untilReady = sub {
+    my @devices = @_;
+    my $check = Mojo::IOLoop->recurring (0.05 => sub {
+      Mojo::IOLoop->stop unless (grep { !$manager->running ($_) } @devices);
+    });
+    my $timeout = Mojo::IOLoop->timer (10 => sub { Mojo::IOLoop->stop });
+    Mojo::IOLoop->start;
+    Mojo::IOLoop->remove ($_) foreach ($check, $timeout);
+  };
+  $untilReady->(qw (Same Changed Removed));
+  is_deeply ([map { $manager->running ($_) } qw (Same Changed Removed Added)],
+    [1, 1, 1, 0], 'running: the started devices, and not an unknown one');
+  my %before = %{$manager->{pids}};
+  # A command that the changed device won't answer before it is stopped.
+  my $stopped;
+  $manager->command ('Changed', 'Unknown')
+    ->catch (sub { $stopped = shift });
+  @signals = ();
+  $settings->saveDevices (\%devices);
+  is_deeply ($manager->reload, {
+    added => ['Added'], changed => ['Changed'], removed => ['Removed']
+  }, 'the changes');
+  is_deeply ([map { CORE::kill (0, $before{$_}) ? 1 : 0 }
+    qw (Same Changed Removed)], [1, 0, 0],
+    'the processes of the changed and removed devices are stopped');
+  is_deeply ([sort @signals], [qw (TERM TERM)], 'with SIGTERM');
+  is ($manager->{pids}{Same}, $before{Same}, 'the same device keeps running');
+  ok (!exists $manager->{pids}{Removed}, 'the removed device has no process');
+  is ($manager->running ('Changed'), 0, 'the changed device restarts');
+  $untilReady->(qw (Same Changed Added));
+  like ($stopped, qr/^Device Changed stopped before it answered Unknown/,
+    "the changed device's unanswered command is rejected");
+  is_deeply ([map { $manager->running ($_) } qw (Same Changed Added Removed)],
+    [1, 1, 1, 0], 'and runs, as does the added device');
+  is ($manager->{config}{Devices}{Changed}{Name}, 'Renamed',
+    'with its new settings');
+
+  # The old processes aren't restarted by their watchers.
+  my %after = %{$manager->{pids}};
+  Mojo::IOLoop->timer (6 => sub { Mojo::IOLoop->stop });
+  Mojo::IOLoop->start;
+  is_deeply ($manager->{pids}, \%after, 'nothing else is started');
+  $manager->close;
+  is_deeply (\@warnings, [], 'no warnings');
+};
+
 subtest 'the web server' => sub {
   plan skip_all => 'Mojolicious is not installed'
     unless (eval { require Mojolicious; 1 });

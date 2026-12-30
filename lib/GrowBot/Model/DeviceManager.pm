@@ -31,6 +31,33 @@ dedicated subprocess that owns the device driver exclusively.
 Closes the GrowBot device input/output. Signals all device
 subprocesses to exit and waits for them to finish.
 
+=item C<checkDevices>
+
+Takes a C<Devices> section, as config.json would give it, and checks it with
+the loader that reads config.json, along with the rules in config.json,
+without applying it. Returns { warnings, added, changed, removed }: the
+warnings the loader gave, without their line ends, and the devices that it
+would add, change, and remove, by name. A change to any of a device's
+settings changes the device, and would restart its process.
+
+  my $check = $manager->checkDevices ($devices);
+  die join "\n", @{$check->{warnings}} if (@{$check->{warnings}});
+
+=item C<reload>
+
+Loads the devices and rules again from the L<GrowBot::Config>, such as after
+its C<saveDevices>, and returns the devices it added, changed, and removed,
+as C<checkDevices> does. If the devices were started, it stops the processes
+of the devices that were removed or changed, which rejects the commands they
+haven't answered, then starts processes for the devices that were changed or
+added. The other devices keep running.
+
+=item C<running>
+
+Takes a device, and returns 1 if its process is running and ready for
+commands, or 0: a device that isn't configured, hasn't started yet, or
+failed to start.
+
 =item C<command>
 
 Takes a device, one of its actions, and the action's arguments, and has the
@@ -1061,12 +1088,14 @@ my $_loadDeviceConfig;
 my $_loadLimits;
 my $_loadRules;
 my $_loadResponse;
+my $_changes;
 my $_executeAction;
 my $_request;
 my $_recordDose;
 my $_sumDoses;
 my $_receiveMessage;
 my $_deviceStopped;
+my $_stopDevice;
 my $_spawnDeviceProcess;
 my $_latestLine;
 my $_calibrationFolder;
@@ -1095,57 +1124,66 @@ sub new {
     lastId  => 0,
     # In a device process, the time until which its device is being
     # calibrated, and its readings aren't saved.
-    calibratingUntil => 0
+    calibratingUntil => 0,
+    # Whether the device processes were started, so that a reload starts
+    # them too.
+    started => 0
   }, $class;
   # Load the devices and rules.
-  $self->{config} = $self->$_loadConfig ();
+  $self->{config} = $self->$_loadConfig (
+    $settings->section ('Devices'), $settings->section ('Rules')
+  );
   return $self;
 }
 
 sub close {
   my $self = shift;
-  # Remove parent-side IOLoop watchers.
-  foreach my $device (keys %{$self->{loopid}}) {
-    for my $id (@{$self->{loopid}{$device}}) {
-      Mojo::IOLoop->remove ($id);
-    }
-  }
-  # Signal each device subprocess to exit by closing its stream
-  # and sending SIGTERM, then wait up to 5 seconds for it to finish.
-  foreach my $device (keys %{$self->{pids}}) {
-    $self->{streams}{$device}->close if (defined $self->{streams}{$device});
-    if (defined $self->{pids}{$device}) {
-      my $pid = $self->{pids}{$device};
-      kill 'TERM', $pid;
-      # A SIGCHLD from any child cuts a sleep short, so wait until a time
-      # rather than for a number of sleeps. waitpid returns 0 while the child
-      # runs, its PID once reaped, and -1 if it is no longer our child.
-      my $deadline = time + 5;
-      my $exited;
-      while (1) {
-        $exited = waitpid ($pid, WNOHANG) != 0;
-        last if ($exited || time >= $deadline);
-        sleep 1;
-      }
-      # Force kill only a child that is still running: once it has been
-      # reaped, its PID may belong to another process.
-      unless ($exited) {
-        warn sprintf "Forcing kill of device subprocess for %s\n",
-          $device;
-        kill 'KILL', $pid;
-        waitpid ($pid, 0);
-      }
-      delete $self->{pids}{$device};
-    }
-  }
+  my %devices = map { $_ => 1 } keys %{$self->{loopid}}, keys %{$self->{pids}};
+  $self->$_stopDevice ($_) foreach (keys %devices);
   # The event loop isn't stopped here, since it belongs to Mojolicious.
 }
 
 sub start {
   my $self = shift;
+  $self->{started} = 1;
   foreach my $device (keys %{$self->{config}{Devices}}) {
     $self->$_spawnDeviceProcess ($device);
   }
+}
+
+sub checkDevices {
+  my $self = shift;
+  my ($devices) = @_;
+  my @warnings;
+  my $config = do {
+    local $SIG{__WARN__} = sub { push @warnings, $_[0] =~ s/\n\z//r };
+    $self->$_loadConfig ($devices, $self->{settings}->section ('Rules'));
+  };
+  return {
+    warnings => \@warnings,
+    %{$self->$_changes ($self->{config}{Devices}, $config->{Devices})}
+  };
+}
+
+sub reload {
+  my $self = shift;
+  my $old = $self->{config}{Devices};
+  $self->{config} = $self->$_loadConfig (
+    $self->{settings}->section ('Devices'), $self->{settings}->section ('Rules')
+  );
+  my $changes = $self->$_changes ($old, $self->{config}{Devices});
+  return $changes unless ($self->{started});
+  $self->$_stopDevice ($_)
+    foreach (@{$changes->{removed}}, @{$changes->{changed}});
+  $self->$_spawnDeviceProcess ($_)
+    foreach (@{$changes->{changed}}, @{$changes->{added}});
+  return $changes;
+}
+
+sub running {
+  my $self = shift;
+  my ($device) = @_;
+  return $self->{ready}{$device} ? 1 : 0;
 }
 
 sub devices {
@@ -1629,14 +1667,23 @@ $_checkArguments = sub {
 
 $_loadConfig = sub {
   my $self = shift;
+  # The devices and rules, as given in config.json.
+  my ($devices, $rules) = @_;
   # Start from a copy of the defaults, so the values from the file are not
   # written into the defaults themselves.
   my $config = dclone ($default_config);
-  # The devices and rules, as given in config.json.
-  my $devices = $self->{settings}->section ('Devices');
-  my $rules = $self->{settings}->section ('Rules');
-  if (defined $devices) {
-    foreach my $device (keys %{$devices}) {
+  if (defined $devices && ref $devices ne 'HASH') {
+    warn "Devices is not an object, ignored\n";
+  }
+  elsif (defined $devices) {
+    foreach my $device (sort keys %{$devices}) {
+      # The name is in the device's address on the web, where a dot or a slash
+      # ends it, and is the name of its data folder.
+      unless (length $device && $device !~ m{[./\x00-\x1f]}) {
+        warn "Device '$device': a name can't be empty, or have a dot, a " .
+          "slash, or a control character, ignored\n";
+        next;
+      }
       my $dconfig = $self->$_loadDeviceConfig ($device, $devices->{$device});
       next unless (defined $dconfig);
       $config->{Devices}{$device} = $dconfig;
@@ -1651,9 +1698,13 @@ $_loadConfig = sub {
 $_loadDeviceConfig = sub {
   my $self = shift;
   my ($device, $d) = @_;
+  unless (ref $d eq 'HASH') {
+    warn "Device $device is not an object, ignored\n";
+    return;
+  }
   # Check for a valid device type.
   unless (defined $d->{Type} && defined $SUPPORTED_DEVICES{$d->{Type}}) {
-    warn sprintf "Error: Unsupported device type %s\n", $d->{Type};
+    warn sprintf "Error: Unsupported device type %s\n", $d->{Type} // 'none';
     return;
   }
   # Copy the default configuration for the device.
@@ -1662,9 +1713,20 @@ $_loadDeviceConfig = sub {
   $config->{Type} = $d->{Type};
   $config->{Name} = $device;
   $config->{Name} = $d->{Name} if (defined $d->{Name});
-  $config->{Options} = $d->{Options} if (defined $d->{Options});
-  $config->{Dashboard} = $d->{Dashboard}
-      if (defined $d->{Dashboard} && ref $d->{Dashboard} eq 'ARRAY');
+  # The driver takes the options in order.
+  if (defined $d->{Options} &&
+      (ref $d->{Options} ne 'ARRAY' || grep { ref } @{$d->{Options}})) {
+    warn "Device $device: Options is not a list of values, ignored\n";
+  }
+  elsif (defined $d->{Options}) {
+    $config->{Options} = $d->{Options};
+  }
+  if (defined $d->{Dashboard} && ref $d->{Dashboard} ne 'ARRAY') {
+    warn "Device $device: Dashboard is not a list, ignored\n";
+  }
+  elsif (defined $d->{Dashboard}) {
+    $config->{Dashboard} = $d->{Dashboard};
+  }
   my $limits = $self->$_loadLimits ($device, $config, $d->{Limits});
   $config->{Limits} = $limits if (defined $limits);
   return $config unless (defined $d->{Measurements});
@@ -1899,6 +1961,26 @@ $_loadResponse = sub {
   return \%loaded;
 };
 
+# Compare two sets of loaded devices, and return the names of the devices
+# that were added, changed, and removed, sorted, as { added, changed, removed }.
+# Any change to a device's settings changes it, as its process has a copy.
+$_changes = sub {
+  my $self = shift;
+  my ($old, $new) = @_;
+  my %changes = (added => [], changed => [], removed => []);
+  foreach my $device (sort keys %{$old}) {
+    if (!exists $new->{$device}) {
+      push @{$changes{removed}}, $device;
+    }
+    # Mojo::JSON sorts the keys, so the same settings give the same text.
+    elsif (encode_json ($old->{$device}) ne encode_json ($new->{$device})) {
+      push @{$changes{changed}}, $device;
+    }
+  }
+  push @{$changes{added}}, grep { !exists $old->{$_} } sort keys %{$new};
+  return \%changes;
+};
+
 # Execute a single action for a device, from its schedule or called by the
 # main process, and return a promise of its result. Called from within the
 # child subprocess. The driver is owned by this subprocess exclusively, so
@@ -2112,6 +2194,39 @@ $_deviceStopped = sub {
     Mojo::IOLoop->remove ($pending->{timer});
     $pending->{promise}->reject ("Device $device stopped before it answered " .
       "$pending->{command}; it may have run");
+  }
+};
+
+# Stop the process of a device: remove its watchers, so that it isn't
+# restarted, then close its stream and send it SIGTERM, and wait up to 5
+# seconds for it to finish. Called from within the main process.
+$_stopDevice = sub {
+  my $self = shift;
+  my ($device) = @_;
+  for my $id (@{$self->{loopid}{$device} // []}) {
+    Mojo::IOLoop->remove ($id);
+  }
+  delete $self->{loopid}{$device};
+  $self->{streams}{$device}->close if (defined $self->{streams}{$device});
+  my $pid = delete $self->{pids}{$device};
+  return unless (defined $pid);
+  kill 'TERM', $pid;
+  # A SIGCHLD from any child cuts a sleep short, so wait until a time rather
+  # than for a number of sleeps. waitpid returns 0 while the child runs, its
+  # PID once reaped, and -1 if it is no longer our child.
+  my $deadline = time + 5;
+  my $exited;
+  while (1) {
+    $exited = waitpid ($pid, WNOHANG) != 0;
+    last if ($exited || time >= $deadline);
+    sleep 1;
+  }
+  # Force kill only a child that is still running: once it has been reaped,
+  # its PID may belong to another process.
+  unless ($exited) {
+    warn sprintf "Forcing kill of device subprocess for %s\n", $device;
+    kill 'KILL', $pid;
+    waitpid ($pid, 0);
   }
 };
 
