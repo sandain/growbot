@@ -1917,13 +1917,18 @@ $_loadLimits = sub {
 
 # Check the flow meter of a device in config.json, FlowMeterType or KValues,
 # and keep the one given in the device's configuration, if it can be used.
-# Neither is needed: without them the device is left as it is.
+# A device with a flow meter needs one of them: without, the device is left
+# as it is.
 $_loadFlowMeter = sub {
   my $self = shift;
   my ($device, $config, $d) = @_;
   my @given = grep { defined $d->{$_} } qw (FlowMeterType KValues);
-  return unless (@given);
   my $action = $config->{Actions}{FlowMeter};
+  unless (@given) {
+    warn "Device $device needs FlowMeterType or KValues; its flow meter is " .
+      "left as it is\n" if (defined $action);
+    return;
+  }
   unless (defined $action) {
     warn "Device $device has no flow meter, " . join (' and ', @given) .
       " ignored\n";

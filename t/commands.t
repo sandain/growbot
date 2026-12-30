@@ -43,7 +43,10 @@ sub manager {
 
 subtest 'the drivers have the commands' => sub {
   my @types = qw (RTD PH EC ORP DO CO2 O2 HUM PRS FLO RGB PMP PMPL);
-  my $manager = manager ({ map { $_ => { Type => "EZO_$_" } } @types });
+  # A flow meter needs a setting.
+  my $manager = manager ({ map {
+    $_ => { Type => "EZO_$_", ($_ eq 'FLO' ? (FlowMeterType => '1/2') : ()) }
+  } @types });
   foreach my $type (@types) {
     my $class = 'Device::AtlasScientific::EZO_' . ($type =~ s/PMPL/PMP/r);
     eval "require $class; 1" or die $@;
@@ -759,7 +762,7 @@ subtest 'flow meters' => sub {
   Device::I2C->add (0x6b, flowMeter ('matched', 'custom', [1.5, 450]));
   Device::I2C->add (0x6d,
     flowMeter ('longer', 'custom', [1.5, 450], [3, 900]));
-  # A flow meter that fails if it is asked for its settings.
+  # A flow meter without a setting, which fails if it is asked for one.
   Device::I2C->add (0x6c, FakeEZO->new (model => 'FLO', replies => {
     'Set,?' => [FakeEZO::ERROR, ''], 'K,?' => [FakeEZO::ERROR, '']
   }));
@@ -794,7 +797,10 @@ subtest 'flow meters' => sub {
   is (path ("$dir/longer")->slurp, join ("\n", 'K,?', 'K,1', 'K,2', 'K,clear',
     'K,1.5,450', 'K,?', 'K,1') . "\n",
     'and to one that has more than config.json gives');
-  is_deeply (\@warnings, [], 'no warnings');
+  is_deeply (\@warnings, [
+    "Device Left needs FlowMeterType or KValues; its flow meter is left as " .
+    "it is\n"
+  ], 'which is warned of');
   $manager->close;
 };
 

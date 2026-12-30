@@ -239,15 +239,15 @@
     return row;
   }
 
-  // The fields of a flow meter: one of the types the device knows, K values,
-  // or neither, which leaves the device as it is. Both are refused, and are
-  // kept as they are unless another choice is made.
+  // The fields of a flow meter: one of the types the device knows, or K
+  // values. One is needed; until it is chosen, the check refuses the device.
+  // Both are refused too, and are kept as they are unless one is chosen.
   function flowMeterFields(entry, type) {
     const meterSelect = element('select', {
       className: 'form-select d-inline-block w-auto config-meter'
     });
     meterSelect.append(element('option', {
-      value: '', textContent: 'As the device has it'
+      value: '', textContent: 'Choose one', disabled: true, hidden: true
     }));
     type.FlowMeterTypes.forEach(function (name) {
       meterSelect.append(element('option', {
@@ -276,6 +276,11 @@
         }));
       }
       meterSelect.value = String(entry.FlowMeterType);
+    }
+    else {
+      // Chosen here, as a browser otherwise chooses the first option that
+      // isn't disabled.
+      meterSelect.value = '';
     }
     const rows = element('div', {},
       ...(Array.isArray(entry.KValues) ? entry.KValues : []).map(kValueRow));

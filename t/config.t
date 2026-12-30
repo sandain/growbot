@@ -286,7 +286,10 @@ subtest 'device types' => sub {
   );
   foreach my $case (@cases) {
     my ($type, $measurements, $dashboard) = @{$case};
-    my ($manager, @warnings) = manager ({ Devices => { Test => { Type => $type } } });
+    # A flow meter needs a setting.
+    my ($manager, @warnings) = manager ({ Devices => { Test => {
+      Type => $type, ($type eq 'EZO_FLO' ? (FlowMeterType => '1/2') : ())
+    } } });
     is_deeply (\@warnings, [], "$type: no warnings");
     my $device = device ($manager, 'Test');
     is ($device->{Driver}, 'AtlasScientific', "$type: the driver");
@@ -454,7 +457,9 @@ subtest 'flow meters' => sub {
     [ 'K values', 'EZO_FLO', { KValues => [[1, 450], [2.5, 900]] },
       { KValues => [[1, 450], [2.5, 900]] }, [] ],
     [ 'no K values', 'EZO_FLO', { KValues => [] }, { KValues => [] }, [] ],
-    [ 'neither', 'EZO_FLO', {}, {}, [] ],
+    [ 'neither', 'EZO_FLO', {}, {},
+      [ "Device Flow needs FlowMeterType or KValues; its flow meter is left " .
+        "as it is\n" ] ],
     [ 'both', 'EZO_FLO', { FlowMeterType => '1/2', KValues => [[1, 450]] },
       {}, [ "Device Flow: FlowMeterType and KValues can't both be given, " .
         "both ignored\n" ] ],

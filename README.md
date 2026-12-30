@@ -279,7 +279,7 @@ Each dose with an end that is sent is recorded in
 power cuts, and a dose stopped early still counts in full.
 
 ## Flow meters
-An `EZO_FLO` in `config.json` may say which flow meter it reads: one of the
+An `EZO_FLO` in `config.json` says which flow meter it reads: one of the
 types the device knows, by the inside diameter of the pipe in inches, with
 `FlowMeterType`, or another meter's K values with `KValues`:
 
@@ -299,8 +299,9 @@ types the device knows, by the inside diameter of the pipe in inches, with
 The device keeps these itself. When GrowBot starts the device, it compares
 them with the device's, and writes them only if they differ, so a
 replacement device is set up by itself. K values are cleared before new ones
-are written, as the device adds each to those it has. Giving both settings
-is refused, and with neither, the device is left as it is.
+are written, as the device adds each to those it has. One of the settings
+is needed, and giving neither or both is refused: GrowBot warns, and leaves
+the device's flow meter as it is.
 
 ## Rules
 `Rules`, beside `Devices` in `config.json`, lists what to do when a reading
