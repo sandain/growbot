@@ -46,7 +46,7 @@ settings changes the device, and would restart its process.
 =item C<reload>
 
 Loads the devices and rules again from the L<GrowBot::Config>, such as after
-its C<saveDevices>, and returns the devices it added, changed, and removed,
+its C<save>, and returns the devices it added, changed, and removed,
 as C<checkDevices> does. If the devices were started, it stops the processes
 of the devices that were removed or changed, which rejects the commands they
 haven't answered, then starts processes for the devices that were changed or

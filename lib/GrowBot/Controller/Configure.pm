@@ -133,7 +133,7 @@ sub save {
   $self->$_busy (@{$check->{removed}}, @{$check->{changed}})->then (sub {
     my @busy = @_;
     return Mojo::Promise->reject (join ('; ', @busy), 'busy') if (@busy);
-    $self->app->settings->saveDevices ($devices);
+    $self->app->settings->save ({ Devices => $devices });
     my $changes = $dm->reload;
     my @done = map {
       @{$changes->{$_}} ? "$_ " . join (', ', @{$changes->{$_}}) : ()

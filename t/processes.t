@@ -112,7 +112,7 @@ subtest 'reloading' => sub {
   # Without started devices, only the configuration changes.
   my $settings = $start->();
   my $idle = GrowBot::Model::DeviceManager->new ($settings);
-  $settings->saveDevices (\%devices);
+  $settings->save ({ Devices => \%devices });
   is_deeply ($idle->reload, {
     added => ['Added'], changed => ['Changed'], removed => ['Removed']
   }, 'the changes');
@@ -142,7 +142,7 @@ subtest 'reloading' => sub {
   $manager->command ('Changed', 'Unknown')
     ->catch (sub { $stopped = shift });
   @signals = ();
-  $settings->saveDevices (\%devices);
+  $settings->save ({ Devices => \%devices });
   is_deeply ($manager->reload, {
     added => ['Added'], changed => ['Changed'], removed => ['Removed']
   }, 'the changes');

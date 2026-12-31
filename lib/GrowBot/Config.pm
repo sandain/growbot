@@ -19,7 +19,7 @@ the devices, such as the name, the time zone, the data folder, and where the
 web server listens. A setting that can't be used is left at its default, with a
 warning. The devices and rules are checked by
 L<GrowBot::Model::DeviceManager>, which takes them from C<section>. It also
-writes new devices to config.json, with C<saveDevices>.
+writes changed settings and devices to config.json, with C<save>.
 
 =head2 Methods
 
@@ -71,13 +71,25 @@ Takes a top-level key of config.json, such as C<Devices> or C<Rules>, and
 returns its value as given in the file, or undef. The module that uses it
 checks it.
 
-=item C<saveDevices>
+=item C<checkSettings>
 
-Takes a new C<Devices> section, and writes it to config.json, keeping the
-file's other keys as they are in it now. The file is written whole, then
-renamed into place, so it is never half written, and the previous one is
-kept as config.json.bak. Then C<section> returns the new devices; the other
-settings stay as they were read. It doesn't check the devices: see
+Takes a hash of settings that aren't about the devices, such as
+C<< { AppName => 'Greenhouse', TimeZone => 'America/Denver' } >>, and returns
+the warnings that reading them from config.json would give, without saving
+them: none if each can be used.
+
+=item C<save>
+
+Takes a hash of top-level keys of config.json, such as
+C<< { Devices => { ... }, AppName => 'Greenhouse' } >>, and writes them to
+config.json in one go, keeping the file's other keys as they are in it now. A
+key given as undef is taken out of the file, so that its setting goes back to
+its default. The file is written whole, then renamed into place, so it is
+never half written, and the previous one is kept as config.json.bak. Then
+C<section>, and the methods of the settings given, return what was saved; a
+setting that can't be used is left at its default, with a warning, as when
+config.json is read. The keys not given stay as they were read. It doesn't
+check what it saves: see C<checkSettings>, and for the devices and rules
 L<GrowBot::Model::DeviceManager>. Dies if the file can't be read or written.
 The file is written with its keys sorted, and indented by two spaces, so any
 other layout it had is lost.
@@ -148,6 +160,7 @@ my $default_config = {
 
 # Private methods. Defined below.
 my $_load;
+my $_settings;
 
 ## Public methods.
 
@@ -205,15 +218,31 @@ sub section {
   return $self->{data}{$key};
 }
 
-sub saveDevices {
+sub checkSettings {
   my $self = shift;
-  my ($devices) = @_;
+  my ($given) = @_;
+  my (undef, $warnings) = $self->$_settings ($given);
+  return @{$warnings};
+}
+
+sub save {
+  my $self = shift;
+  my ($given) = @_;
+  # A copy, so that changes the caller makes after saving aren't kept.
+  my $keys = dclone ($given);
   my $file = $self->{file};
   # Read again, so that changes made by hand since GrowBot started are kept.
   open my $in, '<:raw', $file or die "Unable to read $file: $!\n";
   my $c = decode_json (join "", <$in>);
   $in->close;
-  $c->{Devices} = $devices;
+  foreach my $key (keys %{$keys}) {
+    if (defined $keys->{$key}) {
+      $c->{$key} = $keys->{$key};
+    }
+    else {
+      delete $c->{$key};
+    }
+  }
   # Mojo::JSON can't indent.
   my $json = JSON::PP->new->utf8->canonical->indent->indent_length (2)
     ->space_after;
@@ -226,22 +255,55 @@ sub saveDevices {
   chmod $mode, "$file.tmp" or die "Unable to write $file.tmp: $!\n";
   copy ($file, "$file.bak") or die "Unable to write $file.bak: $!\n";
   rename "$file.tmp", $file or die "Unable to write $file: $!\n";
-  $self->{data}{Devices} = dclone ($devices);
+  foreach my $key (keys %{$keys}) {
+    if (defined $keys->{$key}) {
+      $self->{data}{$key} = $keys->{$key};
+    }
+    else {
+      delete $self->{data}{$key};
+    }
+  }
+  # Only the settings given are read again; the others keep what they were
+  # read as, and don't warn again.
+  my ($settings, $warnings) = $self->$_settings ($keys);
+  warn "$_\n" foreach (@{$warnings});
+  foreach my $key (keys %{$keys}) {
+    if (exists $settings->{$key}) {
+      $self->{settings}{$key} = $settings->{$key};
+    }
+    else {
+      delete $self->{settings}{$key};
+    }
+  }
 }
 
 ## Private methods.
 
 $_load = sub {
   my $self = shift;
-  # Start from a copy of the defaults, so the values from the file are not
-  # written into the defaults themselves.
-  my $config = dclone ($default_config);
   # Load the configuration in the provided file. JSON is UTF-8, which
   # decode_json decodes from the bytes, and refuses if it isn't.
   open my $fh, '<:raw', $self->{file} or
     die "Error: Unable to open configuration file: $!";
   my $c = decode_json (join "", <$fh>);
   $fh->close;
+  my ($config, $warnings) = $self->$_settings ($c);
+  warn "$_\n" foreach (@{$warnings});
+  $self->{data} = $c;
+  $self->{settings} = $config;
+};
+
+# Check the settings given as config.json has them, and return the settings,
+# each at its default if it isn't given or can't be used, and the warnings
+# about those that can't, without line ends. Other keys, such as Devices, are
+# left out.
+$_settings = sub {
+  my $self = shift;
+  my ($c) = @_;
+  # Start from a copy of the defaults, so the values from the file are not
+  # written into the defaults themselves.
+  my $config = dclone ($default_config);
+  my @warnings;
   # Copy values from the provided configuration.
   $config->{AppName} = $c->{AppName} if (defined $c->{AppName});
   # The address goes in an email's header, where a line break would start
@@ -252,7 +314,7 @@ $_load = sub {
       $config->{AdminEmail} = $c->{AdminEmail};
     }
     else {
-      warn "AdminEmail is not an email address, ignored\n";
+      push @warnings, 'AdminEmail is not an email address, ignored';
     }
   }
   # DateTime dies on a zone it doesn't know, and the readings, the logs, and
@@ -263,7 +325,7 @@ $_load = sub {
       $config->{TimeZone} = $c->{TimeZone};
     }
     else {
-      warn "TimeZone is not a known time zone, ignored\n";
+      push @warnings, 'TimeZone is not a known time zone, ignored';
     }
   }
   $config->{DataFolder} = $c->{DataFolder} if (defined $c->{DataFolder});
@@ -274,7 +336,7 @@ $_load = sub {
       $config->{Listen} = \@listen;
     }
     else {
-      warn "Listen is not a URL or a list of URLs, ignored\n";
+      push @warnings, 'Listen is not a URL or a list of URLs, ignored';
     }
   }
   # The reverse proxies to believe: one address or network, or a list of
@@ -286,7 +348,8 @@ $_load = sub {
       $config->{TrustedProxies} = \@proxies;
     }
     else {
-      warn "TrustedProxies is not an address or a list of addresses, ignored\n";
+      push @warnings,
+        'TrustedProxies is not an address or a list of addresses, ignored';
     }
   }
   # Whether logging in needs HTTPS: true or false. Anything else leaves it
@@ -296,11 +359,10 @@ $_load = sub {
       $config->{RequireHTTPS} = $c->{RequireHTTPS} ? 1 : 0;
     }
     else {
-      warn "RequireHTTPS is not true or false, ignored\n";
+      push @warnings, 'RequireHTTPS is not true or false, ignored';
     }
   }
-  $self->{data} = $c;
-  $self->{settings} = $config;
+  return ($config, \@warnings);
 };
 
 1;

@@ -771,7 +771,7 @@ subtest 'saving the devices' => sub {
   my $devices = {
     RTD => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', '0x66'] }
   };
-  $config->saveDevices ($devices);
+  $config->save ({ Devices => $devices });
   $devices->{RTD}{Name} = 'Changed after saving';
   open $fh, '<:raw', $file or die $!;
   my $saved = join '', <$fh>;
@@ -807,11 +807,71 @@ JSON
   open $fh, '>:raw', $file or die $!;
   print $fh '{"Devices": {';
   close $fh;
-  eval { $config->saveDevices ({}) };
+  eval { $config->save ({ Devices => {} }) };
   isnt ($@, '', 'a file that is no longer JSON is not written');
   open $fh, '<:raw', "$file.bak" or die $!;
   is (join ('', <$fh>), $edited, 'and the previous file is still kept');
   close $fh;
+};
+
+subtest 'checking and saving the settings' => sub {
+  my $file = "$dir/settings.json";
+  my $json = JSON::PP->new->utf8->canonical;
+  open my $fh, '>:raw', $file or die $!;
+  print $fh $json->encode ({
+    AppName => 'Tank', AdminEmail => 'admin@example.com',
+    TimeZone => 'America/Denver', Listen => 'port 80', Devices => {}
+  });
+  close $fh;
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  my $config = GrowBot::Config->new ($file);
+  is_deeply (\@warnings, ["Listen is not a URL or a list of URLs, ignored\n"],
+    'a setting in the file that is ignored');
+
+  is_deeply ([$config->checkSettings ({
+    AppName => 'Greenhouse', TimeZone => 'UTC', Listen => 'http://*:3000'
+  })], [], 'settings that can be used');
+  is_deeply ([$config->checkSettings ({
+    TimeZone => 'Mars/Olympus_Mons', RequireHTTPS => 'no'
+  })], [
+    'TimeZone is not a known time zone, ignored',
+    'RequireHTTPS is not true or false, ignored'
+  ], 'the warnings about those that can\'t');
+  is ($config->timeZone, 'America/Denver', 'checking changes nothing');
+
+  @warnings = ();
+  my $read = sub {
+    open my $fh, '<:raw', $_[0] or die $!;
+    local $/;
+    return <$fh>;
+  };
+  my $previous = $read->($file);
+  $config->save ({
+    AppName => 'Greenhouse', AdminEmail => undef, TimeZone => undef,
+    Devices => { pH => { Type => 'EZO_PH' } }
+  });
+  is_deeply ($json->decode ($read->($file)), {
+    AppName => 'Greenhouse', Listen => 'port 80',
+    Devices => { pH => { Type => 'EZO_PH' } }
+  }, 'the settings and devices are written together, undef taken out');
+  is ($read->("$file.bak"), $previous,
+    'in one go, from the previous file');
+  is ($config->name, 'Greenhouse', 'a saved setting is used');
+  is ($config->adminEmail, undef, 'one taken out has none');
+  is ($config->timeZone, 'UTC', 'or its default');
+  is ($config->section ('TimeZone'), undef, 'and is not in the section');
+  is_deeply ([$config->listen], ['http://*:8080'],
+    'one not saved stays as it was read');
+  is_deeply (\@warnings, [], 'and is not warned about again');
+
+  $config->save ({
+    TimeZone => 'Mars/Olympus_Mons', Listen => 'http://*:3000'
+  });
+  is_deeply (\@warnings, ["TimeZone is not a known time zone, ignored\n"],
+    'a saved setting that can\'t be used is warned about');
+  is ($config->timeZone, 'UTC', 'and left at its default');
+  is_deeply ([$config->listen], ['http://*:3000'], 'the other is used');
 };
 
 done_testing;
