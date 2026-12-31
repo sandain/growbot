@@ -200,11 +200,12 @@ subtest 'the page' => sub {
     'the devices as config.json has them');
   is_deeply ($page->{settings}, {
     AppName => 'Test GrowBot', AdminEmail => undef, TimeZone => 'UTC',
-    RequireHTTPS => Mojo::JSON::false, TrustedProxies => undef
+    Listen => undef, RequireHTTPS => Mojo::JSON::false,
+    TrustedProxies => undef
   }, 'the settings as config.json has them');
   is_deeply ($page->{defaults}, {
     AppName => 'GrowBot', TimeZone => 'UTC', RequireHTTPS => 1,
-    TrustedProxies => []
+    TrustedProxies => [], Listen => ['http://*:8080']
   }, 'and the defaults of those that have one');
   is_deeply ([grep { /\A(?:UTC|America\/Denver)\z/ } @{$page->{timeZones}}],
     ['America/Denver', 'UTC'], 'the names of the time zones');
@@ -425,7 +426,8 @@ subtest 'the settings' => sub {
   is_deeply (from_json ($admin->tx->res->dom->at ('#config-data')->text)
     ->{settings}, {
       AppName => undef, AdminEmail => undef, TimeZone => 'UTC',
-      RequireHTTPS => Mojo::JSON::false, TrustedProxies => undef
+      Listen => undef, RequireHTTPS => Mojo::JSON::false,
+      TrustedProxies => undef
     }, 'the page has the saved settings');
 
   is_deeply (control_log (), [
@@ -498,6 +500,25 @@ subtest 'logging in needs HTTPS' => sub {
   $browser->();
   $admin->get_ok ('/configure')->status_is (200,
     'without needing HTTPS, the admin is logged in without the proxy');
+};
+
+subtest 'where to listen' => sub {
+  my $admin = login (client (), 'ana');
+  my $token = token ($admin);
+  my $devices = saved ();
+  my $listen = sub {
+    decode_json ($home->child ('config.json')->slurp)->{Listen};
+  };
+  request ($admin, $token, 'save', $devices, { Listen => ['port 80'] })
+    ->status_is (400)->json_is ('/warnings' =>
+    ['Listen is not a URL or a list of URLs, ignored']);
+  is ($listen->(), undef, 'nothing is saved');
+  my $urls = ['http://*:3000', 'http://[::1]:3001'];
+  request ($admin, $token, 'save', $devices, { Listen => $urls })
+    ->status_is (200)->json_is ('' => {
+      settings => ['Listen'], added => [], changed => [], removed => []
+    }, 'new URLs restart no device');
+  is_deeply ($listen->(), $urls, 'config.json has them, for the next start');
 };
 
 subtest 'the time zone' => sub {

@@ -32,6 +32,7 @@
     ['AppName', 'Name', 'text'],
     ['AdminEmail', 'Administrator\'s email', 'text'],
     ['TimeZone', 'Time zone', 'zone'],
+    ['Listen', 'Listening URLs', 'list'],
     ['RequireHTTPS', 'Require HTTPS', 'yesno'],
     ['TrustedProxies', 'Trusted proxies', 'list']
   ];
@@ -651,6 +652,8 @@
       savedLine.textContent = 'Saved.' + (done.settings.length
         ? ' It set ' + done.settings.map(settingText).join(', ') + '.' : '') +
         (did ? ' It ' + did + '.' : '') +
+        (done.settings.includes('Listen')
+          ? ' Restart the service to listen on the new addresses.' : '') +
         (check.logout ? ' You are now logged out.' : '');
     }
     catch (error) {
