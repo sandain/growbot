@@ -7,26 +7,26 @@
 'use strict';
 
 (function () {
-  const page = document.getElementById('config');
+  const page = document.getElementById ('config');
   if (!page) {
     return;
   }
   const token = page.dataset.token;
   // The settings and devices as config.json has them, the settings'
   // defaults, and the device types (deviceTypes in the device manager).
-  const data = JSON.parse(document.getElementById('config-data').textContent);
+  const data = JSON.parse (document.getElementById ('config-data').textContent);
   const types = data.types;
   const defaults = data.defaults;
   let savedSettings = data.settings;
   let saved = data.devices;
-  const general = document.getElementById('config-general');
-  const list = document.getElementById('config-devices');
-  const ruleList = document.getElementById('config-rules');
-  const addButton = document.getElementById('config-add');
-  const saveButton = document.getElementById('config-save');
-  const errorLine = document.getElementById('config-error');
-  const warningList = document.getElementById('config-warnings');
-  const savedLine = document.getElementById('config-saved');
+  const general = document.getElementById ('config-general');
+  const list = document.getElementById ('config-devices');
+  const ruleList = document.getElementById ('config-rules');
+  const addButton = document.getElementById ('config-add');
+  const saveButton = document.getElementById ('config-save');
+  const errorLine = document.getElementById ('config-error');
+  const warningList = document.getElementById ('config-warnings');
+  const savedLine = document.getElementById ('config-saved');
 
   // The settings that aren't about the devices, in order, their text, and
   // what they are: text, a time zone, yes or no, or a list.
@@ -64,38 +64,39 @@
     ['Dose', 'Largest dose (mL)'], ['Day', 'Most in any 24 hours (mL)']
   ];
 
-  function clone(value) {
-    return JSON.parse(JSON.stringify(value));
+  function clone (value) {
+    return JSON.parse (JSON.stringify (value));
   }
 
-  function isObject(value) {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  function isObject (value) {
+    return value !== null && typeof value === 'object' &&
+      !Array.isArray (value);
   }
 
   // A number, if the text is one, so that it is saved as a number. Other text
   // is saved as it is, and the check says what is wrong with it.
-  function number(text) {
-    return /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(text)
-      ? Number(text) : text;
+  function number (text) {
+    return /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test (text)
+      ? Number (text) : text;
   }
 
-  function element(tag, properties, ...children) {
-    const node = document.createElement(tag);
-    Object.assign(node, properties || {});
-    node.append(...children);
+  function element (tag, properties, ...children) {
+    const node = document.createElement (tag);
+    Object.assign (node, properties || {});
+    node.append (...children);
     return node;
   }
 
-  function input(className, value, placeholder) {
-    return element('input', {
-      className: className, value: value === undefined ? '' : String(value),
-      placeholder: placeholder === undefined ? '' : String(placeholder)
+  function input (className, value, placeholder) {
+    return element ('input', {
+      className: className, value: value === undefined ? '' : String (value),
+      placeholder: placeholder === undefined ? '' : String (placeholder)
     });
   }
 
   // Set a text setting of an entry, or remove it if the field is empty.
-  function setText(entry, key, text) {
-    text = text.trim();
+  function setText (entry, key, text) {
+    text = text.trim ();
     if (text === '') {
       delete entry[key];
     }
@@ -104,68 +105,68 @@
     }
   }
 
-  function showProblems(error, warnings) {
+  function showProblems (error, warnings) {
     errorLine.textContent = error ? error.message : '';
-    warningList.replaceChildren(...(warnings || []).map(function (text) {
-      return element('li', { textContent: text });
+    warningList.replaceChildren (...(warnings || []).map (function (text) {
+      return element ('li', { textContent: text });
     }));
   }
 
   // Draw the form of the settings that aren't about the devices.
-  function drawSettings() {
-    const body = element('div', { className: 'card-body' },
-      element('h2', { className: 'h4', textContent: 'General' }));
-    SETTINGS.forEach(function ([word, text, kind]) {
+  function drawSettings () {
+    const body = element ('div', { className: 'card-body' },
+      element ('h2', { className: 'h4', textContent: 'General' }));
+    SETTINGS.forEach (function ([word, text, kind]) {
       const value = savedSettings[word];
       const field = kind === 'yesno'
-        ? choiceField(word, value, [[true, 'Yes'], [false, 'No']],
+        ? choiceField (word, value, [[true, 'Yes'], [false, 'No']],
           ' (not supported)')
-        : kind === 'zone' ? choiceField(word, value,
-          data.timeZones.map(function (zone) { return [zone, zone]; }), '')
-        : input('form-control d-inline-block w-auto config-general',
+        : kind === 'zone' ? choiceField (word, value,
+          data.timeZones.map (function (zone) { return [zone, zone]; }), '')
+        : input ('form-control d-inline-block w-auto config-general',
           value === null ? undefined
-            : Array.isArray(value) ? value.join(', ') : value,
+            : Array.isArray (value) ? value.join (', ') : value,
           defaults[word] === undefined ? undefined
-            : settingValue(word, defaults[word]));
+            : settingValue (word, defaults[word]));
       field.dataset.setting = word;
       field.drawn = field.value;
-      body.append(element('label', { className: 'me-2 mb-2' }, text + ' ',
+      body.append (element ('label', { className: 'me-2 mb-2' }, text + ' ',
         field));
     });
-    general.replaceChildren(element('div', { className: 'card mb-3' }, body));
+    general.replaceChildren (element ('div', { className: 'card mb-3' }, body));
   }
 
   // A choice of the default, or one of the values given with their text. A
   // value that is none of them is shown, with the note, and kept unless one
   // is chosen. If it can't be used, the check says so.
-  function choiceField(word, value, choices, note) {
-    const field = element('select', {
+  function choiceField (word, value, choices, note) {
+    const field = element ('select', {
       className: 'form-select d-inline-block w-auto config-general'
     });
-    const known = value === null || choices.some(function ([choice]) {
+    const known = value === null || choices.some (function ([choice]) {
       return choice === value;
     });
     const options = [
-      ['', 'Default (' + settingValue(word, defaults[word]) + ')']
-    ].concat(known ? [] : [['other', String(value) + note]], choices);
-    options.forEach(function ([name, text]) {
-      field.append(element('option', {
-        value: String(name), textContent: text
+      ['', 'Default (' + settingValue (word, defaults[word]) + ')']
+    ].concat (known ? [] : [['other', String (value) + note]], choices);
+    options.forEach (function ([name, text]) {
+      field.append (element ('option', {
+        value: String (name), textContent: text
       }));
     });
-    field.value = value === null ? '' : known ? String(value) : 'other';
+    field.value = value === null ? '' : known ? String (value) : 'other';
     return field;
   }
 
   // The settings in the form, each null if its field is empty, which takes
   // it out of config.json. One that wasn't changed is as config.json has it,
   // so that a single address isn't saved as a list of one.
-  function settings() {
+  function settings () {
     const result = {};
-    general.querySelectorAll('.config-general').forEach(function (field) {
+    general.querySelectorAll ('.config-general').forEach (function (field) {
       const word = field.dataset.setting;
-      const kind = setting(word)[2];
-      const text = field.value.trim();
+      const kind = setting (word)[2];
+      const text = field.value.trim ();
       if (field.value === field.drawn) {
         result[word] = savedSettings[word];
       }
@@ -176,42 +177,42 @@
         result[word] = text === 'true';
       }
       else if (kind === 'list') {
-        result[word] = text.split(/[\s,]+/).filter(Boolean);
+        result[word] = text.split (/[\s,]+/).filter (Boolean);
       }
       else {
         result[word] = text;
       }
     });
-    result.Rules = rules();
+    result.Rules = rules ();
     return result;
   }
 
   // The entry of a setting in SETTINGS.
-  function setting(word) {
-    return SETTINGS.find(function ([w]) { return w === word; });
+  function setting (word) {
+    return SETTINGS.find (function ([w]) { return w === word; });
   }
 
   // The text of a setting. The rules have forms of their own.
-  function settingText(word) {
-    return word === 'Rules' ? 'Rules' : setting(word)[1];
+  function settingText (word) {
+    return word === 'Rules' ? 'Rules' : setting (word)[1];
   }
 
   // The text of a setting's value.
-  function settingValue(word, value) {
-    if (setting(word)[2] === 'yesno') {
+  function settingValue (word, value) {
+    if (setting (word)[2] === 'yesno') {
       return value ? 'yes' : 'no';
     }
-    const text = Array.isArray(value) ? value.join(', ') : value;
-    return text === undefined || text === '' ? 'none' : String(text);
+    const text = Array.isArray (value) ? value.join (', ') : value;
+    return text === undefined || text === '' ? 'none' : String (text);
   }
 
   // What saving does to each of the settings given.
-  function settingChanges(words, sent) {
-    return words.map(function (word) {
+  function settingChanges (words, sent) {
+    return words.map (function (word) {
       if (sent[word] !== null) {
-        return settingText(word) + ' to ' + settingValue(word, sent[word]);
+        return settingText (word) + ' to ' + settingValue (word, sent[word]);
       }
-      return settingText(word) + ' to ' + settingValue(word, defaults[word]) +
+      return settingText (word) + ' to ' + settingValue (word, defaults[word]) +
         (defaults[word] === undefined ? '' : ', the default');
     });
   }
@@ -219,148 +220,153 @@
   // A card with a device's form. A new device's key can be typed; a saved
   // device's is fixed. The card keeps the entry, so that what the form
   // doesn't show is kept.
-  function deviceCard(key, entry, isNew) {
-    const card = element('div', { className: 'card mb-3 config-device' });
+  function deviceCard (key, entry, isNew) {
+    const card = element ('div', { className: 'card mb-3 config-device' });
     card.key = key;
     card.isNew = isNew;
-    card.base = isObject(entry) ? clone(entry) : {};
-    drawCard(card);
+    card.base = isObject (entry) ? clone (entry) : {};
+    drawCard (card);
     return card;
   }
 
   // Draw a card's form from its entry, for the entry's type.
-  function drawCard(card) {
+  function drawCard (card) {
     const entry = card.base;
     const type = types[entry.Type];
-    const body = element('div', { className: 'card-body' });
+    const body = element ('div', { className: 'card-body' });
     if (card.isNew) {
-      card.keyInput = input('form-control d-inline-block w-auto', card.key);
-      card.keyInput.addEventListener('change', redrawRules);
-      body.append(element('label', { className: 'me-2 mb-2' },
+      card.keyInput = input ('form-control d-inline-block w-auto', card.key);
+      card.keyInput.addEventListener ('change', redrawRules);
+      body.append (element ('label', { className: 'me-2 mb-2' },
         'Key, in its address and the name of its data folder ',
         card.keyInput));
     }
     else {
-      body.append(element('h2', { className: 'h4', textContent: card.key }));
+      body.append (element ('h2', { className: 'h4', textContent: card.key }));
     }
 
-    const typeSelect = element('select', {
+    const typeSelect = element ('select', {
       className: 'form-select d-inline-block w-auto config-type'
     });
-    Object.keys(types).sort().forEach(function (name) {
-      typeSelect.append(element('option', { value: name, textContent: name }));
+    Object.keys (types).sort ().forEach (function (name) {
+      typeSelect.append (element ('option', {
+        value: name, textContent: name
+      }));
     });
     if (!type) {
-      typeSelect.prepend(element('option', {
-        value: entry.Type === undefined ? '' : String(entry.Type),
+      typeSelect.prepend (element ('option', {
+        value: entry.Type === undefined ? '' : String (entry.Type),
         textContent: (entry.Type === undefined ? 'No type' : entry.Type) +
           ' (not supported)'
       }));
     }
-    typeSelect.value = entry.Type === undefined ? '' : String(entry.Type);
-    typeSelect.addEventListener('change', function () {
-      changeType(card);
-      redrawRules();
+    typeSelect.value = entry.Type === undefined ? '' : String (entry.Type);
+    typeSelect.addEventListener ('change', function () {
+      changeType (card);
+      redrawRules ();
     });
-    const nameInput = input('form-control d-inline-block w-auto config-name',
+    const nameInput = input ('form-control d-inline-block w-auto config-name',
       entry.Name, card.key);
-    body.append(element('div', { className: 'mb-2' },
-      element('label', { className: 'me-2' }, 'Type ', typeSelect),
-      element('label', { className: 'me-2' }, 'Name ', nameInput)));
+    body.append (element ('div', { className: 'mb-2' },
+      element ('label', { className: 'me-2' }, 'Type ', typeSelect),
+      element ('label', { className: 'me-2' }, 'Name ', nameInput)));
 
     if (type) {
-      const options = Array.isArray(entry.Options) ? entry.Options : [];
-      const optionFields = element('div', { className: 'mb-2' });
-      type.Options.forEach(function (word, i) {
-        optionFields.append(element('label', { className: 'me-2' },
+      const options = Array.isArray (entry.Options) ? entry.Options : [];
+      const optionFields = element ('div', { className: 'mb-2' });
+      type.Options.forEach (function (word, i) {
+        optionFields.append (element ('label', { className: 'me-2' },
           (OPTION_TEXT[word] || word) + ' ',
-          input('form-control d-inline-block w-auto config-option',
+          input ('form-control d-inline-block w-auto config-option',
             options[i])));
       });
-      body.append(optionFields);
+      body.append (optionFields);
 
-      const names = Object.keys(type.Measurements).sort();
+      const names = Object.keys (type.Measurements).sort ();
       if (names.length) {
-        const measurements = isObject(entry.Measurements)
+        const measurements = isObject (entry.Measurements)
           ? entry.Measurements : {};
-        const dashboard = Array.isArray(entry.Dashboard)
+        const dashboard = Array.isArray (entry.Dashboard)
           ? entry.Dashboard : type.Dashboard;
-        const head = element('tr', {},
-          element('th', { textContent: 'Measurement' }),
-          element('th', { textContent: 'On the dashboard' }),
-          ...MEASUREMENT_SETTINGS.map(function ([, text]) {
-            return element('th', { textContent: text });
+        const head = element ('tr', {},
+          element ('th', { textContent: 'Measurement' }),
+          element ('th', { textContent: 'On the dashboard' }),
+          ...MEASUREMENT_SETTINGS.map (function ([, text]) {
+            return element ('th', { textContent: text });
           }));
-        const rows = names.map(function (name) {
-          const given = isObject(measurements[name]) ? measurements[name] : {};
+        const rows = names.map (function (name) {
+          const given = isObject (measurements[name]) ? measurements[name] : {};
           const defaults = type.Measurements[name];
-          const row = element('tr', {},
-            element('td', { textContent: name }),
-            element('td', {}, element('input', {
+          const row = element ('tr', {},
+            element ('td', { textContent: name }),
+            element ('td', {}, element ('input', {
               type: 'checkbox', className: 'form-check-input config-dashboard',
-              checked: dashboard.includes(name)
+              checked: dashboard.includes (name)
             })),
-            ...MEASUREMENT_SETTINGS.map(function ([word]) {
-              const field = input('form-control form-control-sm config-setting',
-                given[word], defaults[word]);
+            ...MEASUREMENT_SETTINGS.map (function ([word]) {
+              const field = input (
+                'form-control form-control-sm config-setting',
+                given[word], defaults[word]
+              );
               field.dataset.setting = word;
-              return element('td', {}, field);
+              return element ('td', {}, field);
             }));
           row.dataset.measurement = name;
           return row;
         });
-        body.append(element('div', { className: 'table-responsive' },
-          element('table', { className: 'table table-sm' },
-            element('thead', {}, head), element('tbody', {}, ...rows))));
+        body.append (element ('div', { className: 'table-responsive' },
+          element ('table', { className: 'table table-sm' },
+            element ('thead', {}, head), element ('tbody', {}, ...rows))));
       }
 
       if (type.Dispense) {
-        const limits = isObject(entry.Limits) ? entry.Limits : {};
-        const limitFields = element('div', { className: 'mb-2' }, 'Limits: ');
-        LIMITS.forEach(function ([word, text]) {
-          const field = input('form-control d-inline-block w-auto config-limit',
-            limits[word]);
+        const limits = isObject (entry.Limits) ? entry.Limits : {};
+        const limitFields = element ('div', { className: 'mb-2' }, 'Limits: ');
+        LIMITS.forEach (function ([word, text]) {
+          const field = input (
+            'form-control d-inline-block w-auto config-limit', limits[word]
+          );
           field.dataset.limit = word;
-          limitFields.append(element('label', { className: 'me-2' },
+          limitFields.append (element ('label', { className: 'me-2' },
             text + ' ', field));
         });
-        body.append(limitFields);
+        body.append (limitFields);
       }
 
       if (type.FlowMeterTypes) {
-        body.append(flowMeterFields(entry, type));
+        body.append (flowMeterFields (entry, type));
       }
     }
 
-    const removeButton = element('button', {
+    const removeButton = element ('button', {
       type: 'button', className: 'btn btn-outline-danger btn-sm',
       textContent: 'Remove'
     });
-    removeButton.addEventListener('click', function () {
-      card.remove();
-      redrawRules();
+    removeButton.addEventListener ('click', function () {
+      card.remove ();
+      redrawRules ();
     });
-    body.append(removeButton);
+    body.append (removeButton);
     card.dataset.type = type ? entry.Type : '';
-    card.replaceChildren(body);
+    card.replaceChildren (body);
   }
 
   // A row of a flow meter's K values: a volume and a number of pulses, or a
   // flow rate and a pulse rate.
-  function kValueRow(pair) {
-    pair = Array.isArray(pair) ? pair : [];
-    const removeButton = element('button', {
+  function kValueRow (pair) {
+    pair = Array.isArray (pair) ? pair : [];
+    const removeButton = element ('button', {
       type: 'button', className: 'btn btn-outline-secondary btn-sm',
       textContent: 'Remove'
     });
-    const row = element('div', { className: 'mb-1 config-kvalue' },
-      input('form-control d-inline-block w-auto me-2 config-k-volume',
+    const row = element ('div', { className: 'mb-1 config-kvalue' },
+      input ('form-control d-inline-block w-auto me-2 config-k-volume',
         pair[0], 'Volume or flow rate'),
-      input('form-control d-inline-block w-auto me-2 config-k-pulses',
+      input ('form-control d-inline-block w-auto me-2 config-k-pulses',
         pair[1], 'Pulses or pulse rate (Hz)'),
       removeButton);
-    removeButton.addEventListener('click', function () {
-      row.remove();
+    removeButton.addEventListener ('click', function () {
+      row.remove ();
     });
     return row;
   }
@@ -368,25 +374,25 @@
   // The fields of a flow meter: one of the types the device knows, or K
   // values. One is needed; until it is chosen, the check refuses the device.
   // Both are refused too, and are kept as they are unless one is chosen.
-  function flowMeterFields(entry, type) {
-    const meterSelect = element('select', {
+  function flowMeterFields (entry, type) {
+    const meterSelect = element ('select', {
       className: 'form-select d-inline-block w-auto config-meter'
     });
-    meterSelect.append(element('option', {
+    meterSelect.append (element ('option', {
       value: '', textContent: 'Choose one', disabled: true, hidden: true
     }));
-    type.FlowMeterTypes.forEach(function (name) {
-      meterSelect.append(element('option', {
+    type.FlowMeterTypes.forEach (function (name) {
+      meterSelect.append (element ('option', {
         value: name, textContent: name + ' inch'
       }));
     });
-    meterSelect.append(element('option', {
+    meterSelect.append (element ('option', {
       value: 'k', textContent: 'K values'
     }));
     const hasType = entry.FlowMeterType !== undefined;
     const hasK = entry.KValues !== undefined;
     if (hasType && hasK) {
-      meterSelect.append(element('option', {
+      meterSelect.append (element ('option', {
         value: 'both', textContent: 'A type and K values (both are ignored)'
       }));
       meterSelect.value = 'both';
@@ -395,89 +401,90 @@
       meterSelect.value = 'k';
     }
     else if (hasType) {
-      if (!type.FlowMeterTypes.includes(entry.FlowMeterType)) {
-        meterSelect.append(element('option', {
-          value: String(entry.FlowMeterType),
+      if (!type.FlowMeterTypes.includes (entry.FlowMeterType)) {
+        meterSelect.append (element ('option', {
+          value: String (entry.FlowMeterType),
           textContent: entry.FlowMeterType + ' (not supported)'
         }));
       }
-      meterSelect.value = String(entry.FlowMeterType);
+      meterSelect.value = String (entry.FlowMeterType);
     }
     else {
       // Chosen here, as a browser otherwise chooses the first option that
       // isn't disabled.
       meterSelect.value = '';
     }
-    const rows = element('div', {},
-      ...(Array.isArray(entry.KValues) ? entry.KValues : []).map(kValueRow));
-    const addButton = element('button', {
+    const rows = element ('div', {},
+      ...(Array.isArray (entry.KValues) ? entry.KValues : []).map (kValueRow));
+    const addButton = element ('button', {
       type: 'button', className: 'btn btn-outline-secondary btn-sm',
       textContent: 'Add a K value'
     });
-    addButton.addEventListener('click', function () {
-      rows.append(kValueRow());
+    addButton.addEventListener ('click', function () {
+      rows.append (kValueRow ());
     });
-    const kFields = element('div', { className: 'mb-2' }, rows, addButton);
+    const kFields = element ('div', { className: 'mb-2' }, rows, addButton);
     kFields.hidden = meterSelect.value !== 'k';
-    meterSelect.addEventListener('change', function () {
+    meterSelect.addEventListener ('change', function () {
       kFields.hidden = meterSelect.value !== 'k';
     });
-    return element('div', { className: 'mb-2' },
-      element('label', { className: 'me-2 mb-2' }, 'Flow meter ', meterSelect),
+    return element ('div', { className: 'mb-2' },
+      element ('label', { className: 'me-2 mb-2' }, 'Flow meter ', meterSelect),
       kFields);
   }
 
   // The key and the entry of a card's device, from its form and the entry it
   // was drawn from.
-  function collect(card) {
-    const entry = clone(card.base);
+  function collect (card) {
+    const entry = clone (card.base);
     // The type the fields were drawn for, which may have just been changed.
     const type = types[card.dataset.type];
-    const typeValue = card.querySelector('.config-type').value;
+    const typeValue = card.querySelector ('.config-type').value;
     if (typeValue === '') {
       delete entry.Type;
     }
     else {
       entry.Type = typeValue;
     }
-    setText(entry, 'Name', card.querySelector('.config-name').value);
+    setText (entry, 'Name', card.querySelector ('.config-name').value);
     if (type) {
-      const values = Array.from(card.querySelectorAll('.config-option'),
-        function (field) { return number(field.value.trim()); });
+      const values = Array.from (card.querySelectorAll ('.config-option'),
+        function (field) { return number (field.value.trim ()); });
       // Any options past the driver's are kept.
-      const old = Array.isArray(card.base.Options) ? card.base.Options : [];
+      const old = Array.isArray (card.base.Options) ? card.base.Options : [];
       if ('Options' in card.base ||
-          values.some(function (v) { return v !== ''; })) {
-        entry.Options = values.concat(old.slice(values.length));
+          values.some (function (v) { return v !== ''; })) {
+        entry.Options = values.concat (old.slice (values.length));
       }
 
-      const rows = Array.from(card.querySelectorAll('tr[data-measurement]'));
-      if (entry.Measurements === undefined || isObject(entry.Measurements)) {
+      const rows = Array.from (card.querySelectorAll ('tr[data-measurement]'));
+      if (entry.Measurements === undefined || isObject (entry.Measurements)) {
         const measurements = entry.Measurements || {};
-        rows.forEach(function (row) {
+        rows.forEach (function (row) {
           const name = row.dataset.measurement;
-          if (name in measurements && !isObject(measurements[name])) {
+          if (name in measurements && !isObject (measurements[name])) {
             return;
           }
           const given = measurements[name] || {};
-          row.querySelectorAll('.config-setting').forEach(function (field) {
+          row.querySelectorAll ('.config-setting').forEach (function (field) {
             const word = field.dataset.setting;
-            const text = field.value.trim();
+            const text = field.value.trim ();
             if (text === '') {
               delete given[word];
             }
             else {
-              given[word] = TEXT_SETTINGS.includes(word) ? text : number(text);
+              given[word] = TEXT_SETTINGS.includes (word)
+                ? text : number (text);
             }
           });
-          if (Object.keys(given).length) {
+          if (Object.keys (given).length) {
             measurements[name] = given;
           }
           else {
             delete measurements[name];
           }
         });
-        if (Object.keys(measurements).length) {
+        if (Object.keys (measurements).length) {
           entry.Measurements = measurements;
         }
         else {
@@ -486,40 +493,40 @@
       }
 
       if (rows.length && (entry.Dashboard === undefined ||
-          Array.isArray(entry.Dashboard))) {
-        const checked = rows.filter(function (row) {
-          return row.querySelector('.config-dashboard').checked;
-        }).map(function (row) { return row.dataset.measurement; });
-        if (Array.isArray(entry.Dashboard)) {
+          Array.isArray (entry.Dashboard))) {
+        const checked = rows.filter (function (row) {
+          return row.querySelector ('.config-dashboard').checked;
+        }).map (function (row) { return row.dataset.measurement; });
+        if (Array.isArray (entry.Dashboard)) {
           // In the order it had, keeping any that the type doesn't have.
           const old = entry.Dashboard;
-          entry.Dashboard = old.filter(function (name) {
-            return !(name in type.Measurements) || checked.includes(name);
-          }).concat(checked.filter(function (name) {
-            return !old.includes(name);
+          entry.Dashboard = old.filter (function (name) {
+            return !(name in type.Measurements) || checked.includes (name);
+          }).concat (checked.filter (function (name) {
+            return !old.includes (name);
           }));
         }
         else if (checked.length !== type.Dashboard.length ||
-            checked.some(function (name) {
-              return !type.Dashboard.includes(name);
+            checked.some (function (name) {
+              return !type.Dashboard.includes (name);
             })) {
           entry.Dashboard = checked;
         }
       }
 
       if (type.Dispense &&
-          (entry.Limits === undefined || isObject(entry.Limits))) {
+          (entry.Limits === undefined || isObject (entry.Limits))) {
         const limits = entry.Limits || {};
-        card.querySelectorAll('.config-limit').forEach(function (field) {
-          const text = field.value.trim();
+        card.querySelectorAll ('.config-limit').forEach (function (field) {
+          const text = field.value.trim ();
           if (text === '') {
             delete limits[field.dataset.limit];
           }
           else {
-            limits[field.dataset.limit] = number(text);
+            limits[field.dataset.limit] = number (text);
           }
         });
-        if (Object.keys(limits).length) {
+        if (Object.keys (limits).length) {
           entry.Limits = limits;
         }
         else {
@@ -527,19 +534,19 @@
         }
       }
 
-      const meter = card.querySelector('.config-meter');
+      const meter = card.querySelector ('.config-meter');
       if (meter && meter.value !== 'both') {
         delete entry.FlowMeterType;
         delete entry.KValues;
         if (meter.value === 'k') {
           entry.KValues = [];
-          card.querySelectorAll('.config-kvalue').forEach(function (row) {
-            const pair = ['.config-k-volume', '.config-k-pulses'].map(
+          card.querySelectorAll ('.config-kvalue').forEach (function (row) {
+            const pair = ['.config-k-volume', '.config-k-pulses'].map (
               function (selector) {
-                return number(row.querySelector(selector).value.trim());
+                return number (row.querySelector (selector).value.trim ());
               });
             if (pair[0] !== '' || pair[1] !== '') {
-              entry.KValues.push(pair);
+              entry.KValues.push (pair);
             }
           });
         }
@@ -548,28 +555,28 @@
         }
       }
     }
-    const key = card.isNew ? card.keyInput.value.trim() : card.key;
+    const key = card.isNew ? card.keyInput.value.trim () : card.key;
     return [key, entry];
   }
 
   // Draw a card again for its new type, with what was typed, leaving out the
   // measurements, limits, and flow meter the new type doesn't have.
-  function changeType(card) {
-    const [key, entry] = collect(card);
+  function changeType (card) {
+    const [key, entry] = collect (card);
     const type = types[entry.Type];
     if (type) {
-      if (isObject(entry.Measurements)) {
-        Object.keys(entry.Measurements).forEach(function (name) {
+      if (isObject (entry.Measurements)) {
+        Object.keys (entry.Measurements).forEach (function (name) {
           if (!(name in type.Measurements)) {
             delete entry.Measurements[name];
           }
         });
-        if (!Object.keys(entry.Measurements).length) {
+        if (!Object.keys (entry.Measurements).length) {
           delete entry.Measurements;
         }
       }
-      if (Array.isArray(entry.Dashboard)) {
-        entry.Dashboard = entry.Dashboard.filter(function (name) {
+      if (Array.isArray (entry.Dashboard)) {
+        entry.Dashboard = entry.Dashboard.filter (function (name) {
           return name in type.Measurements;
         });
       }
@@ -583,19 +590,19 @@
     }
     card.key = key;
     card.base = entry;
-    drawCard(card);
+    drawCard (card);
   }
 
   // The devices in the form, by key.
-  function devices() {
-    const result = Object.create(null);
-    list.querySelectorAll('.config-device').forEach(function (card) {
-      const [key, entry] = collect(card);
+  function devices () {
+    const result = Object.create (null);
+    list.querySelectorAll ('.config-device').forEach (function (card) {
+      const [key, entry] = collect (card);
       if (key === '') {
-        throw new Error('A new device needs a key.');
+        throw new Error ('A new device needs a key.');
       }
       if (key in result) {
-        throw new Error('Two devices have the key ' + key + '.');
+        throw new Error ('Two devices have the key ' + key + '.');
       }
       result[key] = entry;
     });
@@ -604,10 +611,10 @@
 
   // The types of the devices in the form, by key: also of those not saved
   // yet, and not of those removed, so that a rule can be changed with them.
-  function formTypes() {
-    const result = Object.create(null);
-    list.querySelectorAll('.config-device').forEach(function (card) {
-      const key = card.isNew ? card.keyInput.value.trim() : card.key;
+  function formTypes () {
+    const result = Object.create (null);
+    list.querySelectorAll ('.config-device').forEach (function (card) {
+      const key = card.isNew ? card.keyInput.value.trim () : card.key;
       if (key !== '') {
         result[key] = types[card.dataset.type];
       }
@@ -616,41 +623,41 @@
   }
 
   // The names of the measurements of a device in the form.
-  function measurementsOf(key) {
-    const type = formTypes()[key];
-    return type ? Object.keys(type.Measurements).sort() : [];
+  function measurementsOf (key) {
+    const type = formTypes ()[key];
+    return type ? Object.keys (type.Measurements).sort () : [];
   }
 
   // A choice of a setting of a rule, from the values given with their text.
   // A value that is none of them is shown, and kept unless one is chosen: the
   // check says what is wrong with it.
-  function ruleChoice(entry, word, choices) {
+  function ruleChoice (entry, word, choices) {
     const value = entry[word];
-    const field = element('select', {
+    const field = element ('select', {
       className: 'form-select d-inline-block w-auto'
     });
     if (value === undefined) {
-      field.append(element('option', {
+      field.append (element ('option', {
         value: '', textContent: 'Choose one', disabled: true, hidden: true
       }));
     }
-    else if (!choices.some(function ([choice]) { return choice === value; })) {
-      field.append(element('option', {
-        value: String(value), textContent: value + ' (not found)'
+    else if (!choices.some (function ([choice]) { return choice === value; })) {
+      field.append (element ('option', {
+        value: String (value), textContent: value + ' (not found)'
       }));
     }
-    choices.forEach(function ([choice, text]) {
-      field.append(element('option', { value: choice, textContent: text }));
+    choices.forEach (function ([choice, text]) {
+      field.append (element ('option', { value: choice, textContent: text }));
     });
-    field.value = value === undefined ? '' : String(value);
+    field.value = value === undefined ? '' : String (value);
     field.dataset.word = word;
     field.drawn = field.value;
     return field;
   }
 
   // Set the settings of an entry that were changed in its fields.
-  function takeFields(entry, fields) {
-    fields.querySelectorAll('[data-word]').forEach(function (field) {
+  function takeFields (entry, fields) {
+    fields.querySelectorAll ('[data-word]').forEach (function (field) {
       if (field.value !== field.drawn) {
         entry[field.dataset.word] = field.value;
       }
@@ -659,204 +666,206 @@
 
   // A card with a rule's form, added to the others. The card keeps the rule,
   // so that what the form doesn't show is kept.
-  function addRule(rule) {
-    const card = element('div', { className: 'card mb-3 config-rule' });
-    card.base = isObject(rule) ? clone(rule) : {};
-    ruleList.append(card);
-    drawRule(card);
+  function addRule (rule) {
+    const card = element ('div', { className: 'card mb-3 config-rule' });
+    card.base = isObject (rule) ? clone (rule) : {};
+    ruleList.append (card);
+    drawRule (card);
   }
 
   // Draw a card's form from its rule. The number is the one the check's
   // warnings give.
-  function drawRule(card) {
+  function drawRule (card) {
     const rule = card.base;
-    const number = Array.from(ruleList.children).indexOf(card) + 1;
+    const number = Array.from (ruleList.children).indexOf (card) + 1;
     const names = function (keys) {
-      return keys.map(function (key) { return [key, key]; });
+      return keys.map (function (key) { return [key, key]; });
     };
     const deviceField =
-      ruleChoice(rule, 'Device', names(Object.keys(formTypes()).sort()));
-    deviceField.addEventListener('change', function () {
+      ruleChoice (rule, 'Device', names (Object.keys (formTypes ()).sort ()));
+    deviceField.addEventListener ('change', function () {
       // The new device may not have the measurement.
-      const changed = collectRule(card);
-      if (!measurementsOf(changed.Device).includes(changed.Measurement)) {
+      const changed = collectRule (card);
+      if (!measurementsOf (changed.Device).includes (changed.Measurement)) {
         delete changed.Measurement;
       }
       card.base = changed;
-      drawRule(card);
+      drawRule (card);
     });
-    const watch = element('div', { className: 'mb-2 config-watch' },
-      element('label', { className: 'me-2' }, 'Device ', deviceField),
-      element('label', { className: 'me-2' }, 'Measurement ',
-        ruleChoice(rule, 'Measurement', names(measurementsOf(rule.Device)))),
-      element('label', { className: 'me-2' }, 'Limit ',
-        ruleChoice(rule, 'Limit', MEASUREMENT_SETTINGS.filter(
-          function ([word]) { return !TEXT_SETTINGS.includes(word); }))));
-    const removeButton = element('button', {
+    const watch = element ('div', { className: 'mb-2 config-watch' },
+      element ('label', { className: 'me-2' }, 'Device ', deviceField),
+      element ('label', { className: 'me-2' }, 'Measurement ',
+        ruleChoice (rule, 'Measurement', names (measurementsOf (rule.Device)))),
+      element ('label', { className: 'me-2' }, 'Limit ',
+        ruleChoice (rule, 'Limit', MEASUREMENT_SETTINGS.filter (
+          function ([word]) { return !TEXT_SETTINGS.includes (word); }))));
+    const removeButton = element ('button', {
       type: 'button', className: 'btn btn-outline-danger btn-sm',
       textContent: 'Remove'
     });
-    removeButton.addEventListener('click', function () {
-      card.remove();
-      redrawRules();
+    removeButton.addEventListener ('click', function () {
+      card.remove ();
+      redrawRules ();
     });
-    card.replaceChildren(element('div', { className: 'card-body' },
-      element('h2', { className: 'h4', textContent: 'Rule ' + number }),
+    card.replaceChildren (element ('div', { className: 'card-body' },
+      element ('h2', { className: 'h4', textContent: 'Rule ' + number }),
       watch, removeButton));
   }
 
   // The rule of a card, from its form and the rule it was drawn from.
-  function collectRule(card) {
-    const rule = clone(card.base);
-    takeFields(rule, card.querySelector('.config-watch'));
+  function collectRule (card) {
+    const rule = clone (card.base);
+    takeFields (rule, card.querySelector ('.config-watch'));
     return rule;
   }
 
   // Draw the rules again, with what was chosen, as their numbers or the
   // devices they may name have changed.
-  function redrawRules() {
-    ruleList.querySelectorAll('.config-rule').forEach(function (card) {
-      card.base = collectRule(card);
-      drawRule(card);
+  function redrawRules () {
+    ruleList.querySelectorAll ('.config-rule').forEach (function (card) {
+      card.base = collectRule (card);
+      drawRule (card);
     });
   }
 
   // The rules in the form. Without any, Rules is as config.json has it if it
   // isn't a list: null if there is none.
-  function rules() {
-    const result = Array.from(ruleList.children, collectRule);
-    return result.length || Array.isArray(savedSettings.Rules)
+  function rules () {
+    const result = Array.from (ruleList.children, collectRule);
+    return result.length || Array.isArray (savedSettings.Rules)
       ? result : savedSettings.Rules;
   }
 
   // A response of a rule in words.
-  function responseText(response) {
-    if (!isObject(response)) {
-      return String(response);
+  function responseText (response) {
+    if (!isObject (response)) {
+      return String (response);
     }
     const action = response.Action === 'EmailAdmin'
       ? 'email the administrator'
       : response.Action === 'Dispense'
         ? 'dose ' + response.Value + ' mL from ' + response.Device
-        : String(response.Action);
+        : String (response.Action);
     return action + ' (delay ' + response.Delay + ' s)';
   }
 
   // A rule in words.
-  function ruleText(rule) {
-    if (!isObject(rule)) {
-      return String(rule);
+  function ruleText (rule) {
+    if (!isObject (rule)) {
+      return String (rule);
     }
-    const responses = Array.isArray(rule.Responses) ? rule.Responses : [];
+    const responses = Array.isArray (rule.Responses) ? rule.Responses : [];
     return rule.Device + ' ' + rule.Measurement + ' past ' + rule.Limit +
-      ': ' + (responses.map(responseText).join(', ') || 'no responses');
+      ': ' + (responses.map (responseText).join (', ') || 'no responses');
   }
 
   // A rule as text to compare: the same whatever the order of its settings.
-  function ruleKey(rule) {
-    return JSON.stringify(rule, function (key, value) {
-      return isObject(value)
-        ? Object.fromEntries(Object.entries(value).sort()) : value;
+  function ruleKey (rule) {
+    return JSON.stringify (rule, function (key, value) {
+      return isObject (value)
+        ? Object.fromEntries (Object.entries (value).sort ()) : value;
     });
   }
 
   // What saving does to the rules. One that was changed is removed as it was,
   // and added as it is now.
-  function ruleChanges(sent) {
-    const old = (Array.isArray(savedSettings.Rules) ? savedSettings.Rules : [])
-      .slice();
-    const added = (Array.isArray(sent) ? sent : []).filter(function (rule) {
-      const same = old.findIndex(function (other) {
-        return ruleKey(other) === ruleKey(rule);
+  function ruleChanges (sent) {
+    const old = (Array.isArray (savedSettings.Rules) ? savedSettings.Rules : [])
+      .slice ();
+    const added = (Array.isArray (sent) ? sent : []).filter (function (rule) {
+      const same = old.findIndex (function (other) {
+        return ruleKey (other) === ruleKey (rule);
       });
       if (same >= 0) {
-        old.splice(same, 1);
+        old.splice (same, 1);
       }
       return same < 0;
     });
-    return old.map(function (rule) {
-      return 'Saving removes the rule ' + ruleText(rule) + '. ';
-    }).concat(added.map(function (rule) {
-      return 'Saving adds the rule ' + ruleText(rule) + '. ';
-    })).join('');
+    return old.map (function (rule) {
+      return 'Saving removes the rule ' + ruleText (rule) + '. ';
+    }).concat (added.map (function (rule) {
+      return 'Saving adds the rule ' + ruleText (rule) + '. ';
+    })).join ('');
   }
 
   // What saving does, or did, to the devices.
-  function changes(check, verbs) {
+  function changes (check, verbs) {
     const parts = [];
-    ['added', 'changed', 'removed'].forEach(function (what, i) {
+    ['added', 'changed', 'removed'].forEach (function (what, i) {
       if (check[what].length) {
-        parts.push(verbs[i] + ' ' + check[what].join(', '));
+        parts.push (verbs[i] + ' ' + check[what].join (', '));
       }
     });
-    return parts.join('; ');
+    return parts.join ('; ');
   }
 
-  function draw() {
-    drawSettings();
-    list.replaceChildren(...Object.keys(saved).sort().map(function (key) {
-      return deviceCard(key, saved[key], false);
+  function draw () {
+    drawSettings ();
+    list.replaceChildren (...Object.keys (saved).sort ().map (function (key) {
+      return deviceCard (key, saved[key], false);
     }));
-    ruleList.replaceChildren();
-    (Array.isArray(savedSettings.Rules) ? savedSettings.Rules : [])
-      .forEach(addRule);
+    ruleList.replaceChildren ();
+    (Array.isArray (savedSettings.Rules) ? savedSettings.Rules : [])
+      .forEach (addRule);
   }
 
-  addButton.addEventListener('click', function () {
-    const card = deviceCard('', { Type: Object.keys(types).sort()[0] }, true);
-    list.append(card);
-    card.keyInput.focus();
+  addButton.addEventListener ('click', function () {
+    const card = deviceCard ('', {
+      Type: Object.keys (types).sort ()[0]
+    }, true);
+    list.append (card);
+    card.keyInput.focus ();
   });
 
-  saveButton.addEventListener('click', async function () {
-    showProblems(null);
+  saveButton.addEventListener ('click', async function () {
+    showProblems (null);
     savedLine.textContent = '';
     saveButton.disabled = true;
     try {
-      const sentSettings = settings();
-      const sent = devices();
+      const sentSettings = settings ();
+      const sent = devices ();
       const fields = {
-        settings: JSON.stringify(sentSettings), devices: JSON.stringify(sent)
+        settings: JSON.stringify (sentSettings), devices: JSON.stringify (sent)
       };
-      const check = await sendRequest('/configure/check', token, fields);
+      const check = await sendRequest ('/configure/check', token, fields);
       if (check.warnings.length) {
-        showProblems(new Error('Nothing was saved, as the check found ' +
+        showProblems (new Error ('Nothing was saved, as the check found ' +
           'these problems:'), check.warnings);
         return;
       }
-      const set = settingChanges(check.settings.filter(function (word) {
+      const set = settingChanges (check.settings.filter (function (word) {
         return word !== 'Rules';
       }), sentSettings);
       const effect =
-        changes(check, ['starts', 'restarts', 'stops and removes']);
-      if (!window.confirm((check.logout ? check.logout + '. ' : '') +
-          (set.length ? 'Saving sets ' + set.join('; ') + '. ' : '') +
-          (check.settings.includes('DataFolder')
+        changes (check, ['starts', 'restarts', 'stops and removes']);
+      if (!window.confirm ((check.logout ? check.logout + '. ' : '') +
+          (set.length ? 'Saving sets ' + set.join ('; ') + '. ' : '') +
+          (check.settings.includes ('DataFolder')
             ? 'Saving moves the data to the new folder. ' : '') +
-          ruleChanges(sentSettings.Rules) +
+          ruleChanges (sentSettings.Rules) +
           (effect ? 'Saving ' + effect + '.'
           : 'Saving starts, restarts, and stops no device.') + ' Save?')) {
         return;
       }
-      const done = await sendRequest('/configure/save', token, fields);
+      const done = await sendRequest ('/configure/save', token, fields);
       savedSettings = sentSettings;
       saved = sent;
-      draw();
-      const did = changes(done, ['started', 'restarted', 'stopped']);
+      draw ();
+      const did = changes (done, ['started', 'restarted', 'stopped']);
       savedLine.textContent = 'Saved.' + (done.settings.length
-        ? ' It set ' + done.settings.map(settingText).join(', ') + '.' : '') +
+        ? ' It set ' + done.settings.map (settingText).join (', ') + '.' : '') +
         (did ? ' It ' + did + '.' : '') +
-        (done.settings.includes('Listen')
+        (done.settings.includes ('Listen')
           ? ' Restart the service to listen on the new addresses.' : '') +
         (check.logout ? ' You are now logged out.' : '');
     }
     catch (error) {
-      showProblems(error, error.answer && error.answer.warnings);
+      showProblems (error, error.answer && error.answer.warnings);
     }
     finally {
       saveButton.disabled = false;
     }
   });
 
-  draw();
-})();
+  draw ();
+}) ();

@@ -5,32 +5,32 @@
 'use strict';
 
 (function () {
-  const page = document.getElementById('dosing');
+  const page = document.getElementById ('dosing');
   if (!page) {
     return;
   }
   const device = page.dataset.device;
-  const base = '/device/' + encodeURIComponent(device) + '/dose/';
+  const base = '/device/' + encodeURIComponent (device) + '/dose/';
   const token = page.dataset.token;
   // The pump's limit for 24 hours, or empty if it has none.
   const day = page.dataset.day;
-  const errorLine = document.getElementById('dosing-error');
-  const stateCell = document.getElementById('dosing-state');
-  const lastCell = document.getElementById('dosing-last');
-  const dosedCell = document.getElementById('dosing-dosed');
-  const totalCell = document.getElementById('dosing-total');
-  const modeSelect = document.getElementById('dosing-mode');
-  const fields = Array.from(page.querySelectorAll('.dosing-field'));
-  const amountInput = document.getElementById('dosing-amount');
-  const rateInput = document.getElementById('dosing-rate');
-  const minutesInput = document.getElementById('dosing-minutes');
-  const dispenseButton = document.getElementById('dosing-dispense');
-  const pauseButton = document.getElementById('dosing-pause');
-  const stopButton = document.getElementById('dosing-stop');
-  const calibrationText = document.getElementById('dosing-calibration');
-  const measuredInput = document.getElementById('dosing-measured');
-  const calibrateButton = document.getElementById('dosing-calibrate');
-  const clearButton = document.getElementById('dosing-clear');
+  const errorLine = document.getElementById ('dosing-error');
+  const stateCell = document.getElementById ('dosing-state');
+  const lastCell = document.getElementById ('dosing-last');
+  const dosedCell = document.getElementById ('dosing-dosed');
+  const totalCell = document.getElementById ('dosing-total');
+  const modeSelect = document.getElementById ('dosing-mode');
+  const fields = Array.from (page.querySelectorAll ('.dosing-field'));
+  const amountInput = document.getElementById ('dosing-amount');
+  const rateInput = document.getElementById ('dosing-rate');
+  const minutesInput = document.getElementById ('dosing-minutes');
+  const dispenseButton = document.getElementById ('dosing-dispense');
+  const pauseButton = document.getElementById ('dosing-pause');
+  const stopButton = document.getElementById ('dosing-stop');
+  const calibrationText = document.getElementById ('dosing-calibration');
+  const measuredInput = document.getElementById ('dosing-measured');
+  const calibrateButton = document.getElementById ('dosing-calibrate');
+  const clearButton = document.getElementById ('dosing-clear');
 
   // The pump's calibration states.
   const CALIBRATIONS = [
@@ -43,22 +43,23 @@
   let statusTimer = null;
 
   // Send one of the page's requests, and return its answer (request.js).
-  function send(request, values) {
-    return sendRequest(base + request, token, values);
+  function send (request, values) {
+    return sendRequest (base + request, token, values);
   }
 
-  function showError(error) {
+  function showError (error) {
     errorLine.textContent = error ? error.message : '';
   }
 
   // Show only the fields that the chosen way of dosing takes.
-  function showFields() {
-    fields.forEach(function (field) {
-      field.hidden = !field.dataset.modes.split(' ').includes(modeSelect.value);
+  function showFields () {
+    fields.forEach (function (field) {
+      field.hidden =
+        !field.dataset.modes.split (' ').includes (modeSelect.value);
     });
   }
 
-  function showStatus(status) {
+  function showStatus (status) {
     stateCell.textContent = status.paused ? 'Paused'
       : status.dispensing ? 'Dispensing' : 'Not dispensing';
     lastCell.textContent = status.volume + ' mL';
@@ -69,27 +70,27 @@
     // The pump can only pause a dose, or carry on a paused one.
     pauseButton.disabled = !status.dispensing && !status.paused;
     calibrationText.textContent =
-      CALIBRATIONS[status.calibration] || String(status.calibration);
+      CALIBRATIONS[status.calibration] || String (status.calibration);
   }
 
   // Ask for the pump's state, and again after a while if it is dispensing.
-  async function refresh() {
-    clearTimeout(statusTimer);
+  async function refresh () {
+    clearTimeout (statusTimer);
     try {
-      const status = await send('status');
-      showStatus(status);
+      const status = await send ('status');
+      showStatus (status);
       if (status.dispensing && !status.paused) {
-        statusTimer = setTimeout(refresh, STATUS_MS);
+        statusTimer = setTimeout (refresh, STATUS_MS);
       }
     }
     catch (error) {
-      showError(error);
+      showError (error);
     }
   }
 
   // The values of the chosen way of dosing, and the question that confirms
   // it.
-  function dose() {
+  function dose () {
     const mode = modeSelect.value;
     const from = ' from ' + device + '?';
     if (mode === 'volume') {
@@ -111,46 +112,46 @@
   }
 
   // Send a request, then show the pump's state, whether or not it worked.
-  async function act(request, values) {
-    showError(null);
+  async function act (request, values) {
+    showError (null);
     try {
-      await send(request, values);
+      await send (request, values);
     }
     catch (error) {
-      showError(error);
+      showError (error);
     }
-    refresh();
+    refresh ();
   }
 
-  dispenseButton.addEventListener('click', async function () {
-    const [values, question] = dose();
-    if (!window.confirm(question)) {
+  dispenseButton.addEventListener ('click', async function () {
+    const [values, question] = dose ();
+    if (!window.confirm (question)) {
       return;
     }
     dispenseButton.disabled = true;
-    await act('dispense', values);
+    await act ('dispense', values);
     dispenseButton.disabled = false;
   });
 
-  pauseButton.addEventListener('click', function () {
-    act('pause');
+  pauseButton.addEventListener ('click', function () {
+    act ('pause');
   });
 
-  stopButton.addEventListener('click', function () {
-    act('stop');
+  stopButton.addEventListener ('click', function () {
+    act ('stop');
   });
 
-  calibrateButton.addEventListener('click', function () {
-    act('calibrate', { volume: measuredInput.value });
+  calibrateButton.addEventListener ('click', function () {
+    act ('calibrate', { volume: measuredInput.value });
   });
 
-  clearButton.addEventListener('click', function () {
-    if (window.confirm('Clear the calibration of ' + device + '?')) {
-      act('calibrate', { clear: 1 });
+  clearButton.addEventListener ('click', function () {
+    if (window.confirm ('Clear the calibration of ' + device + '?')) {
+      act ('calibrate', { clear: 1 });
     }
   });
 
-  modeSelect.addEventListener('change', showFields);
-  showFields();
-  refresh();
-})();
+  modeSelect.addEventListener ('change', showFields);
+  showFields ();
+  refresh ();
+}) ();
