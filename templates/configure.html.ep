@@ -8,7 +8,7 @@
     % # requests, with the form token.
     <div id="config" data-token="<%= csrf_token %>">
       <noscript><p class="text-danger">The configuration page needs JavaScript.</p></noscript>
-      <p>The settings and devices in config.json. An empty field takes the default shown in it. The URLs to listen on, and the trusted proxies, which are addresses or networks, are separated by commas. Saving checks the settings and devices first, and saves nothing if anything would be ignored. The general settings apply at once; if they would log you out, saving asks first. New URLs to listen on apply when the service restarts. A new time zone restarts every device. So does a new data folder: the data is moved to it while the devices are stopped, and it must be empty or not exist yet. Moving the data to another drive can take a while, and GrowBot answers nothing until it is done. Saving restarts each device that was changed, starts each that was added, and stops each that was removed; it refuses if one of those is dosing or being calibrated. The previous config.json is kept as config.json.bak. config.json is written with its keys sorted, so any other layout it had is lost.</p>
+      <p>The settings, devices, and rules in config.json. An empty field takes the default shown in it. The URLs to listen on, and the trusted proxies, which are addresses or networks, are separated by commas. Saving checks them all first, and saves nothing if anything would be ignored. The general settings apply at once; if they would log you out, saving asks first. New URLs to listen on apply when the service restarts. A new time zone restarts every device. So does a new data folder: the data is moved to it while the devices are stopped, and it must be empty or not exist yet. Moving the data to another drive can take a while, and GrowBot answers nothing until it is done. Saving restarts each device that was changed, starts each that was added, and stops each that was removed; it refuses if one of those is dosing or being calibrated. A rule runs its responses when a reading passes its limit; each waits its delay before it runs again. A rule that was changed starts afresh, as if its responses had never run. The previous config.json is kept as config.json.bak. config.json is written with its keys sorted, so any other layout it had is lost.</p>
       <div id="config-general"></div>
       <div id="config-devices"></div>
       <div class="mb-3">
@@ -16,6 +16,7 @@
       </div>
       <div id="config-rules"></div>
       <div class="mb-3">
+        <button type="button" id="config-add-rule" class="btn btn-secondary">Add a rule</button>
         <button type="button" id="config-save" class="btn btn-primary">Save</button>
       </div>
       <p id="config-error" class="text-danger"></p>

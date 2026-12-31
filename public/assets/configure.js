@@ -1,9 +1,8 @@
 // The configuration page: draws a form for the settings in config.json that
 // aren't about the devices, one for each device, from its entry and the
-// defaults of its type, and one for each rule; adds and removes devices, and
-// removes rules; and saves them all together, once the admin confirms what
-// saving will change. What the form doesn't show of an entry is saved as it
-// was.
+// defaults of its type, and one for each rule; adds and removes devices and
+// rules; and saves them all together, once the admin confirms what saving
+// will change. What the form doesn't show of an entry is saved as it was.
 'use strict';
 
 (function () {
@@ -23,6 +22,7 @@
   const list = document.getElementById ('config-devices');
   const ruleList = document.getElementById ('config-rules');
   const addButton = document.getElementById ('config-add');
+  const addRuleButton = document.getElementById ('config-add-rule');
   const saveButton = document.getElementById ('config-save');
   const errorLine = document.getElementById ('config-error');
   const warningList = document.getElementById ('config-warnings');
@@ -63,6 +63,14 @@
   const LIMITS = [
     ['Dose', 'Largest dose (mL)'], ['Day', 'Most in any 24 hours (mL)']
   ];
+
+  // The actions of a rule's responses, and their text.
+  const ACTIONS = [
+    ['EmailAdmin', 'Email the administrator'], ['Dispense', 'Dose from a pump']
+  ];
+
+  // The settings of a response that are numbers.
+  const RESPONSE_NUMBERS = ['Value', 'Delay'];
 
   function clone (value) {
     return JSON.parse (JSON.stringify (value));
@@ -655,13 +663,76 @@
     return field;
   }
 
-  // Set the settings of an entry that were changed in its fields.
+  // A number of a response, to type.
+  function responseNumber (response, word) {
+    const field =
+      input ('form-control d-inline-block w-auto', response[word]);
+    field.dataset.word = word;
+    field.drawn = field.value;
+    return field;
+  }
+
+  // Set the settings of an entry that were changed in its fields, or remove
+  // those whose field is empty.
   function takeFields (entry, fields) {
     fields.querySelectorAll ('[data-word]').forEach (function (field) {
+      const word = field.dataset.word;
       if (field.value !== field.drawn) {
-        entry[field.dataset.word] = field.value;
+        setText (entry, word, field.value);
+        if (word in entry && RESPONSE_NUMBERS.includes (word)) {
+          entry[word] = number (entry[word]);
+        }
       }
     });
+  }
+
+  // A row with the form of a response. The row keeps the response, as a card
+  // keeps its rule.
+  function responseRow (response) {
+    const row = element ('div', { className: 'mb-2 config-response' });
+    row.base = isObject (response) ? clone (response) : {};
+    const actionField = ruleChoice (row.base, 'Action', ACTIONS);
+    actionField.addEventListener ('change', function () {
+      // Only a dose has a pump and a volume.
+      const changed = collectResponse (row);
+      if (changed.Action !== 'Dispense') {
+        delete changed.Device;
+        delete changed.Value;
+      }
+      row.replaceWith (responseRow (changed));
+    });
+    row.append (element ('label', { className: 'me-2' }, 'Response ',
+      actionField));
+    if (row.base.Action === 'Dispense') {
+      const devices = formTypes ();
+      const pumps = Object.keys (devices).sort ().filter (function (key) {
+        return devices[key] && devices[key].Dispense;
+      });
+      row.append (
+        element ('label', { className: 'me-2' }, 'Pump ',
+          ruleChoice (row.base, 'Device', pumps.map (function (key) {
+            return [key, key];
+          }))),
+        element ('label', { className: 'me-2' }, 'Volume (mL) ',
+          responseNumber (row.base, 'Value')));
+    }
+    const removeButton = element ('button', {
+      type: 'button', className: 'btn btn-outline-secondary btn-sm',
+      textContent: 'Remove'
+    });
+    removeButton.addEventListener ('click', function () {
+      row.remove ();
+    });
+    row.append (element ('label', { className: 'me-2' }, 'Delay (seconds) ',
+      responseNumber (row.base, 'Delay')), removeButton);
+    return row;
+  }
+
+  // The response of a row, from its form and the response it was drawn from.
+  function collectResponse (row) {
+    const response = clone (row.base);
+    takeFields (response, row);
+    return response;
   }
 
   // A card with a rule's form, added to the others. The card keeps the rule,
@@ -699,9 +770,19 @@
       element ('label', { className: 'me-2' }, 'Limit ',
         ruleChoice (rule, 'Limit', MEASUREMENT_SETTINGS.filter (
           function ([word]) { return !TEXT_SETTINGS.includes (word); }))));
+    const responses = element ('div', {},
+      ...(Array.isArray (rule.Responses) ? rule.Responses : [])
+        .map (responseRow));
+    const addResponseButton = element ('button', {
+      type: 'button', className: 'btn btn-outline-secondary btn-sm me-2',
+      textContent: 'Add a response'
+    });
+    addResponseButton.addEventListener ('click', function () {
+      responses.append (responseRow ({}));
+    });
     const removeButton = element ('button', {
       type: 'button', className: 'btn btn-outline-danger btn-sm',
-      textContent: 'Remove'
+      textContent: 'Remove the rule'
     });
     removeButton.addEventListener ('click', function () {
       card.remove ();
@@ -709,13 +790,17 @@
     });
     card.replaceChildren (element ('div', { className: 'card-body' },
       element ('h2', { className: 'h4', textContent: 'Rule ' + number }),
-      watch, removeButton));
+      watch, responses, addResponseButton, removeButton));
   }
 
   // The rule of a card, from its form and the rule it was drawn from.
   function collectRule (card) {
     const rule = clone (card.base);
     takeFields (rule, card.querySelector ('.config-watch'));
+    const rows = card.querySelectorAll ('.config-response');
+    if (rows.length || Array.isArray (rule.Responses)) {
+      rule.Responses = Array.from (rows, collectResponse);
+    }
     return rule;
   }
 
@@ -815,6 +900,11 @@
     }, true);
     list.append (card);
     card.keyInput.focus ();
+  });
+
+  addRuleButton.addEventListener ('click', function () {
+    addRule ({ Responses: [{}] });
+    ruleList.lastElementChild.querySelector ('select').focus ();
   });
 
   saveButton.addEventListener ('click', async function () {

@@ -43,8 +43,8 @@ also dose, or email the administrator, when a reading passes a limit.
       hours.
     - A configuration page for admins, which changes GrowBot's name, the
       administrator's email, the time zone, the data folder, the URLs it
-      listens on, whether logging in needs HTTPS, the trusted proxies, and the
-      devices in
+      listens on, whether logging in needs HTTPS, the trusted proxies, the
+      [rules](#rules), and the devices in
       `config.json`: it adds and
       removes devices, and sets each one's type, name, options, measurement
       settings, dashboard, limits, and flow meter (see
@@ -321,7 +321,8 @@ the device's flow meter as it is.
 
 ## Rules
 `Rules`, beside `Devices` in `config.json`, lists what to do when a reading
-passes one of a measurement's limits.
+passes one of a measurement's limits. An admin can change them on the
+configuration page.
 
 ```json
 "Rules": [
