@@ -15,6 +15,7 @@ BEGIN {
 }
 
 use Cwd;
+use File::Path qw (make_path);
 use File::Temp qw (tempdir);
 use JSON::PP;
 use GrowBot::Config;
@@ -875,6 +876,104 @@ subtest 'checking and saving the settings' => sub {
     'a saved setting that can\'t be used is warned about');
   is ($config->timeZone, 'UTC', 'and left at its default');
   is_deeply ([$config->listen], ['http://*:3000'], 'the other is used');
+};
+
+subtest 'moving the data' => sub {
+  my ($manager) = manager ({});
+  my $settings = settings ($manager);
+  my $top = tempdir (CLEANUP => 1);
+  my $read = sub {
+    my ($file) = @_;
+    open my $fh, '<:raw', $file or return;
+    return join '', <$fh>;
+  };
+  my $write = sub {
+    my ($file, $text) = @_;
+    open my $fh, '>:raw', $file or die "Unable to write $file: $!";
+    print $fh $text;
+    close $fh;
+  };
+  # A data folder with a device's files and the control log.
+  my $data = sub {
+    my ($folder) = @_;
+    make_path ("$folder/Pump/calibration");
+    $write->("$folder/Pump/doses.log", "a dose\n");
+    $write->("$folder/Pump/calibration/1.json", '{}');
+    $write->("$folder/control.log", "a login\n");
+    utime 1000, 1000, "$folder/control.log";
+    return $folder;
+  };
+  my $has = sub {
+    my ($folder, $name) = @_;
+    is_deeply ([
+      map { $read->("$folder/$_") }
+        qw (Pump/doses.log Pump/calibration/1.json control.log)
+    ], ["a dose\n", '{}', "a login\n"], $name);
+    is ((stat "$folder/control.log")[9], 1000, 'with their times');
+  };
+
+  my $old = $data->("$top/old");
+  mkdir "$top/empty";
+  mkdir "$top/full";
+  $write->("$top/full/.hidden", '');
+  $write->("$top/file", '');
+  my @cases = (
+    [ 'no name', '', "DataFolder is not a folder's name" ],
+    [ 'a list', [$old], "DataFolder is not a folder's name" ],
+    [ 'a file', "$top/file", "DataFolder $top/file is not a folder" ],
+    [ 'a folder with a file', "$top/full",
+      "DataFolder $top/full has files in it" ],
+    [ 'a folder inside it', "$old/a/b",
+      "DataFolder $old/a/b is inside the data folder $old" ]
+  );
+  foreach my $case (@cases) {
+    my ($name, $to, $reason) = @{$case};
+    is ($settings->checkMove ($old, $to), $reason, "$name is refused");
+    ok (!eval { $settings->moveData ($old, $to); 1 }, 'and moves nothing');
+    is ($@, "$reason\n", 'with the reason');
+  }
+  $has->($old, 'the data is where it was');
+
+  is ($settings->checkMove ($old, "$old/"), undef, 'the same folder is fine');
+  $settings->moveData ($old, "$old/");
+  $has->($old, 'and stays as it is');
+
+  is ($settings->checkMove ($old, "$top/a/b"), undef, 'a new folder is fine');
+  ok (!-e "$top/a", 'and checking does not make it');
+  $settings->moveData ($old, "$top/a/b");
+  $has->("$top/a/b", 'the data is moved to a new folder');
+  ok (!-e $old, 'and the old folder is gone');
+  $settings->moveData ("$top/a/b", "$top/empty");
+  $has->("$top/empty", 'and to an empty folder');
+  # A data folder that is a link to where the files are.
+  symlink "$top/empty", "$top/link";
+  $settings->moveData ("$top/link", "$top/real");
+  $has->("$top/real", 'and from behind a link');
+  ok (!-e "$top/empty", 'without leaving a copy');
+  $settings->moveData ("$top/real", "$top/empty");
+  $settings->moveData ("$top/none", "$top/new");
+  ok (!-e "$top/new", 'without data, there is nothing to move');
+
+  SKIP: {
+    my $shm = eval { tempdir (DIR => '/dev/shm', CLEANUP => 1) };
+    skip 'there is no other file system to move to', 6
+      unless (defined $shm && (stat $shm)[0] != (stat $top)[0]);
+    # A cp that fails when it has copied some of the files.
+    mkdir "$top/bin";
+    $write->("$top/bin/cp", "#!/bin/sh\necho part > \"\$4/part\"\nexit 1\n");
+    chmod 0755, "$top/bin/cp";
+    {
+      local $ENV{PATH} = "$top/bin:$ENV{PATH}";
+      ok (!eval { $settings->moveData ("$top/empty", "$shm/data"); 1 },
+        'a copy to another file system that fails');
+    }
+    is ($@, "Unable to copy the data from $top/empty to $shm/data\n", 'dies');
+    is ($settings->checkMove ("$top/empty", "$shm/data"), undef,
+      'and leaves nothing there');
+    $settings->moveData ("$top/empty", "$shm/data");
+    $has->("$shm/data", 'the data is moved to another file system');
+    ok (!-e "$top/empty", 'and the old folder is gone');
+  }
 };
 
 done_testing;

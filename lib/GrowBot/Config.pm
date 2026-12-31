@@ -100,6 +100,23 @@ L<GrowBot::Model::DeviceManager>. Dies if the file can't be read or written.
 The file is written with its keys sorted, and indented by two spaces, so any
 other layout it had is lost.
 
+=item C<checkMove>
+
+Takes the data folder and a new one, and returns why C<moveData> would refuse
+to move the data there, or undef if it wouldn't: the new one isn't a folder's
+name, isn't a folder, has files in it, is inside the data folder, or can't be
+read.
+
+=item C<moveData>
+
+Takes the data folder and a new one, and moves everything in the data folder
+to the new one, which is made if needed. Nothing may be writing to the data
+folder, so the devices must be stopped. Two names of the same folder move
+nothing. To another file system, the files are copied, then deleted once they
+are all there. Doesn't change C<DataFolder>: see C<save>. Dies if
+C<checkMove> gives a reason, or the data can't be moved, which leaves it where
+it was.
+
 =back
 
 =head1 FEEDBACK
@@ -151,7 +168,10 @@ use utf8;
 use Mojo::JSON qw (decode_json);
 use Cwd;
 use DateTime::TimeZone;
+use File::Basename qw (dirname);
 use File::Copy qw (copy);
+use File::Path qw (make_path remove_tree);
+use File::Spec;
 use JSON::PP;
 use Storable qw (dclone);
 
@@ -167,6 +187,7 @@ my $default_config = {
 # Private methods. Defined below.
 my $_load;
 my $_settings;
+my $_sameFolder;
 
 ## Public methods.
 
@@ -288,6 +309,57 @@ sub save {
   }
 }
 
+sub checkMove {
+  my $self = shift;
+  my ($from, $to) = @_;
+  return "DataFolder is not a folder's name"
+    unless (defined $to && !ref $to && length $to);
+  return if ($self->$_sameFolder ($from, $to));
+  if (-e $to) {
+    return "DataFolder $to is not a folder" unless (-d $to);
+    opendir my $dh, $to or return "Unable to read DataFolder $to: $!";
+    my @files = grep { !/\A\.\.?\z/ } readdir $dh;
+    closedir $dh;
+    return "DataFolder $to has files in it" if (@files);
+  }
+  # A folder can't be moved into itself.
+  my $folder = File::Spec->rel2abs ($to);
+  while ($folder ne dirname ($folder)) {
+    $folder = dirname ($folder);
+    return "DataFolder $to is inside the data folder $from"
+      if ($self->$_sameFolder ($from, $folder));
+  }
+  return;
+}
+
+sub moveData {
+  my $self = shift;
+  my ($from, $to) = @_;
+  my $refused = $self->checkMove ($from, $to);
+  die "$refused\n" if (defined $refused);
+  # There is no data folder until something is written to it.
+  return if (!-e $from || $self->$_sameFolder ($from, $to));
+  make_path ($to, { error => \my $errors });
+  die "Unable to make the folder $to: " . join ('; ', map { values %{$_} }
+    @{$errors}) . "\n" if (@{$errors});
+  # The folders themselves, not links to them, as a link would be moved or
+  # deleted in place of the files.
+  ($from, $to) = map { Cwd::abs_path ($_) } ($from, $to);
+  # At once, in place of the empty folder, if it is on the same file system.
+  return if (rename $from, $to);
+  # cp keeps the files' times and permissions. It writes its own errors to
+  # the log.
+  unless (system ('cp', '-a', '--', "$from/.", $to) == 0) {
+    remove_tree ($to, { keep_root => 1, error => \$errors });
+    die "Unable to copy the data from $from to $to\n";
+  }
+  remove_tree ($from, { keep_root => 1, error => \$errors });
+  warn "Unable to delete all of $from, which was copied to $to\n"
+    if (@{$errors});
+  # Left empty if it can't be deleted, such as where a drive is mounted.
+  rmdir $from;
+}
+
 ## Private methods.
 
 $_load = sub {
@@ -374,6 +446,14 @@ $_settings = sub {
     }
   }
   return ($config, \@warnings);
+};
+
+# Whether two names are of the same folder, such as a relative and an
+# absolute one: no if either doesn't exist.
+$_sameFolder = sub {
+  my $self = shift;
+  my ($first, $second) = map { join ':', (stat $_)[0, 1] } @_;
+  return length $first && $first eq $second;
 };
 
 1;
