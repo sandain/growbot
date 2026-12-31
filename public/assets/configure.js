@@ -1,7 +1,8 @@
-// The configuration page: draws a form for each device in config.json, from
-// its entry and the defaults of its type; adds and removes devices; and saves
-// them, once the admin confirms what saving will change. What the form
-// doesn't show of an entry is saved as it was.
+// The configuration page: draws a form for the settings in config.json that
+// aren't about the devices, and one for each device, from its entry and the
+// defaults of its type; adds and removes devices; and saves the settings and
+// devices together, once the admin confirms what saving will change. What
+// the form doesn't show of an entry is saved as it was.
 'use strict';
 
 (function () {
@@ -10,17 +11,25 @@
     return;
   }
   const token = page.dataset.token;
-  // The devices as config.json has them, and the device types
-  // (deviceTypes in the device manager).
+  // The settings and devices as config.json has them, the settings'
+  // defaults, and the device types (deviceTypes in the device manager).
   const data = JSON.parse(document.getElementById('config-data').textContent);
   const types = data.types;
+  const defaults = data.defaults;
+  let savedSettings = data.settings;
   let saved = data.devices;
+  const general = document.getElementById('config-general');
   const list = document.getElementById('config-devices');
   const addButton = document.getElementById('config-add');
   const saveButton = document.getElementById('config-save');
   const errorLine = document.getElementById('config-error');
   const warningList = document.getElementById('config-warnings');
   const savedLine = document.getElementById('config-saved');
+
+  // The settings that aren't about the devices, in order, and their text.
+  const SETTINGS = [
+    ['AppName', 'Name'], ['AdminEmail', 'Administrator\'s email']
+  ];
 
   // The words of the drivers' options, and their text.
   const OPTION_TEXT = {
@@ -91,6 +100,48 @@
     warningList.replaceChildren(...(warnings || []).map(function (text) {
       return element('li', { textContent: text });
     }));
+  }
+
+  // Draw the form of the settings that aren't about the devices.
+  function drawSettings() {
+    const body = element('div', { className: 'card-body' },
+      element('h2', { className: 'h4', textContent: 'General' }));
+    SETTINGS.forEach(function ([word, text]) {
+      const value = savedSettings[word];
+      const field = input('form-control d-inline-block w-auto config-general',
+        value === null ? undefined : value, defaults[word]);
+      field.dataset.setting = word;
+      body.append(element('label', { className: 'me-2 mb-2' }, text + ' ',
+        field));
+    });
+    general.replaceChildren(element('div', { className: 'card mb-3' }, body));
+  }
+
+  // The settings in the form: each as typed, or null if its field is empty,
+  // which takes it out of config.json.
+  function settings() {
+    const result = {};
+    general.querySelectorAll('.config-general').forEach(function (field) {
+      const text = field.value.trim();
+      result[field.dataset.setting] = text === '' ? null : text;
+    });
+    return result;
+  }
+
+  // The text of a setting.
+  function settingText(word) {
+    return SETTINGS.find(function ([w]) { return w === word; })[1];
+  }
+
+  // What saving does to each of the settings given.
+  function settingChanges(words, sent) {
+    return words.map(function (word) {
+      if (sent[word] !== null) {
+        return settingText(word) + ' to ' + sent[word];
+      }
+      return settingText(word) + (defaults[word] === undefined ? ' to none'
+        : ' to ' + defaults[word] + ', the default');
+    });
   }
 
   // A card with a device's form. A new device's key can be typed; a saved
@@ -488,6 +539,7 @@
   }
 
   function draw() {
+    drawSettings();
     list.replaceChildren(...Object.keys(saved).sort().map(function (key) {
       return deviceCard(key, saved[key], false);
     }));
@@ -504,25 +556,33 @@
     savedLine.textContent = '';
     saveButton.disabled = true;
     try {
+      const sentSettings = settings();
       const sent = devices();
-      const fields = { devices: JSON.stringify(sent) };
+      const fields = {
+        settings: JSON.stringify(sentSettings), devices: JSON.stringify(sent)
+      };
       const check = await sendRequest('/configure/check', token, fields);
       if (check.warnings.length) {
         showProblems(new Error('Nothing was saved, as the check found ' +
           'these problems:'), check.warnings);
         return;
       }
+      const set = settingChanges(check.settings, sentSettings);
       const effect =
         changes(check, ['starts', 'restarts', 'stops and removes']);
-      if (!window.confirm(effect ? 'Saving ' + effect + '. Save?'
-          : 'Saving starts, restarts, and stops no device. Save?')) {
+      if (!window.confirm((set.length ? 'Saving sets ' + set.join('; ') + '. '
+          : '') + (effect ? 'Saving ' + effect + '.'
+          : 'Saving starts, restarts, and stops no device.') + ' Save?')) {
         return;
       }
       const done = await sendRequest('/configure/save', token, fields);
+      savedSettings = sentSettings;
       saved = sent;
       draw();
       const did = changes(done, ['started', 'restarted', 'stopped']);
-      savedLine.textContent = 'Saved.' + (did ? ' It ' + did + '.' : '');
+      savedLine.textContent = 'Saved.' + (done.settings.length
+        ? ' It set ' + done.settings.map(settingText).join(', ') + '.' : '') +
+        (did ? ' It ' + did + '.' : '');
     }
     catch (error) {
       showProblems(error, error.answer && error.answer.warnings);

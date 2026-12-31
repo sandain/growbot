@@ -139,6 +139,9 @@ subtest 'settings' => sub {
   is (settings ($manager)->timeZone, 'America/Denver', 'the time zone');
   is (settings ($manager)->dataFolder, "$dir/data", 'the data folder');
   is (settings ($manager)->adminEmail, 'admin@example.com', 'the admin email');
+  my %defaults = settings ($manager)->defaults;
+  is_deeply ([@defaults{qw (AppName TimeZone RequireHTTPS)}],
+    ['GrowBot', 'UTC', 1], 'the defaults, not the settings given');
 
   # AdminEmail: an address, or a warning and none.
   my $refused = ["AdminEmail is not an email address, ignored\n"];

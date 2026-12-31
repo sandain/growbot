@@ -113,7 +113,15 @@ my $_busy;
 
 sub show {
   my $self = shift;
-  $self->render (template => 'configure');
+  my $cfg = $self->app->settings;
+  # The settings as config.json has them, and their defaults.
+  my %defaults = $cfg->defaults;
+  $self->render (template => 'configure',
+    general => { map { $_ => $cfg->section ($_) } @SETTINGS },
+    defaults => {
+      map { exists $defaults{$_} ? ($_ => $defaults{$_}) : () } @SETTINGS
+    }
+  );
 }
 
 sub check {

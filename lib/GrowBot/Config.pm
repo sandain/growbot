@@ -65,6 +65,12 @@ believed, from C<TrustedProxies>: addresses, or networks such as
 Returns 1 if logging in needs HTTPS, from C<RequireHTTPS>, or 0 if it
 doesn't. 1 by default.
 
+=item C<defaults>
+
+Returns the default of each setting that has one, as a hash of setting and
+value: what the setting is when config.json doesn't give it, or gives one
+that can't be used.
+
 =item C<section>
 
 Takes a top-level key of config.json, such as C<Devices> or C<Rules>, and
@@ -216,6 +222,11 @@ sub requireHTTPS {
 sub section {
   my ($self, $key) = @_;
   return $self->{data}{$key};
+}
+
+sub defaults {
+  my $self = shift;
+  return %{dclone ($default_config)};
 }
 
 sub checkSettings {

@@ -195,6 +195,11 @@ subtest 'the page' => sub {
   my $page = from_json ($admin->tx->res->dom->at ('#config-data')->text);
   is_deeply ($page->{devices}, $config->{Devices},
     'the devices as config.json has them');
+  is_deeply ($page->{settings},
+    { AppName => 'Test GrowBot', AdminEmail => undef },
+    'the settings as config.json has them');
+  is_deeply ($page->{defaults}, { AppName => 'GrowBot' },
+    'and the defaults of those that have one');
   is_deeply ($page->{types}{EZO_PMP}{Options}, [qw (bus address)],
     "the words of a type's options");
   is_deeply ($page->{types}{CPU}{Options},
@@ -408,6 +413,10 @@ subtest 'the settings' => sub {
     'null takes a setting out of config.json');
   is ($t->app->settings->name, 'GrowBot', 'so it has its default');
   is ($t->app->settings->adminEmail, undef, 'or none');
+  $admin->get_ok ('/configure');
+  is_deeply (from_json ($admin->tx->res->dom->at ('#config-data')->text)
+    ->{settings}, { AppName => undef, AdminEmail => undef },
+    'the page has the saved settings');
 
   is_deeply (control_log (), [
     "ana\tconfig\tSettings: refused: AdminEmail is not an email address, " .

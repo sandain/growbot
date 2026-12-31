@@ -41,12 +41,14 @@ also dose, or email the administrator, when a reading passes a limit.
       dose, calibrates the pump from the volume a dose dispensed, and shows
       the pump's state, its calibration, and what it has dosed in the last 24
       hours.
-    - A configuration page for admins, which changes the devices in
-      `config.json`: adds and removes them, and sets each one's type, name,
-      options, measurement settings, dashboard, limits, and flow meter (see
-      [Flow meters](#flow-meters)). Saving checks the devices as GrowBot does
-      when it starts, and saves nothing if anything would be ignored. Then it
-      restarts the devices that changed, and starts and stops the others that
+    - A configuration page for admins, which changes GrowBot's name, the
+      administrator's email, and the devices in `config.json`: it adds and
+      removes devices, and sets each one's type, name, options, measurement
+      settings, dashboard, limits, and flow meter (see
+      [Flow meters](#flow-meters)). Saving checks the settings and devices as
+      GrowBot does when it starts, and saves nothing if anything would be
+      ignored. A new name or email applies at once. Saving restarts the
+      devices that changed, and starts and stops the others that
       were added or removed, without restarting GrowBot. It refuses to stop a
       pump with a dose running or paused, or a device being calibrated. The
       previous file is kept as `config.json.bak`, and the new one is written
