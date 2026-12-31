@@ -37,8 +37,15 @@ Device::I2C->add (0x63, FakeEZO->new (model => 'PH', replies => $failing));
 Device::I2C->add (0x65, FakeEZO->new (model => 'PH', replies => $failing));
 Device::I2C->add (0x66, FakeEZO->new (model => 'RTD', replies => $failing));
 Device::I2C->add (0x6A, FakeEZO->new (model => 'RTD', replies => $failing));
+Device::I2C->add (0x64, FakeEZO->new (model => 'PH', replies => $failing));
 Device::I2C->add (0x67, FakeEZO->new (model => 'PMP', replies => {
   'O,?' => '?O,V,TV,ATV', 'R' => '0.00,0.00,0.00'
+}));
+# A dose of 2 mL fails while the file fail is there.
+my $fail = $home->child ('fail');
+Device::I2C->add (0x68, FakeEZO->new (model => 'PMP', replies => {
+  'O,?' => '?O,V,TV,ATV', 'R' => '0.00,0.00,0.00',
+  'D,2' => sub { -e $fail ? [FakeEZO::ERROR, ''] : '' }
 }));
 
 # Each rule watches a device of its own.
@@ -56,7 +63,11 @@ $home->child ('config.json')->spew (encode_json ({
       Measurements => { temperature => { Unit => '°F', ErrorMaximum => 86 } } },
     Room => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', 0x6A],
       Measurements => { temperature => { Unit => '°F', ErrorMaximum => 86 } } },
-    Pump => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x67] }
+    Pond => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x64],
+      Measurements => { ph => { ErrorMinimum => 5.5 } } },
+    Pump => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x67] },
+    Limited => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x68],
+      Limits => { Day => 4 } }
   },
   Rules => [
     { Device => 'pH', Measurement => 'ph', Limit => 'WarningMinimum',
@@ -72,7 +83,12 @@ $home->child ('config.json')->spew (encode_json ({
         { Action => 'Dispense', Device => 'Pump', Value => 2, Delay => 0 }
       ] },
     { Device => 'Room', Measurement => 'temperature', Limit => 'ErrorMaximum',
-      Responses => [ { Action => 'EmailAdmin', Delay => 600 } ] }
+      Responses => [ { Action => 'EmailAdmin', Delay => 600 } ] },
+    { Device => 'Pond', Measurement => 'ph', Limit => 'ErrorMinimum',
+      Responses => [
+        { Action => 'Dispense', Device => 'Limited', Value => 2, Delay => 0 },
+        { Action => 'Dispense', Device => 'Limited', Value => 2, Delay => 0 }
+      ] }
   ]
 }));
 
@@ -243,6 +259,51 @@ subtest 'emails' => sub {
   is ($header{'Content-Type'}, 'text/plain; charset=UTF-8', 'in UTF-8');
   is (decode ('UTF-8', $text), 'Room temperature above ErrorMaximum 86.0 °F: ' .
     "read 87.8 °F at 2026-12-30T12:00:30Z.\n", 'with the reading');
+};
+
+subtest 'held at the dose limit' => sub {
+  unlink $data->child ('control.log');
+  my $rule = "rules\trule\tPond ph below ErrorMinimum 5.50";
+  my $refusal = "Device Limited can't dispense 2 mL: it has dispensed 4 mL " .
+    'in the last 24 hours, and its limit is 4 mL';
+  my $mails = () = path ("$sendmail.mail")->slurp =~ /^-- end --$/mg;
+  # Doses that fail in the pump still count.
+  $fail->spew ('');
+  readings ('Pond', 'ph', '', [0, 5.4, 3]);
+  unlink $fail;
+  readings ('Pond', 'ph', '', [30, 5.4, 3], [60, 5.3, 1]);
+  is ($manager->dosed ('Limited'), 4, 'nothing is dosed while it is held');
+  $t->app->settings->{data}{Devices}{Limited}{Limits}{Day} = 12;
+  $manager->reload;
+  wait_until (15, sub { $manager->running ('Limited') });
+  readings ('Pond', 'ph', '', [90, 5.4, 3], [120, 5.4, 2]);
+  is_deeply (control_log (), [
+    "$rule: past the limit at 5.40",
+    "$rule: Dispense 2 mL from Limited: Syntax error",
+    "$rule: Dispense 2 mL from Limited: Syntax error",
+    "$rule: Dispense 2 mL from Limited: $refusal; the rule is held",
+    "$rule: email to the admin about the hold: sent",
+    "$rule: Dispense 2 mL from Limited: $refusal",
+    "$rule: still held at 5.30: $refusal",
+    "$rule: no longer held",
+    "$rule: Dispense 2 mL from Limited: dispensing",
+    "$rule: Dispense 2 mL from Limited: dispensing",
+    "$rule: Dispense 2 mL from Limited: dispensing",
+    "$rule: Dispense 2 mL from Limited: dispensing"
+  ], 'a refused dose, not a pump that fails, holds the rule until the dose ' .
+    'would fit');
+  is ($manager->dosed ('Limited'), 12, 'then it doses');
+
+  my @mail = split /^-- end --\n/m, path ("$sendmail.mail")->slurp;
+  is (scalar @mail, $mails + 1, 'one email for the hold');
+  my ($header, $text) = split /\n\n/, $mail[-1], 2;
+  my %header = map { split /: /, $_, 2 } split /\n(?! )/, $header;
+  is (decode ('MIME-Header', $header{Subject}),
+    'Test GrowBot: Pond ph below ErrorMinimum 5.50: held', 'about the hold');
+  is (decode ('UTF-8', $text), "Pond ph below ErrorMinimum 5.50: Dispense " .
+    "2 mL from Limited was refused: $refusal.\nThe rule is held: it neither " .
+    "doses nor emails until the dose is within the pump's limits.\n",
+    'with the reason');
 };
 
 subtest 'a failed email' => sub {

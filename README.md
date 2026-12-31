@@ -350,12 +350,18 @@ reading below 5.8 once 60 seconds have passed. A skipped reading changes
 nothing. A dose is checked against the pump's limits (see
 [Dose limits](#dose-limits)), as a dose from the web is.
 
+A dose that the limits refuse holds the rule, and GrowBot emails the
+administrator once. While the rule is held, whenever its responses would run,
+GrowBot only checks the dose again: nothing is dosed or emailed. Once the dose
+would fit, such as when older doses pass out of the last 24 hours, the rule is
+no longer held, and its responses run as before.
+
 `EmailAdmin` hands the email to `/usr/sbin/sendmail`, which a mail transfer
 agent, such as Postfix or `msmtp-mta`, provides. GrowBot has no mail settings
 of its own: the mail transfer agent sends the email. Without `AdminEmail` in
 `config.json`, or without a working `sendmail`, nothing is sent.
 
-Each reading that goes past a rule's limit or comes back inside it, and
-what each response did, is written to `control.log` (see
+Each reading that goes past a rule's limit or comes back inside it, each
+hold, and what each response did, is written to `control.log` (see
 [Logging in](#logging-in)), such as
 `pH_1 ph below WarningMinimum 5.80: past the limit at 5.62`.

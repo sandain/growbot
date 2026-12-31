@@ -33,12 +33,18 @@ is checked against the pump's limits, as a dose from the web is.
 C<EmailAdmin> emails C<AdminEmail>, by handing the message to
 F</usr/sbin/sendmail>, which a mail transfer agent provides.
 
+A dose that the pump's limits refuse holds the rule, and the administrator is
+emailed once. While a rule is held, whenever its responses would run it only
+checks the dose again, with the device manager's C<checkDose>, and runs none
+of them. Once the dose would fit, the rule is no longer held, and they run.
+
 After a reload, a rule that didn't change keeps its state, and one that
 changed starts afresh.
 
-Each reading that goes past a rule's limit or comes back inside it, and each
-response, is logged: the code given as C<log> is called with a line of text,
-such as C<pH_1 ph below WarningMinimum 5.80: past the limit at 5.62>.
+Each reading that goes past a rule's limit or comes back inside it, each
+response, and each hold is logged: the code given as C<log> is called with a
+line of text, such as C<pH_1 ph below WarningMinimum 5.80: past the limit at
+5.62>.
 
 =head2 Methods
 
@@ -131,8 +137,8 @@ sub new {
     log      => $options{log} // sub { },
     # The state of each rule, by the rule in JSON, so that a reload keeps the
     # state of the rules it didn't change: whether the last reading was past
-    # its limit, and the time each of its responses last ran, by its place in
-    # the rule.
+    # its limit, the time each of its responses last ran, by its place in the
+    # rule, and the dose that holds it, if any.
     state    => {}
   }, $class;
   $manager->on (measurement => sub {
@@ -188,15 +194,29 @@ $_measurement = sub {
     } 0 .. $#{$responses};
     next unless (@due);
     $state->{ran}{$_} = $time foreach (@due);
-    $self->$_respond ($rule, $responses->[$_], $value, $reading->{time})
+    # A held rule only checks the dose that was refused, until it would fit.
+    if (my $held = $state->{held}) {
+      unless (eval {
+        $manager->checkDose ($held->{Device}, 'Dispense', $held->{Value});
+        1;
+      }) {
+        $self->$_log ($rule, sprintf 'still held at %s: %s',
+          $self->$_formatValue ($rule, $value), $@ =~ s/\s+\z//r);
+        next;
+      }
+      delete $state->{held};
+      $self->$_log ($rule, 'no longer held');
+    }
+    $self->$_respond ($key, $rule, $responses->[$_], $value, $reading->{time})
       foreach (@due);
   }
 };
 
-# Run a response of a rule, for the given reading, and log what came of it.
+# Run a response of a rule, for the given reading, and log what came of it. A
+# dose that the pump's limits refuse holds the rule.
 $_respond = sub {
   my $self = shift;
-  my ($rule, $response, $value, $time) = @_;
+  my ($key, $rule, $response, $value, $time) = @_;
   my $what = $self->$_describeResponse ($response);
   if ($response->{Action} eq 'Dispense') {
     $self->{manager}->command (
@@ -204,8 +224,27 @@ $_respond = sub {
     )->then (sub {
       $self->$_log ($rule, "$what: dispensing");
     })->catch (sub {
-      my ($error) = @_;
-      $self->$_log ($rule, "$what: " . ($error =~ s/\s+\z//r));
+      my ($error, $refused) = @_;
+      $error =~ s/\s+\z//;
+      my $state = $self->{state}{$key};
+      # A rule held already, by another of its doses, isn't held again.
+      unless (
+        defined $refused && $refused eq 'refused' && $state && !$state->{held}
+      ) {
+        $self->$_log ($rule, "$what: $error");
+        return;
+      }
+      $state->{held} = $response;
+      $self->$_log ($rule, "$what: $error; the rule is held");
+      my $description = $self->$_describe ($rule);
+      my $sent = eval {
+        $self->$_email ("$description: held", "$description: $what was " .
+          "refused: $error.\nThe rule is held: it neither doses nor emails " .
+          "until the dose is within the pump's limits.\n");
+        1;
+      };
+      $self->$_log ($rule, 'email to the admin about the hold: ' .
+        ($sent ? 'sent' : $@ =~ s/\s+\z//r));
     });
   }
   elsif ($response->{Action} eq 'EmailAdmin') {
