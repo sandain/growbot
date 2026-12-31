@@ -1,0 +1,247 @@
+=encoding utf8
+
+=head1 NAME
+
+GrowBot::Model::Rules - The responses to readings past their limits.
+
+=head1 SYNOPSIS
+
+  use GrowBot::Model::Rules;
+
+  my $rules = GrowBot::Model::Rules->new ($manager, $config, log => sub {
+    my ($line) = @_;
+    ...
+  });
+
+=head1 DESCRIPTION
+
+GrowBot::Model::Rules acts on the rules in config.json, as the
+L<GrowBot::Model::DeviceManager> loaded them. It evaluates each rule on each
+measurement event of the measurement the rule watches, after converting the
+reading to the measurement's display unit, the unit the rule is written in.
+
+A rule's responses run while a reading is past the rule's limit: below a
+minimum, or above a maximum. Each response runs at the first reading past the
+limit, then not again until its C<Delay> has passed since it last ran, even if
+the reading came back inside the limit meanwhile. With a C<Delay> of 0, it
+runs at each reading past the limit. The times are those of the readings. A
+skipped reading changes nothing. The limit's value is read each time, so a
+rule follows a limit that changes.
+
+C<Dispense> doses from the pump with the device manager's C<command>, so it
+is checked against the pump's limits, as a dose from the web is.
+
+After a reload, a rule that didn't change keeps its state, and one that
+changed starts afresh.
+
+Each reading that goes past a rule's limit or comes back inside it, and each
+response, is logged: the code given as C<log> is called with a line of text,
+such as C<pH_1 ph below WarningMinimum 5.80: past the limit at 5.62>.
+
+=head2 Methods
+
+=over 12
+
+=item C<new>
+
+Takes a L<GrowBot::Model::DeviceManager>, the L<GrowBot::Config> it was made
+with, and optionally C<log>, code to call with each line to log. Returns a new
+GrowBot::Model::Rules, which evaluates the rules on the device manager's
+measurement events from then on.
+
+=back
+
+=head1 FEEDBACK
+
+=head2 Reporting Bugs
+
+Report bugs to the GitHub issue tracker at:
+
+L<https://github.com/sandain/growbot/issues>
+
+=head1 AUTHOR
+
+Jason M. Wood L<sandain@hotmail.com|mailto:sandain@hotmail.com>
+
+=head1 COPYRIGHT AND LICENSE
+
+  Copyright (c) 2026 Jason M. Wood
+
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  POSSIBILITY OF SUCH DAMAGE.
+
+=cut
+
+package GrowBot::Model::Rules;
+
+use strict;
+use warnings;
+use utf8;
+use DateTime::Format::ISO8601;
+use Mojo::JSON qw (encode_json);
+use Scalar::Util qw (blessed looks_like_number);
+
+# Private methods. Defined below.
+my $_measurement;
+my $_respond;
+my $_describe;
+my $_describeResponse;
+my $_formatValue;
+my $_log;
+
+## Public methods.
+
+sub new {
+  my $class = shift;
+  die "Usage: $class->new (\$manager, \$config, log => sub { ... })" unless (
+    @_ >= 2 && blessed $_[0] &&
+    $_[0]->isa ('GrowBot::Model::DeviceManager') &&
+    blessed $_[1] && $_[1]->isa ('GrowBot::Config')
+  );
+  my ($manager, $settings, %options) = @_;
+  my $self = bless {
+    manager  => $manager,
+    settings => $settings,
+    log      => $options{log} // sub { },
+    # The state of each rule, by the rule in JSON, so that a reload keeps the
+    # state of the rules it didn't change: whether the last reading was past
+    # its limit, and the time each of its responses last ran, by its place in
+    # the rule.
+    state    => {}
+  }, $class;
+  $manager->on (measurement => sub {
+    my (undef, $device, $reading) = @_;
+    $self->$_measurement ($device, $reading);
+  });
+  return $self;
+}
+
+## Private methods.
+
+# Evaluate the rules that watch a measurement, with a reading of it, as the
+# measurement event gives it.
+$_measurement = sub {
+  my $self = shift;
+  my ($device, $reading) = @_;
+  my $manager = $self->{manager};
+  my $type = $reading->{type};
+  my @rules = grep {
+    $_->{Device} eq $device && $_->{Measurement} eq $type
+  } $manager->rules;
+  return unless (@rules);
+  my $value = $reading->{value};
+  return unless (defined $value && length $value);
+  $value = $manager->displayValue ($device, $type, $value, $reading->{unit});
+  die "Reading of $device $type is not a number: $value\n"
+    unless (looks_like_number ($value));
+  my $time = DateTime::Format::ISO8601->parse_datetime ($reading->{time})
+    ->epoch;
+  my $settings = $manager->measurementSettings ($device, $type);
+  foreach my $rule (@rules) {
+    my $key = encode_json ($rule);
+    my $state = $self->{state}{$key} //= { past => 0, ran => {} };
+    my $limit = $settings->{$rule->{Limit}};
+    my $past = $rule->{Limit} =~ /Minimum\z/
+      ? $value < $limit : $value > $limit;
+    unless ($past) {
+      $self->$_log ($rule,
+        'back inside the limit at ' . $self->$_formatValue ($rule, $value)
+      ) if ($state->{past});
+      $state->{past} = 0;
+      next;
+    }
+    $self->$_log ($rule,
+      'past the limit at ' . $self->$_formatValue ($rule, $value)
+    ) unless ($state->{past});
+    $state->{past} = 1;
+    # The responses whose Delay has passed since they last ran.
+    my $responses = $rule->{Responses};
+    my @due = grep {
+      my $ran = $state->{ran}{$_};
+      !defined $ran || $time - $ran >= $responses->[$_]{Delay};
+    } 0 .. $#{$responses};
+    next unless (@due);
+    $state->{ran}{$_} = $time foreach (@due);
+    $self->$_respond ($rule, $responses->[$_], $value, $reading->{time})
+      foreach (@due);
+  }
+};
+
+# Run a response of a rule, for the given reading, and log what came of it.
+$_respond = sub {
+  my $self = shift;
+  my ($rule, $response, $value, $time) = @_;
+  my $what = $self->$_describeResponse ($response);
+  if ($response->{Action} eq 'Dispense') {
+    $self->{manager}->command (
+      $response->{Device}, 'Dispense', $response->{Value}
+    )->then (sub {
+      $self->$_log ($rule, "$what: dispensing");
+    })->catch (sub {
+      my ($error) = @_;
+      $self->$_log ($rule, "$what: " . ($error =~ s/\s+\z//r));
+    });
+  }
+};
+
+# A rule in words, such as "pH_1 ph below WarningMinimum 5.80".
+$_describe = sub {
+  my $self = shift;
+  my ($rule) = @_;
+  my $settings = $self->{manager}->measurementSettings (
+    $rule->{Device}, $rule->{Measurement}
+  );
+  return sprintf '%s %s %s %s %s', $rule->{Device}, $rule->{Measurement},
+    $rule->{Limit} =~ /Minimum\z/ ? 'below' : 'above', $rule->{Limit},
+    $self->$_formatValue ($rule, $settings->{$rule->{Limit}});
+};
+
+# A response in words, such as "Dispense 10 mL from Pump_2".
+$_describeResponse = sub {
+  my $self = shift;
+  my ($response) = @_;
+  return "Dispense $response->{Value} mL from $response->{Device}"
+    if ($response->{Action} eq 'Dispense');
+  return 'email to the admin';
+};
+
+# A value of the measurement a rule watches, in its format and display unit.
+$_formatValue = sub {
+  my $self = shift;
+  my ($rule, $value) = @_;
+  my $settings = $self->{manager}->measurementSettings (
+    $rule->{Device}, $rule->{Measurement}
+  );
+  $value = sprintf $settings->{Format}, $value if (defined $settings->{Format});
+  my $unit = $settings->{Unit} // '';
+  return length $unit ? "$value $unit" : $value;
+};
+
+# Log a line about a rule.
+$_log = sub {
+  my $self = shift;
+  my ($rule, $text) = @_;
+  $self->{log}->($self->$_describe ($rule) . ": $text");
+};
+
+1;

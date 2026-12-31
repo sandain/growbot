@@ -180,6 +180,12 @@ Takes a device and one of its measurement types, and returns a copy of the
 type's settings, as loaded: C<Name>, C<Unit>, C<Format>, and the limits. Dies
 if the device has no such type.
 
+=item C<rules>
+
+Returns copies of the rules, as loaded from C<Rules> in config.json: each
+as { Device, Measurement, Limit, Responses }, and each response as { Action,
+Device, Value, Delay }, without the settings its action doesn't have.
+
 =item C<reportedTypes>
 
 Takes a device, and returns its measurement types that were in its latest
@@ -1410,6 +1416,11 @@ sub measurementSettings {
     exists $devices->{$device}{Actions}{Measure}{Type}{$type}
   );
   return dclone ($devices->{$device}{Actions}{Measure}{Type}{$type});
+}
+
+sub rules {
+  my $self = shift;
+  return @{dclone ($self->{config}{Rules})};
 }
 
 sub reportedTypes {

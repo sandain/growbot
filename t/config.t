@@ -115,6 +115,9 @@ subtest 'the GrowBot config' => sub {
   is ($@, "Unknown measurement orp of device pH_1\n", 'dies');
 
   my $rules = $manager->{config}{Rules};
+  is_deeply ([$manager->rules], $rules, 'the rules');
+  ($manager->rules)[0]{Limit} = 'Maximum';
+  is ($rules->[0]{Limit}, 'WarningMinimum', 'as copies');
   is (scalar @{$rules}, 32, 'every rule');
   is_deeply ($rules->[0], {
     Device => 'pH_1', Measurement => 'ph', Limit => 'WarningMinimum',

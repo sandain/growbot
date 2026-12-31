@@ -12,10 +12,11 @@ GrowBot::App
 =head1 DESCRIPTION
 
 GrowBot::App is the Mojolicious application class for GrowBot. It loads the
-configuration through the device manager, finds the users of the web
-interface, registers hooks, helpers, and GrowBot's own commands, and defines
-the application routes, each group behind a check of the visitor's role. The
-devices are started only by the daemon command, before it starts listening.
+configuration through the device manager, sets up the rules, finds the users
+of the web interface, registers hooks, helpers, and GrowBot's own commands,
+and defines the application routes, each group behind a check of the
+visitor's role. The devices are started only by the daemon command, before it
+starts listening.
 
 =head2 Methods
 
@@ -90,6 +91,7 @@ use UnitConversion qw (conversionFactors);
 
 use GrowBot::Config;
 use GrowBot::Model::DeviceManager;
+use GrowBot::Model::Rules;
 use GrowBot::Model::Users;
 use GrowBot::Sessions;
 
@@ -97,6 +99,7 @@ our $VERSION = '0.4';
 
 has 'settings';
 has 'device_manager';
+has 'rules';
 has 'users';
 
 # The failed logins, by client address, kept by the login page.
@@ -154,6 +157,15 @@ sub startup {
 
   # Create a new GrowBot::Model::DeviceManager for the devices in config.json.
   $self->device_manager (GrowBot::Model::DeviceManager->new ($self->settings));
+
+  # The rules, which act on the devices' readings, and write what they do to
+  # the control log, with the user rules.
+  $self->rules (GrowBot::Model::Rules->new (
+    $self->device_manager, $self->settings, log => sub {
+      my ($line) = @_;
+      $self->$_controlLog (undef, 'rules', 'rule', $line);
+    }
+  ));
 
   # The users of the web interface, in users.json beside config.json.
   $self->users (GrowBot::Model::Users->new (

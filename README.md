@@ -7,8 +7,8 @@ controlled fans is planned.
 
 This project is in the early stages of development. The hardware drivers are
 mostly complete, and the web interface can show sensor data, dose from the
-pumps, calibrate the devices, and change their configuration. Dosing in
-response to the readings is planned.
+pumps, calibrate the devices, and change their configuration. GrowBot can
+also dose when a reading passes a limit.
 
 ## Current state
 * Drivers
@@ -51,6 +51,10 @@ response to the readings is planned.
       pump with a dose running or paused, or a device being calibrated. The
       previous file is kept as `config.json.bak`, and the new one is written
       with its keys sorted, so any other layout it had is lost.
+* Rules
+    - When a reading passes one of its measurement's limits, GrowBot doses
+      from a pump, within the pump's limits, as `config.json` says (see
+      [Rules](#rules)).
 * Unit conversion
     - `UnitConversion` converts between SI and US customary units. Each
       measurement is shown in its display unit, which can be chosen in
@@ -134,9 +138,11 @@ hour after the last one, or after a login that succeeds.
 Each login, failed login, and logout, each dose, pause, stop, and
 calibration, and each save of the configuration, is written to `control.log`
 in the data folder, one to a line: the time, the client's address, the user,
-the action, and the result, separated by tabs. It is also written to
-GrowBot's log. A failed login with a name that isn't a user's is written as
-`unknown`, in case a password was typed there.
+the action, and the result, separated by tabs. What the rules do is written
+there too, with no address, the user `rules`, and the action `rule` (see
+[Rules](#rules)). It is also written to GrowBot's log. A failed login with a
+name that isn't a user's is written as `unknown`, in case a password was
+typed there.
 
 The login is kept in a cookie, signed with a secret in the file `secrets`,
 beside `config.json`. GrowBot makes the file the first time it starts, and
@@ -305,8 +311,7 @@ the device's flow meter as it is.
 
 ## Rules
 `Rules`, beside `Devices` in `config.json`, lists what to do when a reading
-passes one of a measurement's limits. GrowBot reads and checks the rules,
-but doesn't act on them yet.
+passes one of a measurement's limits.
 
 ```json
 "Rules": [
@@ -334,3 +339,20 @@ but doesn't act on them yet.
 
 A rule or response that can't be used, such as one naming a device that
 isn't configured, gives a warning when GrowBot starts, and is left out.
+
+GrowBot checks each reading against the rules that watch it, in the
+measurement's display unit. While a reading is past a rule's limit, each of
+the rule's responses runs, then waits its `Delay` before it runs again. The
+`Delay` counts from when the response last ran, even if the reading came back
+inside the limit meanwhile. In the example, with a `WarningMinimum` of 5.8,
+each response runs at the first reading below 5.8, and again at the first
+reading below 5.8 once 60 seconds have passed. A skipped reading changes
+nothing. A dose is checked against the pump's limits (see
+[Dose limits](#dose-limits)), as a dose from the web is.
+
+GrowBot doesn't send the `EmailAdmin` emails yet.
+
+Each reading that goes past a rule's limit or comes back inside it, and
+what each response did, is written to `control.log` (see
+[Logging in](#logging-in)), such as
+`pH_1 ph below WarningMinimum 5.80: past the limit at 5.62`.

@@ -1,0 +1,199 @@
+use strict;
+use warnings;
+use utf8;
+use v5.14;
+
+use FindBin;
+use lib "$FindBin::Bin/lib";
+
+use Test::More;
+
+BEGIN {
+  foreach my $module (qw (Test::Mojo DateTime DateTime::Format::ISO8601)) {
+    eval "require $module; 1" or plan skip_all => "$module is not installed";
+  }
+}
+
+use Device::I2C;
+use Encode qw (decode);
+use FakeEZO;
+use File::Temp qw (tempdir);
+use Mojo::File qw (path);
+use Mojo::IOLoop;
+use Mojo::JSON qw (encode_json);
+use POSIX qw (strftime);
+use Test::Mojo;
+
+binmode Test::More->builder->$_, ':encoding(UTF-8)'
+  foreach (qw (output failure_output todo_output));
+
+my $repo = path ($FindBin::Bin)->dirname;
+my $home = path (tempdir (CLEANUP => 1));
+my $data = $home->child ('data');
+
+# The readings come from the tests, so the devices' own fail, and give none.
+my $failing = { 'R' => [FakeEZO::ERROR, ''] };
+Device::I2C->add (0x63, FakeEZO->new (model => 'PH', replies => $failing));
+Device::I2C->add (0x65, FakeEZO->new (model => 'PH', replies => $failing));
+Device::I2C->add (0x66, FakeEZO->new (model => 'RTD', replies => $failing));
+Device::I2C->add (0x67, FakeEZO->new (model => 'PMP', replies => {
+  'O,?' => '?O,V,TV,ATV', 'R' => '0.00,0.00,0.00'
+}));
+
+# Each rule watches a device of its own.
+$home->child ('config.json')->spew (encode_json ({
+  AppName => 'Test GrowBot',
+  AdminEmail => 'admin@example.com',
+  TimeZone => 'UTC',
+  DataFolder => "$data",
+  Devices => {
+    pH   => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x63],
+      Measurements => { ph => { WarningMinimum => 5.8 } } },
+    Sump => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x65],
+      Measurements => { ph => { ErrorMinimum => 5.5 } } },
+    Tank => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', 0x66],
+      Measurements => { temperature => { Unit => '°F', ErrorMaximum => 86 } } },
+    Pump => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x67] }
+  },
+  Rules => [
+    { Device => 'pH', Measurement => 'ph', Limit => 'WarningMinimum',
+      Responses => [
+        { Action => 'Dispense', Device => 'Pump', Value => 1, Delay => 60 }
+      ] },
+    { Device => 'Tank', Measurement => 'temperature', Limit => 'ErrorMaximum',
+      Responses => [
+        { Action => 'Dispense', Device => 'Pump', Value => 1, Delay => 0 }
+      ] },
+    { Device => 'Sump', Measurement => 'ph', Limit => 'ErrorMinimum',
+      Responses => [
+        { Action => 'Dispense', Device => 'Pump', Value => 2, Delay => 0 }
+      ] }
+  ]
+}));
+
+my $t = do {
+  local $ENV{MOJO_HOME} = "$home";
+  Test::Mojo->new ('GrowBot::App');
+};
+$t->app->renderer->paths (["$repo/templates"]);
+$t->app->static->paths (["$repo/public"]);
+$t->app->log->level ('fatal');
+my $manager = $t->app->device_manager;
+$manager->start;
+
+# Run the event loop until the given code returns true, for at most the given
+# number of seconds.
+sub wait_until {
+  my ($seconds, $done) = @_;
+  my $timeout = Mojo::IOLoop->timer ($seconds => sub { Mojo::IOLoop->stop });
+  my $check = Mojo::IOLoop->recurring (0.05 => sub {
+    Mojo::IOLoop->stop if ($done->());
+  });
+  Mojo::IOLoop->start;
+  Mojo::IOLoop->remove ($_) foreach ($timeout, $check);
+}
+
+wait_until (15, sub { !grep { !$manager->running ($_) } $manager->devices });
+
+# The lines of the control log, as the user, the action, and the result.
+sub control_log {
+  my $file = $data->child ('control.log');
+  return [] unless (-e $file);
+  return [map { join "\t", (split /\t/)[2 .. 4] } split /\n/,
+    decode ('UTF-8', $file->slurp)];
+}
+
+# The time of a reading, the given number of seconds after noon.
+sub time_at {
+  my ($seconds) = @_;
+  return strftime ('%Y-%m-%dT%H:%M:%SZ', gmtime (1798632000 + $seconds));
+}
+
+# Give the rules readings of a measurement, each as [seconds, value], and
+# wait after each until the control log has the given number of lines more.
+sub readings {
+  my ($device, $type, $unit, @readings) = @_;
+  foreach my $reading (@readings) {
+    my ($seconds, $value, $lines) = @{$reading};
+    my $expected = @{control_log ()} + ($lines // 0);
+    $manager->emit (measurement => $device, {
+      type => $type, time => time_at ($seconds), value => $value, unit => $unit
+    });
+    wait_until (10, sub { @{control_log ()} >= $expected });
+  }
+}
+
+subtest 'the delay' => sub {
+  unlink $data->child ('control.log');
+  my $rule = "rules\trule\tpH ph below WarningMinimum 5.80";
+  readings ('pH', 'ph', '',
+    [0, 6.0], [30, 5.7, 2], [60, 5.6], [90, 5.6, 1], [100, 5.8, 1],
+    [120, 5.7, 1], [130, ''], [150, 5.75, 1]
+  );
+  is_deeply (control_log (), [
+    "$rule: past the limit at 5.70",
+    "$rule: Dispense 1 mL from Pump: dispensing",
+    "$rule: Dispense 1 mL from Pump: dispensing",
+    "$rule: back inside the limit at 5.80",
+    "$rule: past the limit at 5.70",
+    "$rule: Dispense 1 mL from Pump: dispensing"
+  ], 'a response runs past the limit, then waits its delay since it last ' .
+    'ran, even if the reading came back inside the limit');
+  is ($manager->dosed ('Pump'), 3, 'the doses are recorded');
+  ok (!eval {
+    $manager->emit (measurement => 'pH', {
+      type => 'ph', time => time_at (240), value => 'error', unit => ''
+    });
+    1;
+  }, 'a reading that is not a number');
+  is ($@, "Reading of pH ph is not a number: error\n", 'is refused');
+  my ($line) = split /\n/, $data->child ('control.log')->slurp;
+  is ((split /\t/, $line)[1], '', 'with no address');
+};
+
+subtest 'a delay of 0' => sub {
+  unlink $data->child ('control.log');
+  my $rule = "rules\trule\tSump ph below ErrorMinimum 5.50";
+  readings ('Sump', 'ph', '', [0, 5.4, 2], [30, 5.3, 1], [60, 5.6, 1]);
+  is_deeply (control_log (), [
+    "$rule: past the limit at 5.40",
+    "$rule: Dispense 2 mL from Pump: dispensing",
+    "$rule: Dispense 2 mL from Pump: dispensing",
+    "$rule: back inside the limit at 5.60"
+  ], 'runs at every reading past the limit');
+  is ($manager->dosed ('Pump'), 7, 'two doses');
+};
+
+subtest 'a reload' => sub {
+  unlink $data->child ('control.log');
+  my $rule = "rules\trule\tSump ph below ErrorMinimum 5.50";
+  readings ('Sump', 'ph', '', [90, 5.4, 2]);
+  $t->app->settings->{data}{Rules}[2]{Responses}[0]{Value} = 3;
+  $manager->reload;
+  # The pH rule last ran at 150, so it waits until 210.
+  readings ('pH', 'ph', '', [180, 5.7]);
+  readings ('Sump', 'ph', '', [120, 5.4, 2]);
+  is_deeply (control_log (), [
+    "$rule: past the limit at 5.40",
+    "$rule: Dispense 2 mL from Pump: dispensing",
+    "$rule: past the limit at 5.40",
+    "$rule: Dispense 3 mL from Pump: dispensing"
+  ], 'a rule that changed starts afresh, and one that did not keeps its ' .
+    'state');
+};
+
+subtest 'the display unit' => sub {
+  unlink $data->child ('control.log');
+  my $rule = "rules\trule\tTank temperature above ErrorMaximum 86.0 °F";
+  # In °C, the driver's unit: 86 °F is 30 °C.
+  readings ('Tank', 'temperature', '°C', [0, 25], [30, 31, 2], [60, 29, 1]);
+  is_deeply (control_log (), [
+    "$rule: past the limit at 87.8 °F",
+    "$rule: Dispense 1 mL from Pump: dispensing",
+    "$rule: back inside the limit at 84.2 °F"
+  ], 'the reading is compared in the display unit');
+};
+
+$manager->close;
+
+done_testing;
