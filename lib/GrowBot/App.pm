@@ -712,6 +712,12 @@ $_registerRoutes = sub {
     [format => ['html']]
   )->to ('Rules#show', format => 'html');
 
+  # The request of the rules page, answered in JSON.
+  $operator->post (
+    '/rules/automatic',
+    [format => ['json']]
+  )->to ('Rules#automatic', format => 'json');
+
   # Changing the configuration needs the admin role. Its page is added to
   # this group, as the viewer pages are to theirs.
   my $admin = $r->under (sub {

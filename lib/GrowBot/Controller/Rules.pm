@@ -10,7 +10,8 @@ GrowBot::Controller::Rules
 
 =head1 DESCRIPTION
 
-Controller for the rules page, for the operator role.
+Controller for the rules page, for the operator role. The page's script sends
+the other request, which is answered in JSON: the result, or C<{ error }>.
 
 =head2 Actions
 
@@ -20,6 +21,15 @@ Controller for the rules page, for the operator role.
 
 Renders the rules page: whether the automatic responses are on, and each rule
 with its state.
+
+=item C<automatic>
+
+Turns the automatic responses on, if C<on> is 1, or off, if it is 0, by saving
+C<AutomaticResponses> in config.json, and returns C<on>, true or false. It
+applies at once, and is written to the control log. Answers 403 Forbidden if
+the request has no valid form token, in the C<X-CSRF-Token> header or the
+C<csrf_token> field, 400 Bad Request for any other C<on>, and 500 Internal
+Server Error if config.json can't be saved.
 
 =back
 
@@ -67,6 +77,7 @@ package GrowBot::Controller::Rules;
 
 use Mojo::Base 'Mojolicious::Controller';
 use DateTime;
+use Mojo::JSON qw (true false);
 
 ## Public methods.
 
@@ -86,6 +97,28 @@ sub show {
     template => 'rules', rules => \@rules,
     automatic => $settings->automaticResponses
   );
+}
+
+sub automatic {
+  my $self = shift;
+  return unless ($self->check_form_token ('config', 'AutomaticResponses'));
+  my $on = $self->param ('on') // '';
+  return $self->json_error (400, 'The automatic responses can be on or off')
+    unless ($on =~ /\A[01]\z/);
+  my $user = $self->acting_user;
+  my $value = $on ? true : false;
+  unless (eval {
+    $self->app->settings->save ({ AutomaticResponses => $value });
+    1;
+  }) {
+    # Mojolicious turns a die into an exception object, with context.
+    my $error = (ref $@ ? $@->message : $@) =~ s/\s+\z//r;
+    $self->control_log ($user, 'config', "AutomaticResponses: $error");
+    return $self->json_error (500, $error);
+  }
+  $self->control_log ($user, 'config',
+    'AutomaticResponses: turned ' . ($on ? 'on' : 'off'));
+  $self->render (json => { on => $value });
 }
 
 1;

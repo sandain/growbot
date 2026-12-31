@@ -42,7 +42,7 @@ also dose, or email the administrator, when a reading passes a limit.
       the pump's state, its calibration, and what it has dosed in the last 24
       hours.
     - A rules page for operators, which lists the [rules](#rules) and their
-      state.
+      state, and turns their responses off and on.
     - A configuration page for admins, which changes GrowBot's name, the
       administrator's email, the time zone, the data folder, the URLs it
       listens on, whether logging in needs HTTPS, the trusted proxies, the
@@ -104,7 +104,8 @@ The users of the web interface are kept in `users.json`, beside
 `config.json`. Each user has one of three roles, each including the ones
 before it:
 * `viewer`: can view the readings.
-* `operator`: can also dose, calibrate, and see the rules.
+* `operator`: can also dose, calibrate, see the rules, and turn their
+  responses off and on.
 * `admin`: can also change the configuration.
 
 The pages that show the readings need the viewer role, and calibrating and
@@ -370,9 +371,11 @@ GrowBot only checks the dose again: nothing is dosed or emailed. Once the dose
 would fit, such as when older doses pass out of the last 24 hours, the rule is
 no longer held, and its responses run as before.
 
-To stop every rule from dosing and emailing, set `"AutomaticResponses": false`
-in `config.json`, beside `Rules`, or choose No for the automatic responses on
-the configuration page. GrowBot still checks the readings and logs
+To stop every rule from dosing and emailing, turn the automatic responses off
+on the rules page, or choose No for them on the configuration page. Both save
+`"AutomaticResponses": false` in `config.json`, beside `Rules`, and apply at
+once; a change made by hand applies when GrowBot restarts. GrowBot still
+checks the readings and logs
 those that pass a limit, and a pump can still be dosed from its page. Once it
 is `true` again, or left out, the responses run at the next reading past the
 limit, if their `Delay` has passed.

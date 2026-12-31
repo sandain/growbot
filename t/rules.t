@@ -20,7 +20,7 @@ use FakeEZO;
 use File::Temp qw (tempdir);
 use Mojo::File qw (path);
 use Mojo::IOLoop;
-use Mojo::JSON qw (encode_json);
+use Mojo::JSON qw (decode_json encode_json);
 use POSIX qw (strftime);
 use Test::Mojo;
 
@@ -449,6 +449,57 @@ subtest 'the page' => sub {
   $manager->reload;
   $operator->get_ok ('/rules')->status_is (200)
     ->text_is ('p#rules-list' => 'There are no rules.');
+};
+
+subtest 'the switch' => sub {
+  unlink $data->child ('control.log');
+  my $settings = $t->app->settings;
+  my $saved = sub {
+    decode_json ($home->child ('config.json')->slurp)->{AutomaticResponses};
+  };
+  Test::Mojo->new ($t->app)->post_ok ('/rules/automatic')->status_is (401);
+  login ('vic')->post_ok ('/rules/automatic')->status_is (403);
+  my $operator = login ('jason');
+  my $press = sub {
+    my ($on) = @_;
+    $operator->get_ok ('/rules')->status_is (200);
+    my $token = $operator->tx->res->dom->at ('#rules-switch')
+      ->attr ('data-token');
+    return $operator->post_ok ('/rules/automatic' =>
+      { 'X-CSRF-Token' => $token } => form => { on => $on });
+  };
+  $operator->post_ok ('/rules/automatic' => form => { on => 1 })
+    ->status_is (403, 'refused without the form token');
+  $press->('yes')->status_is (400)
+    ->json_is ('/error' => 'The automatic responses can be on or off');
+  is ($settings->automaticResponses, 0, 'neither changes anything');
+
+  $press->(1)->status_is (200)->json_is ({ on => Mojo::JSON::true });
+  is ($settings->automaticResponses, 1, 'on, at once');
+  ok ($saved->(), 'and in config.json');
+  $operator->get_ok ('/rules')
+    ->text_is ('#rules-switch[data-on="0"]' => 'Turn them off')
+    ->element_exists ('script[src="/assets/rules.js"]');
+  $operator->get_ok ('/assets/rules.js')->status_is (200);
+  $press->(0)->status_is (200)->json_is ({ on => Mojo::JSON::false });
+  is ($settings->automaticResponses, 0, 'off, at once');
+  ok (!$saved->(), 'and in config.json');
+  $operator->get_ok ('/rules')
+    ->text_is ('#rules-switch[data-on="1"]' => 'Turn them on');
+
+  # A config.json that can't be read can't be saved.
+  my $config = $home->child ('config.json');
+  $config->move_to ("$config.away");
+  my $error = "Unable to read $config: No such file or directory";
+  $press->(1)->status_is (500)->json_is ('/error' => $error);
+  path ("$config.away")->move_to ($config);
+  is ($settings->automaticResponses, 0, 'still off when saving fails');
+  is_deeply (control_log (), [
+    "jason\tconfig\tAutomaticResponses: refused: the page had expired",
+    "jason\tconfig\tAutomaticResponses: turned on",
+    "jason\tconfig\tAutomaticResponses: turned off",
+    "jason\tconfig\tAutomaticResponses: $error"
+  ], 'the control log has who changed it');
 };
 
 $manager->close;

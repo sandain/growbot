@@ -7,6 +7,10 @@
     % } else {
     <p id="rules-automatic">Automatic responses are off: no rule doses or emails.</p>
     % }
+    % # The page's script sends the request, with the form token.
+    <button type="button" id="rules-switch" class="btn btn-<%= $automatic ? 'danger' : 'primary' %> mb-3" data-token="<%= csrf_token %>" data-on="<%= $automatic ? 0 : 1 %>">Turn them <%= $automatic ? 'off' : 'on' %></button>
+    <p id="rules-error" class="text-danger"></p>
+    <noscript><p class="text-danger">Turning them off or on needs JavaScript.</p></noscript>
     % if (@{$rules}) {
     <table id="rules-list" class="table w-auto">
       <thead>
@@ -41,3 +45,5 @@
     % } else {
     <p id="rules-list">There are no rules.</p>
     % }
+    <script src="/assets/request.js"></script>
+    <script src="/assets/rules.js"></script>
