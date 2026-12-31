@@ -42,8 +42,9 @@ also dose, or email the administrator, when a reading passes a limit.
       the pump's state, its calibration, and what it has dosed in the last 24
       hours.
     - A configuration page for admins, which changes GrowBot's name, the
-      administrator's email, the time zone, the URLs it listens on, whether
-      logging in needs HTTPS, the trusted proxies, and the devices in
+      administrator's email, the time zone, the data folder, the URLs it
+      listens on, whether logging in needs HTTPS, the trusted proxies, and the
+      devices in
       `config.json`: it adds and
       removes devices, and sets each one's type, name, options, measurement
       settings, dashboard, limits, and flow meter (see
@@ -52,9 +53,11 @@ also dose, or email the administrator, when a reading passes a limit.
       ignored. The settings apply at once, and saving asks first if they
       would log the admin out; only the URLs wait until the service is
       restarted. Saving restarts the
-      devices that changed, or every device if the time zone did, and starts
-      and stops the others that
-      were added or removed, without restarting GrowBot. It refuses to stop a
+      devices that changed, or every device if the time zone or the data
+      folder did, and starts and stops the others that
+      were added or removed, without restarting GrowBot. The data is moved to
+      a new data folder, which must be empty or not exist yet. It refuses to
+      stop a
       pump with a dose running or paused, or a device being calibrated. The
       previous file is kept as `config.json.bak`, and the new one is written
       with its keys sorted, so any other layout it had is lost.

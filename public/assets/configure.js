@@ -32,6 +32,7 @@
     ['AppName', 'Name', 'text'],
     ['AdminEmail', 'Administrator\'s email', 'text'],
     ['TimeZone', 'Time zone', 'zone'],
+    ['DataFolder', 'Data folder', 'text'],
     ['Listen', 'Listening URLs', 'list'],
     ['RequireHTTPS', 'Require HTTPS', 'yesno'],
     ['TrustedProxies', 'Trusted proxies', 'list']
@@ -640,6 +641,8 @@
         changes(check, ['starts', 'restarts', 'stops and removes']);
       if (!window.confirm((check.logout ? check.logout + '. ' : '') +
           (set.length ? 'Saving sets ' + set.join('; ') + '. ' : '') +
+          (check.settings.includes('DataFolder')
+            ? 'Saving moves the data to the new folder. ' : '') +
           (effect ? 'Saving ' + effect + '.'
           : 'Saving starts, restarts, and stops no device.') + ' Save?')) {
         return;
