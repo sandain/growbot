@@ -32,7 +32,7 @@
   // what they are: text, a time zone, yes or no, or a list.
   const SETTINGS = [
     ['AppName', 'Name', 'text'],
-    ['AdminEmail', 'Administrator\'s email', 'text'],
+    ['AdminEmail', "Administrator's email", 'text'],
     ['TimeZone', 'Time zone', 'zone'],
     ['DataFolder', 'Data folder', 'text'],
     ['Listen', 'Listening URLs', 'list'],
