@@ -338,6 +338,19 @@ subtest 'checking a dose' => sub {
   is_deeply (\@warnings, [], 'and has no volume to check');
 };
 
+subtest 'the day limit' => sub {
+  my $operator = login (client (), 'jason');
+  my $token = token ($operator, 'Pump');
+  request ($operator, $token, 'Pump', 'dispense', mode => 'volume',
+    volume => 0.1)->status_is (200) foreach (1, 2);
+  # 17 + 0.1 + 0.1 + 2.8 is 20, but a little more in floating point.
+  ok ($manager->dosed ('Pump') + 2.8 > 20, 'the sum of fractions is over');
+  ok (eval { $manager->checkDose ('Pump', 'Dispense', 2.8); 1 },
+    'but the dose that reaches the limit is checked as reaching it');
+  request ($operator, $token, 'Pump', 'dispense', mode => 'volume',
+    volume => 2.8)->status_is (200, 'and is sent');
+};
+
 subtest 'calibrating' => sub {
   # Only this subtest's lines.
   unlink $data->child ('control.log');
