@@ -167,6 +167,19 @@ undef if there is no reading yet. The value is undef if the reading was
 skipped. A type without a unit, such as pH, is returned as read. Dies if the
 device has no such type, or if the reading can't be converted.
 
+=item C<displayValue>
+
+Takes a device, one of its measurement types, and a value in a unit, such as
+a C<measurement> event gives, and returns the value in the type's display
+unit. A type without a unit, such as pH, is returned as given. Dies as
+C<currentReading> does.
+
+=item C<measurementSettings>
+
+Takes a device and one of its measurement types, and returns a copy of the
+type's settings, as loaded: C<Name>, C<Unit>, C<Format>, and the limits. Dies
+if the device has no such type.
+
 =item C<reportedTypes>
 
 Takes a device, and returns its measurement types that were in its latest
@@ -1367,18 +1380,36 @@ sub currentReading {
   my ($time, $value, $unit) = $self->$_latestLine ($device, $type) or return;
   # A skipped reading has an empty value.
   $value = undef unless (defined $value && length $value);
-  $unit //= '';
+  $value = $self->displayValue ($device, $type, $value, $unit)
+    if (defined $value);
   my $display = $devices->{$device}{Actions}{Measure}{Type}{$type}{Unit} // '';
-  # A measurement without a unit, such as pH, is shown as it is.
-  if (defined $value && $display ne '' && $unit ne $display) {
-    die "Reading of $device $type is not a number: $value\n"
-      unless (looks_like_number ($value));
-    my $converted = eval { convert ($value, $unit, $display) };
-    die "Unable to convert $device $type from '$unit' to '$display'\n"
-      unless (defined $converted);
-    $value = $converted;
-  }
   return { time => $time, value => $value, unit => $display };
+}
+
+sub displayValue {
+  my $self = shift;
+  my ($device, $type, $value, $unit) = @_;
+  $unit //= '';
+  my $display = $self->measurementSettings ($device, $type)->{Unit} // '';
+  # A measurement without a unit, such as pH, is shown as it is.
+  return $value unless ($display ne '' && $unit ne $display);
+  die "Reading of $device $type is not a number: $value\n"
+    unless (looks_like_number ($value));
+  my $converted = eval { convert ($value, $unit, $display) };
+  die "Unable to convert $device $type from '$unit' to '$display'\n"
+    unless (defined $converted);
+  return $converted;
+}
+
+sub measurementSettings {
+  my $self = shift;
+  my ($device, $type) = @_;
+  my $devices = $self->{config}{Devices};
+  die "Unknown measurement $type of device $device\n" unless (
+    exists $devices->{$device} &&
+    exists $devices->{$device}{Actions}{Measure}{Type}{$type}
+  );
+  return dclone ($devices->{$device}{Actions}{Measure}{Type}{$type});
 }
 
 sub reportedTypes {

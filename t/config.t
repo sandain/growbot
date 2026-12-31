@@ -106,6 +106,14 @@ subtest 'the GrowBot config' => sub {
   is_deeply (device ($manager, 'BME280')->{Dashboard}, [qw (humidity temperature)],
     'the dashboard');
 
+  is_deeply ($manager->measurementSettings ('pH_1', 'ph'), $ph,
+    'the settings of a measurement');
+  $manager->measurementSettings ('pH_1', 'ph')->{Minimum} = 1;
+  is ($ph->{Minimum}, 5, 'as a copy');
+  ok (!eval { $manager->measurementSettings ('pH_1', 'orp') },
+    'a measurement the device lacks');
+  is ($@, "Unknown measurement orp of device pH_1\n", 'dies');
+
   my $rules = $manager->{config}{Rules};
   is (scalar @{$rules}, 32, 'every rule');
   is_deeply ($rules->[0], {
