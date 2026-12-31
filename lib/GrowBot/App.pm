@@ -187,10 +187,12 @@ sub startup {
   # that came straight from one of the proxies in TrustedProxies. Given
   # trusted proxies, Mojolicious checks the sender only of X-Forwarded-For,
   # so anyone could claim HTTPS. The headers are turned on for each request
-  # once its sender is known, before they are read.
-  my @proxies = $self->settings->trustedProxies;
+  # once its sender is known, before they are read. The proxies are read for
+  # each request, so that a change saved on the configuration page applies
+  # at once.
   $self->hook (after_build_tx => sub {
     my ($tx) = @_;
+    my @proxies = $self->settings->trustedProxies;
     return unless (@proxies);
     $tx->req->once (progress => sub {
       my ($req) = @_;

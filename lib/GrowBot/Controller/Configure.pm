@@ -13,8 +13,9 @@ GrowBot::Controller::Configure
 Controller for the configuration page, for the admin role, which changes the
 settings and devices in config.json. The page's script sends the other
 requests, with the devices as JSON in the C<devices> field, and the settings
-it changes as JSON in the C<settings> field: C<AppName> and C<AdminEmail>,
-each null to take it out of config.json. Each request is answered in JSON:
+it changes as JSON in the C<settings> field: C<AppName>, C<AdminEmail>,
+C<RequireHTTPS>, and C<TrustedProxies>, each null to take it out of
+config.json. Each request is answered in JSON:
 the result, or C<{ error }>. Each returns 403 Forbidden if the request has no
 valid form token, in the C<X-CSRF-Token> header or the C<csrf_token> field,
 and 400 Bad Request if the devices or the settings aren't a JSON object, or
@@ -36,7 +37,10 @@ Renders the configuration page.
 Checks the settings and devices as GrowBot does when it reads config.json,
 without saving them, and returns C<warnings>, the C<settings> that saving
 would change, and the devices that it would C<add>, C<change>, and
-C<remove>, as L<GrowBot::Model::DeviceManager>'s C<checkDevices> does.
+C<remove>, as L<GrowBot::Model::DeviceManager>'s C<checkDevices> does. If
+the settings would log out the admin who saves them, as logging in would
+need HTTPS, and their request wouldn't count as HTTPS under the new trusted
+proxies, it also returns why, in C<logout>, so that the page can ask first.
 
 =item C<save>
 
@@ -99,14 +103,16 @@ package GrowBot::Controller::Configure;
 use Mojo::Base 'Mojolicious::Controller';
 use Mojo::JSON qw (encode_json from_json);
 use Mojo::Promise;
+use Mojo::Util qw (network_contains);
 
 # The settings that aren't about the devices which the page changes.
-my @SETTINGS = qw (AppName AdminEmail);
+my @SETTINGS = qw (AppName AdminEmail RequireHTTPS TrustedProxies);
 
 # Private methods. Defined below.
 my $_devices;
 my $_settings;
 my $_check;
+my $_logsOut;
 my $_busy;
 
 ## Public methods.
@@ -215,9 +221,9 @@ $_settings = sub {
 };
 
 # Check the settings and devices sent, and return what checkDevices does,
-# with the settings that saving would change, and the warnings about the
-# settings first, then those about the devices; and the warnings apart, as
-# { Settings, Devices }.
+# with the settings that saving would change, the warnings about the
+# settings first, then those about the devices, and why saving would log out
+# the admin, if it would; and the warnings apart, as { Settings, Devices }.
 $_check = sub {
   my $self = shift;
   my ($settings, $devices) = @_;
@@ -230,13 +236,52 @@ $_check = sub {
   my @changed = grep {
     encode_json ([$settings->{$_}]) ne encode_json ([$cfg->section ($_)])
   } sort keys %{$settings};
+  my %result = (
+    %{$check}, settings => \@changed,
+    warnings => [@settingWarnings, @deviceWarnings]
+  );
+  # Settings that can't be used can't be saved, so can't log anyone out.
+  unless (@settingWarnings) {
+    my $logout = $self->$_logsOut ($settings);
+    $result{logout} = $logout if (defined $logout);
+  }
   return (
-    {
-      %{$check}, settings => \@changed,
-      warnings => [@settingWarnings, @deviceWarnings]
-    },
+    \%result,
     { Settings => \@settingWarnings, Devices => \@deviceWarnings }
   );
+};
+
+# Return why saving the settings sent would log out the admin sending them,
+# or undef if it wouldn't: logging in would need HTTPS, and this request
+# wouldn't count as HTTPS under the trusted proxies it would have. The
+# settings are ones that can be used.
+$_logsOut = sub {
+  my $self = shift;
+  my ($settings) = @_;
+  my $cfg = $self->app->settings;
+  my %defaults = $cfg->defaults;
+  my $require = exists $settings->{RequireHTTPS}
+    ? $settings->{RequireHTTPS} // $defaults{RequireHTTPS}
+    : $cfg->requireHTTPS;
+  return unless ($require);
+  my @proxies = $cfg->trustedProxies;
+  if (exists $settings->{TrustedProxies}) {
+    my $given = $settings->{TrustedProxies} // $defaults{TrustedProxies};
+    @proxies = ref $given eq 'ARRAY' ? @{$given} : ($given);
+  }
+  my $req = $self->req;
+  my $forwarded =
+    ($req->headers->header ('X-Forwarded-Proto') // '') eq 'https';
+  # Over HTTPS to GrowBot itself, rather than counted as HTTPS because a
+  # trusted proxy says so. A proxy's own HTTPS to GrowBot isn't told apart,
+  # so that asks when it needn't, which is safe.
+  my $direct = $req->is_secure && !($req->reverse_proxy && $forwarded);
+  my $sender = $self->tx->original_remote_address;
+  my $trusted = defined $sender &&
+    grep { network_contains ($_, $sender) } @proxies;
+  return if ($direct || ($trusted && $forwarded));
+  return 'Saving logs you out: logging in will need HTTPS, and this page ' .
+    "won't count as HTTPS under the new settings";
 };
 
 # Find which of the given devices are busy, and return a promise of why each

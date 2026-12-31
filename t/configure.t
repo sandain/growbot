@@ -142,14 +142,14 @@ sub token {
 }
 
 # Send one of the configuration page's requests, with the devices, and any
-# settings, as JSON.
+# settings, as JSON, and any other headers.
 sub request {
-  my ($client, $token, $request, $devices, $settings) = @_;
+  my ($client, $token, $request, $devices, $settings, $headers) = @_;
   my %form = (devices => ref $devices ? encode_json ($devices) : $devices);
   $form{settings} = ref $settings ? encode_json ($settings) : $settings
     if (defined $settings);
   return $client->post_ok ("/configure/$request" =>
-    { 'X-CSRF-Token' => $token } => form => \%form);
+    { 'X-CSRF-Token' => $token, %{$headers // {}} } => form => \%form);
 }
 
 # The lines of the control log, without the time and the address, nor the
@@ -195,10 +195,12 @@ subtest 'the page' => sub {
   my $page = from_json ($admin->tx->res->dom->at ('#config-data')->text);
   is_deeply ($page->{devices}, $config->{Devices},
     'the devices as config.json has them');
-  is_deeply ($page->{settings},
-    { AppName => 'Test GrowBot', AdminEmail => undef },
-    'the settings as config.json has them');
-  is_deeply ($page->{defaults}, { AppName => 'GrowBot' },
+  is_deeply ($page->{settings}, {
+    AppName => 'Test GrowBot', AdminEmail => undef,
+    RequireHTTPS => Mojo::JSON::false, TrustedProxies => undef
+  }, 'the settings as config.json has them');
+  is_deeply ($page->{defaults},
+    { AppName => 'GrowBot', RequireHTTPS => 1, TrustedProxies => [] },
     'and the defaults of those that have one');
   is_deeply ($page->{types}{EZO_PMP}{Options}, [qw (bus address)],
     "the words of a type's options");
@@ -415,8 +417,10 @@ subtest 'the settings' => sub {
   is ($t->app->settings->adminEmail, undef, 'or none');
   $admin->get_ok ('/configure');
   is_deeply (from_json ($admin->tx->res->dom->at ('#config-data')->text)
-    ->{settings}, { AppName => undef, AdminEmail => undef },
-    'the page has the saved settings');
+    ->{settings}, {
+      AppName => undef, AdminEmail => undef,
+      RequireHTTPS => Mojo::JSON::false, TrustedProxies => undef
+    }, 'the page has the saved settings');
 
   is_deeply (control_log (), [
     "ana\tconfig\tSettings: refused: AdminEmail is not an email address, " .
@@ -427,6 +431,67 @@ subtest 'the settings' => sub {
     "ana\tconfig\tSettings: saved: AdminEmail, AppName",
     "ana\tconfig\tDevices: saved: nothing changed"
   ], 'the control log');
+};
+
+subtest 'logging in needs HTTPS' => sub {
+  my $admin = login (client (), 'ana');
+  my $token = token ($admin);
+  my $devices = saved ();
+  my $logout = 'Saving logs you out: logging in will need HTTPS, and this ' .
+    "page won't count as HTTPS under the new settings";
+  # The test client sends from 127.0.0.1.
+  my $proxied = { 'X-Forwarded-Proto' => 'https' };
+  # A response to a request that counts as HTTPS sets a secure cookie, which
+  # a browser sends to the proxy over HTTPS, but the test client would not
+  # send over plain HTTP.
+  my $browser = sub {
+    $_->secure (0) foreach (@{$admin->ua->cookie_jar->all});
+  };
+
+  request ($admin, $token, 'check', $devices, { RequireHTTPS => \1 })
+    ->status_is (200)->json_is ('/logout' => $logout,
+    'needing HTTPS over plain HTTP logs the admin out');
+  request ($admin, $token, 'check', $devices, { RequireHTTPS => undef })
+    ->json_is ('/logout' => $logout, 'as its default does');
+  request ($admin, $token, 'check', $devices, { RequireHTTPS => \0 })
+    ->json_hasnt ('/logout', 'not needing it does not');
+  request ($admin, $token, 'check', $devices,
+    { RequireHTTPS => \1, TrustedProxies => 'nowhere' })
+    ->json_hasnt ('/logout', 'nor do settings that would not be saved');
+  request ($admin, $token, 'check', $devices,
+    { RequireHTTPS => \1, TrustedProxies => ['127.0.0.1'] }, $proxied)
+    ->json_hasnt ('/logout',
+    'nor needing it, when a proxy that would be trusted says HTTPS');
+
+  request ($admin, $token, 'save', $devices,
+    { RequireHTTPS => \0, TrustedProxies => ['127.0.0.0/8'] })
+    ->status_is (200)
+    ->json_is ('/settings' => ['TrustedProxies'], 'trusting a proxy');
+  request ($admin, $token, 'save', $devices, { RequireHTTPS => \1 }, $proxied)
+    ->status_is (200)->json_hasnt ('/logout');
+  $browser->();
+  is ($t->app->settings->requireHTTPS, 1, 'HTTPS is needed at once');
+  $admin->get_ok ('/configure' => $proxied)->status_is (200,
+    'by the proxy, the admin is still logged in, as it is trusted at once');
+  $browser->();
+  $admin->get_ok ('/configure')->status_is (302, 'but not without it');
+
+  request ($admin, $token, 'check', $devices,
+    { TrustedProxies => ['10.0.0.1'] }, $proxied)
+    ->json_is ('/logout' => $logout,
+    'no longer trusting the proxy the request came by logs the admin out');
+  $browser->();
+  request ($admin, $token, 'check', $devices, { TrustedProxies => undef },
+    $proxied)->json_is ('/logout' => $logout, 'as trusting none does');
+  $browser->();
+
+  request ($admin, $token, 'save', $devices,
+    { RequireHTTPS => \0, TrustedProxies => undef }, $proxied)
+    ->status_is (200)
+    ->json_is ('/settings' => [qw (RequireHTTPS TrustedProxies)]);
+  $browser->();
+  $admin->get_ok ('/configure')->status_is (200,
+    'without needing HTTPS, the admin is logged in without the proxy');
 };
 
 $manager->close;
