@@ -41,6 +41,8 @@ also dose, or email the administrator, when a reading passes a limit.
       dose, calibrates the pump from the volume a dose dispensed, and shows
       the pump's state, its calibration, and what it has dosed in the last 24
       hours.
+    - A rules page for operators, which lists the [rules](#rules) and their
+      state.
     - A configuration page for admins, which changes GrowBot's name, the
       administrator's email, the time zone, the data folder, the URLs it
       listens on, whether logging in needs HTTPS, the trusted proxies, the
@@ -102,12 +104,13 @@ The users of the web interface are kept in `users.json`, beside
 `config.json`. Each user has one of three roles, each including the ones
 before it:
 * `viewer`: can view the readings.
-* `operator`: can also dose and calibrate.
+* `operator`: can also dose, calibrate, and see the rules.
 * `admin`: can also change the configuration.
 
 The pages that show the readings need the viewer role, and calibrating and
 dosing need the operator role: an operator's device page links to the
-device's calibration page, or a pump's dosing page. Changing the
+device's calibration page, or a pump's dosing page. The rules page needs it
+too, and an operator's navigation bar links to it. Changing the
 configuration needs the admin role: an admin's navigation bar links to the
 configuration page.
 
@@ -373,6 +376,12 @@ the configuration page. GrowBot still checks the readings and logs
 those that pass a limit, and a pump can still be dosed from its page. Once it
 is `true` again, or left out, the responses run at the next reading past the
 limit, if their `Delay` has passed.
+
+The rules page, `/rules`, shows whether the automatic responses are on, and
+lists the rules: whether each one's last reading was past its limit, whether
+it is held, and when each response was last tried. A response is tried each
+time it is due, even if the dose or email then fails, or the rule is held. The
+state is kept only while GrowBot runs, so it starts empty after a restart.
 
 `EmailAdmin` hands the email to `/usr/sbin/sendmail`, which a mail transfer
 agent, such as Postfix or `msmtp-mta`, provides. GrowBot has no mail settings

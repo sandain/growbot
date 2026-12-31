@@ -671,8 +671,8 @@ $_registerRoutes = sub {
     [format => ['html', 'json', 'svg', 'txt']]
   )->to ('Device#history_type', format => 'html');
 
-  # Calibrating and dosing need the operator role. Their pages are added to
-  # this group, as the viewer pages are to theirs.
+  # Calibrating, dosing, and the rules need the operator role. Their pages are
+  # added to this group, as the viewer pages are to theirs.
   my $operator = $r->under (sub {
     my $c = shift;
     return $c->require_role ('operator');
@@ -705,6 +705,12 @@ $_registerRoutes = sub {
       [format => ['json']]
     )->to ("Dose#$request", format => 'json');
   }
+
+  # Rules page.
+  $operator->get (
+    '/rules',
+    [format => ['html']]
+  )->to ('Rules#show', format => 'html');
 
   # Changing the configuration needs the admin role. Its page is added to
   # this group, as the viewer pages are to theirs.

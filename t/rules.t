@@ -52,6 +52,7 @@ Device::I2C->add (0x68, FakeEZO->new (model => 'PMP', replies => {
 $home->child ('config.json')->spew (encode_json ({
   AppName => 'Test GrowBot',
   AdminEmail => 'admin@example.com',
+  RequireHTTPS => Mojo::JSON::false,
   TimeZone => 'UTC',
   DataFolder => "$data",
   Devices => {
@@ -112,6 +113,10 @@ $t->app->renderer->paths (["$repo/templates"]);
 $t->app->static->paths (["$repo/public"]);
 $t->app->log->level ('fatal');
 $t->app->rules->{sendmail} = "$sendmail";
+my $password = 'correct horse battery';
+$t->app->users->setUser (@{$_}, $password) foreach (
+  ['vic', 'viewer'], ['jason', 'operator'], ['ana', 'admin']
+);
 my $manager = $t->app->device_manager;
 $manager->start;
 
@@ -129,12 +134,13 @@ sub wait_until {
 
 wait_until (15, sub { !grep { !$manager->running ($_) } $manager->devices });
 
-# The lines of the control log, as the user, the action, and the result.
+# The lines of the control log, as the user, the action, and the result, without
+# the logins.
 sub control_log {
   my $file = $data->child ('control.log');
   return [] unless (-e $file);
-  return [map { join "\t", (split /\t/)[2 .. 4] } split /\n/,
-    decode ('UTF-8', $file->slurp)];
+  return [map { join "\t", (split /\t/)[2 .. 4] }
+    grep { !/\tlogin\t/ } split /\n/, decode ('UTF-8', $file->slurp)];
 }
 
 # The time of a reading, the given number of seconds after noon.
@@ -156,6 +162,42 @@ sub readings {
     wait_until (10, sub { @{control_log ()} >= $expected });
   }
 }
+
+# A browser of its own, with the given user logged in.
+sub login {
+  my ($name) = @_;
+  my $client = Test::Mojo->new ($t->app);
+  $client->get_ok ('/login')->status_is (200);
+  my $token = $client->tx->res->dom->at ('input[name="csrf_token"]')->val;
+  $client->post_ok ('/login' => form => {
+    csrf_token => $token, name => $name, password => $password
+  })->status_is (302);
+  return $client;
+}
+
+# The rows of the rules page, each as the text of its cells.
+sub rows {
+  my ($client) = @_;
+  $client->get_ok ('/rules')->status_is (200);
+  return $client->tx->res->dom->find ('#rules-list tbody tr')->map (sub {
+    [$_->find ('td')->map (sub {
+      my $lines = $_->find ('div');
+      $lines->size ? $lines->map ('text')->join ("\n")->to_string : $_->text;
+    })->each]
+  })->to_array;
+}
+
+subtest 'who may see the rules' => sub {
+  Test::Mojo->new ($t->app)->get_ok ('/rules')->status_is (302)
+    ->header_is (Location => '/login?next=%2Frules',
+      'anonymous visitors go to the login page');
+  login ('vic')->get_ok ('/rules')->status_is (403)
+    ->element_exists_not ('#rules', 'a viewer has no link to the page');
+  foreach my $name (qw (jason ana)) {
+    login ($name)->get_ok ('/rules')->status_is (200)
+      ->element_exists ('#rules[href="/rules"]', "$name has a link to it");
+  }
+};
 
 subtest 'the states' => sub {
   my @states = $t->app->rules->states;
@@ -323,6 +365,14 @@ subtest 'held at the dose limit' => sub {
       ran => 1798632000 + 60
     } } 1 .. 2]
   }, 'its state has the dose that holds it');
+  my $dose = 'Dispense 2 mL from Limited, delay 0 s, ' .
+    'last tried 2026-12-30 12:01:00';
+  is_deeply (rows (login ('jason'))->[4], [
+    'Pond ph below ErrorMinimum 5.50',
+    "Past the limit\nHeld: the pump's limits refused Dispense 2 mL from " .
+      'Limited',
+    "$dose\n$dose"
+  ], 'and so does the page');
   $t->app->settings->{data}{Devices}{Limited}{Limits}{Day} = 12;
   $manager->reload;
   wait_until (15, sub { $manager->running ('Limited') });
@@ -368,6 +418,37 @@ subtest 'a failed email' => sub {
     "$rule: email to the admin: Unable to run $home/none: No such file or " .
       'directory'
   ], 'is logged');
+};
+
+subtest 'the page' => sub {
+  my $settings = $t->app->settings;
+  my $rule = $settings->{data}{Rules}[0];
+  $settings->save ({ Rules => [
+    $rule, { %{$rule}, Responses => [{ Action => 'EmailAdmin', Delay => 60 }] }
+  ] });
+  $manager->reload;
+  my $operator = login ('jason');
+  my $described = 'pH ph below WarningMinimum 5.80';
+  my $dose = 'Dispense 1 mL from Pump, delay 60 s, last tried 2026-12-30 ';
+  is_deeply (rows ($operator), [
+    [$described, 'Past the limit', "${dose}12:02:30"],
+    [$described, 'No reading yet',
+      'email to the admin, delay 60 s, not tried yet']
+  ], 'lists the rules and their state');
+  $operator->text_is ('#rules-automatic' => 'Automatic responses are on.');
+  readings ('pH', 'ph', '', [300, 6, 1]);
+  $settings->save ({
+    AutomaticResponses => Mojo::JSON::false, TimeZone => 'America/Denver'
+  });
+  is_deeply (rows ($operator)->[0],
+    [$described, 'Inside the limit', "${dose}05:02:30"],
+    'with the times in the configured time zone');
+  $operator->text_is ('#rules-automatic' =>
+    'Automatic responses are off: no rule doses or emails.');
+  $settings->save ({ Rules => undef });
+  $manager->reload;
+  $operator->get_ok ('/rules')->status_is (200)
+    ->text_is ('p#rules-list' => 'There are no rules.');
 };
 
 $manager->close;

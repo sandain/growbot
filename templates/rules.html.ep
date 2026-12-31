@@ -1,0 +1,43 @@
+% layout 'default';
+% title 'Rules';
+% content_for description => 'The rules of this GrowBot, and their state';
+    <h1>Rules</h1>
+    % if ($automatic) {
+    <p id="rules-automatic">Automatic responses are on.</p>
+    % } else {
+    <p id="rules-automatic">Automatic responses are off: no rule doses or emails.</p>
+    % }
+    % if (@{$rules}) {
+    <table id="rules-list" class="table w-auto">
+      <thead>
+        <tr><th>Rule</th><th>State</th><th>Responses</th></tr>
+      </thead>
+      <tbody>
+        % foreach my $rule (@{$rules}) {
+        <tr>
+          <td><%= $rule->{rule} %></td>
+          <td>
+            % if (!defined $rule->{past}) {
+            <div>No reading yet</div>
+            % } elsif ($rule->{past}) {
+            <div class="text-danger">Past the limit</div>
+            % } else {
+            <div>Inside the limit</div>
+            % }
+            % if (defined $rule->{held}) {
+            <div class="text-danger">Held: the pump's limits refused <%= $rule->{held} %></div>
+            % }
+          </td>
+          <td>
+            % # A response is also tried when a held rule only checks its dose.
+            % foreach my $response (@{$rule->{responses}}) {
+            <div><%= $response->{response} %>, delay <%= $response->{delay} %> s, <%= defined $response->{ran} ? "last tried $response->{ran}" : 'not tried yet' %></div>
+            % }
+          </td>
+        </tr>
+        % }
+      </tbody>
+    </table>
+    % } else {
+    <p id="rules-list">There are no rules.</p>
+    % }
