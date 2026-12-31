@@ -194,6 +194,7 @@ subtest 'the page' => sub {
   $admin->get_ok ('/configure')->status_is (200)
     ->element_exists ('#config[data-token]')
     ->element_exists ('#config-add')->element_exists ('#config-save')
+    ->element_exists ('#config-rules')
     ->element_exists ('script[src="/assets/request.js"]')
     ->element_exists ('script[src="/assets/configure.js"]');
   my $page = from_json ($admin->tx->res->dom->at ('#config-data')->text);

@@ -1,8 +1,9 @@
 // The configuration page: draws a form for the settings in config.json that
-// aren't about the devices, and one for each device, from its entry and the
-// defaults of its type; adds and removes devices; and saves the settings and
-// devices together, once the admin confirms what saving will change. What
-// the form doesn't show of an entry is saved as it was.
+// aren't about the devices, one for each device, from its entry and the
+// defaults of its type, and one for each rule; adds and removes devices, and
+// removes rules; and saves them all together, once the admin confirms what
+// saving will change. What the form doesn't show of an entry is saved as it
+// was.
 'use strict';
 
 (function () {
@@ -20,6 +21,7 @@
   let saved = data.devices;
   const general = document.getElementById('config-general');
   const list = document.getElementById('config-devices');
+  const ruleList = document.getElementById('config-rules');
   const addButton = document.getElementById('config-add');
   const saveButton = document.getElementById('config-save');
   const errorLine = document.getElementById('config-error');
@@ -180,6 +182,7 @@
         result[word] = text;
       }
     });
+    result.Rules = rules();
     return result;
   }
 
@@ -188,9 +191,9 @@
     return SETTINGS.find(function ([w]) { return w === word; });
   }
 
-  // The text of a setting.
+  // The text of a setting. The rules have forms of their own.
   function settingText(word) {
-    return setting(word)[1];
+    return word === 'Rules' ? 'Rules' : setting(word)[1];
   }
 
   // The text of a setting's value.
@@ -232,6 +235,7 @@
     const body = element('div', { className: 'card-body' });
     if (card.isNew) {
       card.keyInput = input('form-control d-inline-block w-auto', card.key);
+      card.keyInput.addEventListener('change', redrawRules);
       body.append(element('label', { className: 'me-2 mb-2' },
         'Key, in its address and the name of its data folder ',
         card.keyInput));
@@ -256,6 +260,7 @@
     typeSelect.value = entry.Type === undefined ? '' : String(entry.Type);
     typeSelect.addEventListener('change', function () {
       changeType(card);
+      redrawRules();
     });
     const nameInput = input('form-control d-inline-block w-auto config-name',
       entry.Name, card.key);
@@ -333,6 +338,7 @@
     });
     removeButton.addEventListener('click', function () {
       card.remove();
+      redrawRules();
     });
     body.append(removeButton);
     card.dataset.type = type ? entry.Type : '';
@@ -596,6 +602,185 @@
     return result;
   }
 
+  // The types of the devices in the form, by key: also of those not saved
+  // yet, and not of those removed, so that a rule can be changed with them.
+  function formTypes() {
+    const result = Object.create(null);
+    list.querySelectorAll('.config-device').forEach(function (card) {
+      const key = card.isNew ? card.keyInput.value.trim() : card.key;
+      if (key !== '') {
+        result[key] = types[card.dataset.type];
+      }
+    });
+    return result;
+  }
+
+  // The names of the measurements of a device in the form.
+  function measurementsOf(key) {
+    const type = formTypes()[key];
+    return type ? Object.keys(type.Measurements).sort() : [];
+  }
+
+  // A choice of a setting of a rule, from the values given with their text.
+  // A value that is none of them is shown, and kept unless one is chosen: the
+  // check says what is wrong with it.
+  function ruleChoice(entry, word, choices) {
+    const value = entry[word];
+    const field = element('select', {
+      className: 'form-select d-inline-block w-auto'
+    });
+    if (value === undefined) {
+      field.append(element('option', {
+        value: '', textContent: 'Choose one', disabled: true, hidden: true
+      }));
+    }
+    else if (!choices.some(function ([choice]) { return choice === value; })) {
+      field.append(element('option', {
+        value: String(value), textContent: value + ' (not found)'
+      }));
+    }
+    choices.forEach(function ([choice, text]) {
+      field.append(element('option', { value: choice, textContent: text }));
+    });
+    field.value = value === undefined ? '' : String(value);
+    field.dataset.word = word;
+    field.drawn = field.value;
+    return field;
+  }
+
+  // Set the settings of an entry that were changed in its fields.
+  function takeFields(entry, fields) {
+    fields.querySelectorAll('[data-word]').forEach(function (field) {
+      if (field.value !== field.drawn) {
+        entry[field.dataset.word] = field.value;
+      }
+    });
+  }
+
+  // A card with a rule's form, added to the others. The card keeps the rule,
+  // so that what the form doesn't show is kept.
+  function addRule(rule) {
+    const card = element('div', { className: 'card mb-3 config-rule' });
+    card.base = isObject(rule) ? clone(rule) : {};
+    ruleList.append(card);
+    drawRule(card);
+  }
+
+  // Draw a card's form from its rule. The number is the one the check's
+  // warnings give.
+  function drawRule(card) {
+    const rule = card.base;
+    const number = Array.from(ruleList.children).indexOf(card) + 1;
+    const names = function (keys) {
+      return keys.map(function (key) { return [key, key]; });
+    };
+    const deviceField =
+      ruleChoice(rule, 'Device', names(Object.keys(formTypes()).sort()));
+    deviceField.addEventListener('change', function () {
+      // The new device may not have the measurement.
+      const changed = collectRule(card);
+      if (!measurementsOf(changed.Device).includes(changed.Measurement)) {
+        delete changed.Measurement;
+      }
+      card.base = changed;
+      drawRule(card);
+    });
+    const watch = element('div', { className: 'mb-2 config-watch' },
+      element('label', { className: 'me-2' }, 'Device ', deviceField),
+      element('label', { className: 'me-2' }, 'Measurement ',
+        ruleChoice(rule, 'Measurement', names(measurementsOf(rule.Device)))),
+      element('label', { className: 'me-2' }, 'Limit ',
+        ruleChoice(rule, 'Limit', MEASUREMENT_SETTINGS.filter(
+          function ([word]) { return !TEXT_SETTINGS.includes(word); }))));
+    const removeButton = element('button', {
+      type: 'button', className: 'btn btn-outline-danger btn-sm',
+      textContent: 'Remove'
+    });
+    removeButton.addEventListener('click', function () {
+      card.remove();
+      redrawRules();
+    });
+    card.replaceChildren(element('div', { className: 'card-body' },
+      element('h2', { className: 'h4', textContent: 'Rule ' + number }),
+      watch, removeButton));
+  }
+
+  // The rule of a card, from its form and the rule it was drawn from.
+  function collectRule(card) {
+    const rule = clone(card.base);
+    takeFields(rule, card.querySelector('.config-watch'));
+    return rule;
+  }
+
+  // Draw the rules again, with what was chosen, as their numbers or the
+  // devices they may name have changed.
+  function redrawRules() {
+    ruleList.querySelectorAll('.config-rule').forEach(function (card) {
+      card.base = collectRule(card);
+      drawRule(card);
+    });
+  }
+
+  // The rules in the form. Without any, Rules is as config.json has it if it
+  // isn't a list: null if there is none.
+  function rules() {
+    const result = Array.from(ruleList.children, collectRule);
+    return result.length || Array.isArray(savedSettings.Rules)
+      ? result : savedSettings.Rules;
+  }
+
+  // A response of a rule in words.
+  function responseText(response) {
+    if (!isObject(response)) {
+      return String(response);
+    }
+    const action = response.Action === 'EmailAdmin'
+      ? 'email the administrator'
+      : response.Action === 'Dispense'
+        ? 'dose ' + response.Value + ' mL from ' + response.Device
+        : String(response.Action);
+    return action + ' (delay ' + response.Delay + ' s)';
+  }
+
+  // A rule in words.
+  function ruleText(rule) {
+    if (!isObject(rule)) {
+      return String(rule);
+    }
+    const responses = Array.isArray(rule.Responses) ? rule.Responses : [];
+    return rule.Device + ' ' + rule.Measurement + ' past ' + rule.Limit +
+      ': ' + (responses.map(responseText).join(', ') || 'no responses');
+  }
+
+  // A rule as text to compare: the same whatever the order of its settings.
+  function ruleKey(rule) {
+    return JSON.stringify(rule, function (key, value) {
+      return isObject(value)
+        ? Object.fromEntries(Object.entries(value).sort()) : value;
+    });
+  }
+
+  // What saving does to the rules. One that was changed is removed as it was,
+  // and added as it is now.
+  function ruleChanges(sent) {
+    const old = (Array.isArray(savedSettings.Rules) ? savedSettings.Rules : [])
+      .slice();
+    const added = (Array.isArray(sent) ? sent : []).filter(function (rule) {
+      const same = old.findIndex(function (other) {
+        return ruleKey(other) === ruleKey(rule);
+      });
+      if (same >= 0) {
+        old.splice(same, 1);
+      }
+      return same < 0;
+    });
+    return old.map(function (rule) {
+      return 'Saving removes the rule ' + ruleText(rule) + '. ';
+    }).concat(added.map(function (rule) {
+      return 'Saving adds the rule ' + ruleText(rule) + '. ';
+    })).join('');
+  }
+
   // What saving does, or did, to the devices.
   function changes(check, verbs) {
     const parts = [];
@@ -612,6 +797,9 @@
     list.replaceChildren(...Object.keys(saved).sort().map(function (key) {
       return deviceCard(key, saved[key], false);
     }));
+    ruleList.replaceChildren();
+    (Array.isArray(savedSettings.Rules) ? savedSettings.Rules : [])
+      .forEach(addRule);
   }
 
   addButton.addEventListener('click', function () {
@@ -636,13 +824,16 @@
           'these problems:'), check.warnings);
         return;
       }
-      const set = settingChanges(check.settings, sentSettings);
+      const set = settingChanges(check.settings.filter(function (word) {
+        return word !== 'Rules';
+      }), sentSettings);
       const effect =
         changes(check, ['starts', 'restarts', 'stops and removes']);
       if (!window.confirm((check.logout ? check.logout + '. ' : '') +
           (set.length ? 'Saving sets ' + set.join('; ') + '. ' : '') +
           (check.settings.includes('DataFolder')
             ? 'Saving moves the data to the new folder. ' : '') +
+          ruleChanges(sentSettings.Rules) +
           (effect ? 'Saving ' + effect + '.'
           : 'Saving starts, restarts, and stops no device.') + ' Save?')) {
         return;

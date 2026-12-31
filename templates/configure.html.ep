@@ -13,6 +13,9 @@
       <div id="config-devices"></div>
       <div class="mb-3">
         <button type="button" id="config-add" class="btn btn-secondary">Add a device</button>
+      </div>
+      <div id="config-rules"></div>
+      <div class="mb-3">
         <button type="button" id="config-save" class="btn btn-primary">Save</button>
       </div>
       <p id="config-error" class="text-danger"></p>
