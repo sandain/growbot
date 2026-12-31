@@ -203,7 +203,7 @@ subtest 'the page' => sub {
     AppName => 'Test GrowBot', AdminEmail => undef, TimeZone => 'UTC',
     DataFolder => "$data", Listen => undef,
     RequireHTTPS => Mojo::JSON::false,
-    TrustedProxies => undef
+    TrustedProxies => undef, Rules => undef
   }, 'the settings as config.json has them');
   is_deeply ($page->{defaults}, {
     AppName => 'GrowBot', TimeZone => 'UTC', RequireHTTPS => 1,
@@ -431,7 +431,7 @@ subtest 'the settings' => sub {
       AppName => undef, AdminEmail => undef, TimeZone => 'UTC',
       DataFolder => "$data", Listen => undef,
       RequireHTTPS => Mojo::JSON::false,
-      TrustedProxies => undef
+      TrustedProxies => undef, Rules => undef
     }, 'the page has the saved settings');
 
   is_deeply (control_log (), [
@@ -565,6 +565,47 @@ subtest 'the time zone' => sub {
   $manager->once (measurement => sub { $time = $_[2]{time} });
   $manager->command ('pH', 'Measure')->wait;
   like ($time, qr/-0[67]:00\z/, 'and measures in the new time zone');
+};
+
+subtest 'the rules' => sub {
+  my $admin = login (client (), 'ana');
+  my $token = token ($admin);
+  my $devices = saved ();
+  my $file = sub { decode_json ($home->child ('config.json')->slurp) };
+  my %pids = %{$manager->{pids}};
+  my $rule = {
+    Device => 'pH', Measurement => 'ph', Limit => 'Minimum', Responses => [
+      { Action => 'Dispense', Device => 'Pump', Value => 1, Delay => 60 }
+    ]
+  };
+
+  request ($admin, $token, 'save', $devices,
+    { Rules => [{ %{$rule}, Limit => 'Lowest' }] })->status_is (400)
+    ->json_is ('/warnings' => ["Rule 1: 'Lowest' is not a limit, ignored"]);
+  ok (!exists $file->()->{Rules}, 'nothing is saved');
+  request ($admin, $token, 'save', $devices, { Rules => [$rule] })
+    ->status_is (200)->json_is ('' => {
+      settings => ['Rules'], added => [], changed => [], removed => []
+    }, 'new rules restart no device');
+  is_deeply ($file->()->{Rules}, [$rule], 'config.json has the rules');
+  is_deeply ([$manager->rules], [$rule], 'which apply at once');
+  is_deeply ($manager->{pids}, \%pids, 'with the same processes');
+
+  # A device can go only with the rules that name it.
+  my %others = %{$devices};
+  delete $others{pH};
+  request ($admin, $token, 'check', \%others)
+    ->json_is ('/warnings' => ["Rule 1: no device 'pH', ignored"]);
+  request ($admin, $token, 'check', \%others, { Rules => undef })
+    ->json_is ('' => {
+      warnings => [], settings => ['Rules'],
+      added => [], changed => [], removed => ['pH']
+    }, 'the rules sent are checked, not those in config.json');
+
+  request ($admin, $token, 'save', $devices, { Rules => undef })
+    ->status_is (200)->json_is ('/settings' => ['Rules']);
+  ok (!exists $file->()->{Rules}, 'null takes them out of config.json');
+  is_deeply ([$manager->rules], [], 'so there are none');
 };
 
 subtest 'the data folder' => sub {

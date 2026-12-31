@@ -40,7 +40,8 @@ warnings the loader gave, without their line ends, and the devices that it
 would add, change, and remove, by name. A change to any of a device's
 settings changes the device, and would restart its process. So does a new
 time zone or data folder, which may be given after the devices, in that order,
-as each process has its own copy of them.
+as each process has its own copy of them. After those, the C<Rules> section to
+check with the devices may be given, in place of the one in config.json.
 
   my $check = $manager->checkDevices ($devices);
   die join "\n", @{$check->{warnings}} if (@{$check->{warnings}});
@@ -1222,11 +1223,12 @@ sub start {
 
 sub checkDevices {
   my $self = shift;
-  my ($devices, $timeZone, $dataFolder) = @_;
+  my ($devices, $timeZone, $dataFolder, $rules) = @_;
+  $rules //= $self->{settings}->section ('Rules');
   my @warnings;
   my $config = do {
     local $SIG{__WARN__} = sub { push @warnings, $_[0] =~ s/\n\z//r };
-    $self->$_loadConfig ($devices, $self->{settings}->section ('Rules'));
+    $self->$_loadConfig ($devices, $rules);
   };
   return {
     warnings => \@warnings,

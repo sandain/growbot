@@ -14,9 +14,9 @@ Controller for the configuration page, for the admin role, which changes the
 settings and devices in config.json. The page's script sends the other
 requests, with the devices as JSON in the C<devices> field, and the settings
 it changes as JSON in the C<settings> field: C<AppName>, C<AdminEmail>,
-C<TimeZone>, C<DataFolder>, C<Listen>, C<RequireHTTPS>, and
-C<TrustedProxies>, each null to take it out of config.json. Each request is
-answered in JSON:
+C<TimeZone>, C<DataFolder>, C<Listen>, C<RequireHTTPS>, C<TrustedProxies>, and
+C<Rules>, each null to take it out of config.json. Each request is answered in
+JSON:
 the result, or C<{ error }>. Each returns 403 Forbidden if the request has no
 valid form token, in the C<X-CSRF-Token> header or the C<csrf_token> field,
 and 400 Bad Request if the devices or the settings aren't a JSON object, or
@@ -117,6 +117,7 @@ use DateTime::TimeZone;
 # The settings that aren't about the devices which the page changes.
 my @SETTINGS = qw (
   AppName AdminEmail TimeZone DataFolder Listen RequireHTTPS TrustedProxies
+  Rules
 );
 
 # Private methods. Defined below.
@@ -249,9 +250,12 @@ $_check = sub {
     my $refused = $cfg->checkMove ($cfg->dataFolder, $dataFolder);
     push @settingWarnings, $refused if (defined $refused);
   }
-  # New ones restart every device, if they can be used.
+  # The rules name devices, so they are checked with them. Null is no rules.
+  my $rules = exists $settings->{Rules} ? $settings->{Rules} // [] : undef;
+  # A new time zone or data folder restarts every device, if it can be used.
   my $check = $self->app->device_manager->checkDevices (
-    $devices, @settingWarnings ? () : ($timeZone, $dataFolder)
+    $devices, @settingWarnings ? (undef, undef) : ($timeZone, $dataFolder),
+    $rules
   );
   my @deviceWarnings = @{$check->{warnings}};
   # A setting changes if what is sent isn't what config.json has; null and
