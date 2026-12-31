@@ -109,6 +109,7 @@ has 'calibrations' => sub { {} };
 # Private methods. Defined below.
 my $_registerHelpers;
 my $_registerRoutes;
+my $_controlLog;
 my $_parseReading;
 my $_epoch;
 
@@ -336,25 +337,11 @@ $_registerHelpers = sub {
   });
 
   # Helper: control_log
-  # Record a control action, such as a login, with the given user and result:
-  # in control.log in the data folder, as the time, the client's address, the
-  # user, the action, and the result, separated by tabs, and in the log.
+  # Record a control action, such as a login, with the given user and result,
+  # and the client's address.
   $self->helper ('control_log' => sub {
     my ($c, $user, $action, $result) = @_;
-    my @fields = (
-      DateTime->now (time_zone => $cfg->timeZone)->rfc3339,
-      $c->tx->remote_address, $user, $action, $result
-    );
-    # A tab or a line break would break the line into the wrong fields.
-    s/[\t\r\n]+/ /g foreach (@fields = map { $_ // '' } @fields);
-    $c->app->log->info (sprintf '%s %s %s: %s', @fields[1 .. 4]);
-    my $file = path ($cfg->dataFolder)->make_path->child ('control.log');
-    open my $fh, '>>:encoding(UTF-8)', "$file" or do {
-      $c->app->log->warn ("Unable to write $file: $!");
-      return;
-    };
-    print $fh join ("\t", @fields), "\n";
-    close $fh;
+    $c->app->$_controlLog ($c->tx->remote_address, $user, $action, $result);
   });
 
   # Helper: acting_user
@@ -725,6 +712,31 @@ $_registerRoutes = sub {
       [format => ['json']]
     )->to ("Configure#$request", format => 'json');
   }
+};
+
+# Record a control action in control.log in the data folder, as the time, the
+# client's address, the user, the action, and the result, separated by tabs,
+# and in the log. An action that came from no client, such as a rule's, has
+# no address.
+$_controlLog = sub {
+  my $self = shift;
+  my ($address, $user, $action, $result) = @_;
+  my $cfg = $self->settings;
+  my @fields = (
+    DateTime->now (time_zone => $cfg->timeZone)->rfc3339,
+    $address, $user, $action, $result
+  );
+  # A tab or a line break would break the line into the wrong fields.
+  s/[\t\r\n]+/ /g foreach (@fields = map { $_ // '' } @fields);
+  $self->log->info (join (' ', grep { length } @fields[1 .. 3]) .
+    ": $fields[4]");
+  my $file = path ($cfg->dataFolder)->make_path->child ('control.log');
+  open my $fh, '>>:encoding(UTF-8)', "$file" or do {
+    $self->log->warn ("Unable to write $file: $!");
+    return;
+  };
+  print $fh join ("\t", @fields), "\n";
+  close $fh;
 };
 
 # Split a line of a data file, "time TAB value TAB unit", into a reading.
