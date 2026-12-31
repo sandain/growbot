@@ -42,12 +42,14 @@ also dose, or email the administrator, when a reading passes a limit.
       the pump's state, its calibration, and what it has dosed in the last 24
       hours.
     - A configuration page for admins, which changes GrowBot's name, the
-      administrator's email, and the devices in `config.json`: it adds and
-      removes devices, and sets each one's type, name, options, measurement
+      administrator's email, whether logging in needs HTTPS, the trusted
+      proxies, and the devices in `config.json`: it adds and removes
+      devices, and sets each one's type, name, options, measurement
       settings, dashboard, limits, and flow meter (see
       [Flow meters](#flow-meters)). Saving checks the settings and devices as
       GrowBot does when it starts, and saves nothing if anything would be
-      ignored. A new name or email applies at once. Saving restarts the
+      ignored. The settings apply at once, and saving asks first if they
+      would log the admin out. Saving restarts the
       devices that changed, and starts and stops the others that
       were added or removed, without restarting GrowBot. It refuses to stop a
       pump with a dose running or paused, or a device being calibrated. The

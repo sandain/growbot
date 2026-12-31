@@ -26,9 +26,13 @@
   const warningList = document.getElementById('config-warnings');
   const savedLine = document.getElementById('config-saved');
 
-  // The settings that aren't about the devices, in order, and their text.
+  // The settings that aren't about the devices, in order, their text, and
+  // what they are: text, yes or no, or a list.
   const SETTINGS = [
-    ['AppName', 'Name'], ['AdminEmail', 'Administrator\'s email']
+    ['AppName', 'Name', 'text'],
+    ['AdminEmail', 'Administrator\'s email', 'text'],
+    ['RequireHTTPS', 'Require HTTPS', 'yesno'],
+    ['TrustedProxies', 'Trusted proxies', 'list']
   ];
 
   // The words of the drivers' options, and their text.
@@ -106,41 +110,98 @@
   function drawSettings() {
     const body = element('div', { className: 'card-body' },
       element('h2', { className: 'h4', textContent: 'General' }));
-    SETTINGS.forEach(function ([word, text]) {
+    SETTINGS.forEach(function ([word, text, kind]) {
       const value = savedSettings[word];
-      const field = input('form-control d-inline-block w-auto config-general',
-        value === null ? undefined : value, defaults[word]);
+      const field = kind === 'yesno' ? yesNoField(word, value)
+        : input('form-control d-inline-block w-auto config-general',
+          value === null ? undefined
+            : Array.isArray(value) ? value.join(', ') : value,
+          defaults[word] === undefined ? undefined
+            : settingValue(word, defaults[word]));
       field.dataset.setting = word;
+      field.drawn = field.value;
       body.append(element('label', { className: 'me-2 mb-2' }, text + ' ',
         field));
     });
     general.replaceChildren(element('div', { className: 'card mb-3' }, body));
   }
 
-  // The settings in the form: each as typed, or null if its field is empty,
-  // which takes it out of config.json.
+  // A choice of yes, no, or the default. A value that is none of them is
+  // kept unless one is chosen, and the check says what is wrong with it.
+  function yesNoField(word, value) {
+    const field = element('select', {
+      className: 'form-select d-inline-block w-auto config-general'
+    });
+    const options = [
+      ['', 'Default (' + settingValue(word, defaults[word]) + ')'],
+      ['true', 'Yes'], ['false', 'No']
+    ];
+    if (value !== null && typeof value !== 'boolean') {
+      options.push(['other', String(value) + ' (not supported)']);
+    }
+    options.forEach(function ([name, text]) {
+      field.append(element('option', { value: name, textContent: text }));
+    });
+    field.value = value === null ? ''
+      : typeof value === 'boolean' ? String(value) : 'other';
+    return field;
+  }
+
+  // The settings in the form, each null if its field is empty, which takes
+  // it out of config.json. One that wasn't changed is as config.json has it,
+  // so that a single address isn't saved as a list of one.
   function settings() {
     const result = {};
     general.querySelectorAll('.config-general').forEach(function (field) {
+      const word = field.dataset.setting;
+      const kind = setting(word)[2];
       const text = field.value.trim();
-      result[field.dataset.setting] = text === '' ? null : text;
+      if (field.value === field.drawn) {
+        result[word] = savedSettings[word];
+      }
+      else if (text === '') {
+        result[word] = null;
+      }
+      else if (kind === 'yesno') {
+        result[word] = text === 'true';
+      }
+      else if (kind === 'list') {
+        result[word] = text.split(/[\s,]+/).filter(Boolean);
+      }
+      else {
+        result[word] = text;
+      }
     });
     return result;
   }
 
+  // The entry of a setting in SETTINGS.
+  function setting(word) {
+    return SETTINGS.find(function ([w]) { return w === word; });
+  }
+
   // The text of a setting.
   function settingText(word) {
-    return SETTINGS.find(function ([w]) { return w === word; })[1];
+    return setting(word)[1];
+  }
+
+  // The text of a setting's value.
+  function settingValue(word, value) {
+    if (setting(word)[2] === 'yesno') {
+      return value ? 'yes' : 'no';
+    }
+    const text = Array.isArray(value) ? value.join(', ') : value;
+    return text === undefined || text === '' ? 'none' : String(text);
   }
 
   // What saving does to each of the settings given.
   function settingChanges(words, sent) {
     return words.map(function (word) {
       if (sent[word] !== null) {
-        return settingText(word) + ' to ' + sent[word];
+        return settingText(word) + ' to ' + settingValue(word, sent[word]);
       }
-      return settingText(word) + (defaults[word] === undefined ? ' to none'
-        : ' to ' + defaults[word] + ', the default');
+      return settingText(word) + ' to ' + settingValue(word, defaults[word]) +
+        (defaults[word] === undefined ? '' : ', the default');
     });
   }
 
@@ -570,8 +631,9 @@
       const set = settingChanges(check.settings, sentSettings);
       const effect =
         changes(check, ['starts', 'restarts', 'stops and removes']);
-      if (!window.confirm((set.length ? 'Saving sets ' + set.join('; ') + '. '
-          : '') + (effect ? 'Saving ' + effect + '.'
+      if (!window.confirm((check.logout ? check.logout + '. ' : '') +
+          (set.length ? 'Saving sets ' + set.join('; ') + '. ' : '') +
+          (effect ? 'Saving ' + effect + '.'
           : 'Saving starts, restarts, and stops no device.') + ' Save?')) {
         return;
       }
@@ -582,7 +644,8 @@
       const did = changes(done, ['started', 'restarted', 'stopped']);
       savedLine.textContent = 'Saved.' + (done.settings.length
         ? ' It set ' + done.settings.map(settingText).join(', ') + '.' : '') +
-        (did ? ' It ' + did + '.' : '');
+        (did ? ' It ' + did + '.' : '') +
+        (check.logout ? ' You are now logged out.' : '');
     }
     catch (error) {
       showProblems(error, error.answer && error.answer.warnings);

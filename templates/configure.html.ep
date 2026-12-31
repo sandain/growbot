@@ -8,7 +8,7 @@
     % # requests, with the form token.
     <div id="config" data-token="<%= csrf_token %>">
       <noscript><p class="text-danger">The configuration page needs JavaScript.</p></noscript>
-      <p>The settings and devices in config.json. An empty field takes the default shown in it. Saving checks the settings and devices first, and saves nothing if anything would be ignored. A new name or administrator's email applies at once. Saving restarts each device that was changed, starts each that was added, and stops each that was removed; it refuses if one of those is dosing or being calibrated. The previous config.json is kept as config.json.bak. config.json is written with its keys sorted, so any other layout it had is lost.</p>
+      <p>The settings and devices in config.json. An empty field takes the default shown in it. Trusted proxies are addresses or networks, separated by commas. Saving checks the settings and devices first, and saves nothing if anything would be ignored. The general settings apply at once; if they would log you out, saving asks first. Saving restarts each device that was changed, starts each that was added, and stops each that was removed; it refuses if one of those is dosing or being calibrated. The previous config.json is kept as config.json.bak. config.json is written with its keys sorted, so any other layout it had is lost.</p>
       <div id="config-general"></div>
       <div id="config-devices"></div>
       <div class="mb-3">
