@@ -157,6 +157,27 @@ sub readings {
   }
 }
 
+subtest 'the states' => sub {
+  my @states = $t->app->rules->states;
+  is_deeply ([map { $_->{rule} } @states], [
+    'pH ph below WarningMinimum 5.80',
+    'Tank temperature above ErrorMaximum 86.0 °F',
+    'Sump ph below ErrorMinimum 5.50',
+    'Room temperature above ErrorMaximum 86.0 °F',
+    'Pond ph below ErrorMinimum 5.50'
+  ], 'one for each rule, in order');
+  my %state = (
+    rule => 'Room temperature above ErrorMaximum 86.0 °F', past => undef,
+    held => undef, responses => [
+      { response => 'email to the admin', delay => 600, ran => undef }
+    ]
+  );
+  is_deeply ($states[3], \%state, 'before any reading');
+  readings ('Room', 'temperature', '°C', [-60, 20]);
+  is_deeply (($t->app->rules->states)[3], { %state, past => 0 },
+    'after a reading inside the limit');
+};
+
 subtest 'the delay' => sub {
   unlink $data->child ('control.log');
   my $rule = "rules\trule\tpH ph below WarningMinimum 5.80";
@@ -294,6 +315,14 @@ subtest 'held at the dose limit' => sub {
   unlink $fail;
   readings ('Pond', 'ph', '', [30, 5.4, 3], [60, 5.3, 1]);
   is ($manager->dosed ('Limited'), 4, 'nothing is dosed while it is held');
+  is_deeply (($t->app->rules->states)[4], {
+    rule => 'Pond ph below ErrorMinimum 5.50', past => 1,
+    held => 'Dispense 2 mL from Limited',
+    responses => [map { {
+      response => 'Dispense 2 mL from Limited', delay => 0,
+      ran => 1798632000 + 60
+    } } 1 .. 2]
+  }, 'its state has the dose that holds it');
   $t->app->settings->{data}{Devices}{Limited}{Limits}{Day} = 12;
   $manager->reload;
   wait_until (15, sub { $manager->running ('Limited') });

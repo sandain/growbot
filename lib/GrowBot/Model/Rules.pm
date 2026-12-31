@@ -61,6 +61,18 @@ with, and optionally C<log>, code to call with each line to log. Returns a new
 GrowBot::Model::Rules, which evaluates the rules on the device manager's
 measurement events from then on.
 
+=item C<states>
+
+Returns the rules, in the order of config.json, each a hash reference with:
+
+  rule       the rule in words, as in the log
+  past       1 if the last reading was past the limit, 0 if it was inside it,
+             or undef if there was no reading yet
+  held       the dose that holds the rule, in words, or undef
+  responses  an array reference of its responses, each with response, the
+             response in words; delay, in seconds; and ran, the time it last
+             ran, in epoch seconds, or undef
+
 =back
 
 =head1 FEEDBACK
@@ -150,6 +162,26 @@ sub new {
     $self->$_measurement ($device, $reading);
   });
   return $self;
+}
+
+sub states {
+  my $self = shift;
+  return map {
+    my $rule = $_;
+    my $state = $self->{state}{encode_json ($rule)} // {};
+    my $responses = $rule->{Responses};
+    {
+      rule      => $self->$_describe ($rule),
+      past      => $state->{past},
+      held      => $state->{held} &&
+        $self->$_describeResponse ($state->{held}),
+      responses => [map { {
+        response => $self->$_describeResponse ($responses->[$_]),
+        delay    => $responses->[$_]{Delay},
+        ran      => $state->{ran}{$_}
+      } } 0 .. $#{$responses}]
+    }
+  } $self->{manager}->rules;
 }
 
 ## Private methods.
