@@ -327,13 +327,10 @@ but doesn't act on them yet.
   `WarningMaximum`, `ErrorMinimum`, or `ErrorMaximum`. Its value comes from
   the measurement's settings. A rule on a minimum fires below it, and one on
   a maximum above it.
-* `Hysteresis` (optional): how far back past the limit the reading must
-  return, in the display unit, before the rule can fire again.
-* `MinimumInterval` (optional): the shortest time between two firings, in
-  seconds.
 * `Responses`: what to do. `EmailAdmin` emails `AdminEmail`. `Dispense`
-  doses `Value` mL from the pump `Device`. `Delay` (optional) is how long, in
-  seconds, the reading must stay past the limit before the response runs.
+  doses `Value` mL from the pump `Device`. `Delay` is how long, in seconds,
+  after a response runs before it may run again; 0 lets it run at every
+  reading past the limit.
 
 A rule or response that can't be used, such as one naming a device that
 isn't configured, gives a warning when GrowBot starts, and is left out.

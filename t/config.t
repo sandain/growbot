@@ -509,15 +509,17 @@ subtest 'rules' => sub {
   my @cases = (
     [ 'a rule', [ $rule->() ], [ $rule->() ], [] ],
     [ 'every setting',
-      [ $rule->(Hysteresis => 0.1, MinimumInterval => 600,
-        Responses => [ $email, $dose ]) ],
-      [ $rule->(Hysteresis => 0.1, MinimumInterval => 600,
-        Responses => [ $email, $dose ]) ],
+      [ $rule->(Responses => [ $email, $dose ]) ],
+      [ $rule->(Responses => [ $email, $dose ]) ],
+      [] ],
+    [ 'a delay of 0',
+      [ $rule->(Responses => [ { %{$email}, Delay => 0 } ]) ],
+      [ $rule->(Responses => [ { %{$email}, Delay => 0 } ]) ],
       [] ],
     [ 'a response without a delay',
-      [ $rule->(Responses => [ { Action => 'EmailAdmin' } ]) ],
-      [ $rule->(Responses => [ { Action => 'EmailAdmin' } ]) ],
-      [] ],
+      [ $rule->(Responses => [ { Action => 'EmailAdmin' }, $email ]) ],
+      [ $rule->() ],
+      [ "Rule 1 response 1: Delay is not a number of 0 or more, ignored\n" ] ],
     [ 'a rule on the range of the plot',
       [ $rule->(Device => 'Air', Measurement => 'humidity', Limit => 'Maximum') ],
       [ $rule->(Device => 'Air', Measurement => 'humidity', Limit => 'Maximum') ],
@@ -546,11 +548,6 @@ subtest 'rules' => sub {
       [ $rule->(Limit => 'ErrorMinimum') ],
       [],
       [ "Rule 1: Tank ph has no ErrorMinimum, ignored\n" ] ],
-    [ 'a bad hysteresis and interval',
-      [ $rule->(Hysteresis => -1, MinimumInterval => 'often') ],
-      [ $rule->() ],
-      [ "Rule 1: Hysteresis is not a number of 0 or more, ignored\n",
-        "Rule 1: MinimumInterval is not a number of 0 or more, ignored\n" ] ],
     [ 'no responses',
       [ $rule->(Responses => []), $rule->(Responses => $email) ],
       [],
@@ -658,7 +655,7 @@ subtest 'checking devices' => sub {
     },
     Rules => [ {
       Device => 'pH', Measurement => 'ph', Limit => 'Minimum',
-      Responses => [ { Action => 'EmailAdmin' } ]
+      Responses => [ { Action => 'EmailAdmin', Delay => 60 } ]
     } ]
   });
   my $check = $manager->checkDevices ({

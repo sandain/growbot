@@ -1081,11 +1081,11 @@ my %RULE_LIMITS = map { $_ => 1 } qw (
 
 # The settings of a rule.
 my %RULE_SETTINGS = map { $_ => 1 } qw (
-  Device Measurement Limit Hysteresis MinimumInterval Responses
+  Device Measurement Limit Responses
 );
 
-# The settings of each kind of response. Delay is the number of seconds the
-# reading must stay past the limit before the response runs.
+# The settings of each kind of response. Delay is the number of seconds
+# after a response runs before it may run again.
 my %RESPONSE_SETTINGS = (
   EmailAdmin => { map { $_ => 1 } qw (Action Delay) },
   Dispense   => { map { $_ => 1 } qw (Action Device Value Delay) }
@@ -2008,18 +2008,6 @@ $_loadRules = sub {
       next;
     }
     my %loaded = (Device => $device, Measurement => $type, Limit => $limit);
-    # The hysteresis is in the measurement's display unit; the shortest time
-    # between triggers is in seconds.
-    foreach my $key (qw (Hysteresis MinimumInterval)) {
-      next unless (defined $rule->{$key});
-      if (!ref $rule->{$key} && looks_like_number ($rule->{$key}) &&
-          $rule->{$key} >= 0) {
-        $loaded{$key} = $rule->{$key};
-      }
-      else {
-        warn "$what: $key is not a number of 0 or more, ignored\n";
-      }
-    }
     my @given = ref $rule->{Responses} eq 'ARRAY' ? @{$rule->{Responses}} : ();
     my @responses;
     foreach my $i (1 .. @given) {
@@ -2076,15 +2064,14 @@ $_loadResponse = sub {
     }
     $loaded{Value} = $value;
   }
-  # A response with a bad delay is dropped, rather than run without waiting.
-  if (defined $response->{Delay}) {
-    my $delay = $response->{Delay};
-    unless (!ref $delay && looks_like_number ($delay) && $delay >= 0) {
-      warn "$what: Delay is not a number of 0 or more, ignored\n";
-      return;
-    }
-    $loaded{Delay} = $delay;
+  my $delay = $response->{Delay};
+  unless (
+    defined $delay && !ref $delay && looks_like_number ($delay) && $delay >= 0
+  ) {
+    warn "$what: Delay is not a number of 0 or more, ignored\n";
+    return;
   }
+  $loaded{Delay} = $delay;
   return \%loaded;
 };
 
