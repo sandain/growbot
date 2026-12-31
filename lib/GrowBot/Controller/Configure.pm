@@ -290,6 +290,9 @@ $_apply = sub {
   my %defaults = $cfg->defaults;
   my $from = $cfg->dataFolder;
   my $to = $keys->{DataFolder} // $defaults{DataFolder};
+  # Copying the data to another drive can take longer than the web server
+  # keeps a quiet connection open, which would lose the answer.
+  $self->inactivity_timeout (0);
   $dm->close;
   my $moved;
   eval {
