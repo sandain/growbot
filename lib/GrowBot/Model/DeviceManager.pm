@@ -38,7 +38,9 @@ the loader that reads config.json, along with the rules in config.json,
 without applying it. Returns { warnings, added, changed, removed }: the
 warnings the loader gave, without their line ends, and the devices that it
 would add, change, and remove, by name. A change to any of a device's
-settings changes the device, and would restart its process.
+settings changes the device, and would restart its process. So does a new
+time zone, which may be given after the devices, as each process has its own
+copy of it.
 
   my $check = $manager->checkDevices ($devices);
   die join "\n", @{$check->{warnings}} if (@{$check->{warnings}});
@@ -1189,7 +1191,10 @@ sub new {
     calibratingUntil => 0,
     # Whether the device processes were started, so that a reload starts
     # them too.
-    started => 0
+    started => 0,
+    # The time zone the devices were loaded with, so that a reload can tell
+    # if it is new.
+    timeZone => $settings->timeZone
   }, $class;
   # Load the devices and rules.
   $self->{config} = $self->$_loadConfig (
@@ -1215,7 +1220,7 @@ sub start {
 
 sub checkDevices {
   my $self = shift;
-  my ($devices) = @_;
+  my ($devices, $timeZone) = @_;
   my @warnings;
   my $config = do {
     local $SIG{__WARN__} = sub { push @warnings, $_[0] =~ s/\n\z//r };
@@ -1223,7 +1228,9 @@ sub checkDevices {
   };
   return {
     warnings => \@warnings,
-    %{$self->$_changes ($self->{config}{Devices}, $config->{Devices})}
+    %{$self->$_changes (
+      $self->{config}{Devices}, $config->{Devices}, $timeZone
+    )}
   };
 }
 
@@ -1233,7 +1240,9 @@ sub reload {
   $self->{config} = $self->$_loadConfig (
     $self->{settings}->section ('Devices'), $self->{settings}->section ('Rules')
   );
-  my $changes = $self->$_changes ($old, $self->{config}{Devices});
+  my $timeZone = $self->{settings}->timeZone;
+  my $changes = $self->$_changes ($old, $self->{config}{Devices}, $timeZone);
+  $self->{timeZone} = $timeZone;
   return $changes unless ($self->{started});
   $self->$_stopDevice ($_)
     foreach (@{$changes->{removed}}, @{$changes->{changed}});
@@ -2145,14 +2154,17 @@ $_loadResponse = sub {
 # Any change to a device's settings changes it, as its process has a copy.
 $_changes = sub {
   my $self = shift;
-  my ($old, $new) = @_;
+  my ($old, $new, $timeZone) = @_;
+  # A new time zone changes every device.
+  my $moved = defined $timeZone && $timeZone ne $self->{timeZone};
   my %changes = (added => [], changed => [], removed => []);
   foreach my $device (sort keys %{$old}) {
     if (!exists $new->{$device}) {
       push @{$changes{removed}}, $device;
     }
     # Mojo::JSON sorts the keys, so the same settings give the same text.
-    elsif (encode_json ($old->{$device}) ne encode_json ($new->{$device})) {
+    elsif ($moved ||
+        encode_json ($old->{$device}) ne encode_json ($new->{$device})) {
       push @{$changes{changed}}, $device;
     }
   }

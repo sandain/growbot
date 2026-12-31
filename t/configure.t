@@ -56,14 +56,17 @@ sub pump {
   return $fake;
 }
 Device::I2C->add (0x63, FakeEZO->new (model => 'PH', replies => {
-  'R' => '6.98'
+  'R' => '6.98', 'pHext,?' => '?pHext,0'
 }));
 Device::I2C->add (0x66, FakeEZO->new (model => 'RTD', replies => {
   'R' => '21.50'
 }));
 Device::I2C->add (0x67, pump ());
-# This pump can't say whether it is dispensing.
-Device::I2C->add (0x69, pump ('D,?' => [FakeEZO::ERROR, '']));
+# This pump can't say whether it is dispensing until the file answers exists.
+my $answers = $home->child ('answers');
+Device::I2C->add (0x69, pump ('D,?' => sub {
+  -e $answers ? '?D,0.00,0' : [FakeEZO::ERROR, '']
+}));
 
 # Spare has no device at its address, so it fails to start, and as it isn't
 # running, it can't be dosing.
@@ -196,12 +199,13 @@ subtest 'the page' => sub {
   is_deeply ($page->{devices}, $config->{Devices},
     'the devices as config.json has them');
   is_deeply ($page->{settings}, {
-    AppName => 'Test GrowBot', AdminEmail => undef,
+    AppName => 'Test GrowBot', AdminEmail => undef, TimeZone => 'UTC',
     RequireHTTPS => Mojo::JSON::false, TrustedProxies => undef
   }, 'the settings as config.json has them');
-  is_deeply ($page->{defaults},
-    { AppName => 'GrowBot', RequireHTTPS => 1, TrustedProxies => [] },
-    'and the defaults of those that have one');
+  is_deeply ($page->{defaults}, {
+    AppName => 'GrowBot', TimeZone => 'UTC', RequireHTTPS => 1,
+    TrustedProxies => []
+  }, 'and the defaults of those that have one');
   is_deeply ($page->{types}{EZO_PMP}{Options}, [qw (bus address)],
     "the words of a type's options");
   is_deeply ($page->{types}{CPU}{Options},
@@ -383,9 +387,9 @@ subtest 'the settings' => sub {
     'the same name, and no email as config.json has none, change nothing');
   request ($admin, $token, 'check', $devices, '[]')->status_is (400)
     ->json_is ('/error' => 'The settings are not a JSON object');
-  request ($admin, $token, 'check', $devices, { TimeZone => 'UTC' })
+  request ($admin, $token, 'check', $devices, { Devices => {} })
     ->status_is (400)
-    ->json_is ('/error' => "The page doesn't change the setting TimeZone");
+    ->json_is ('/error' => "The page doesn't change the setting Devices");
 
   request ($admin, $token, 'save', { %{$devices}, Pump => undef },
     { AdminEmail => 'nobody' })->status_is (400)->json_is ('/warnings' => [
@@ -418,7 +422,7 @@ subtest 'the settings' => sub {
   $admin->get_ok ('/configure');
   is_deeply (from_json ($admin->tx->res->dom->at ('#config-data')->text)
     ->{settings}, {
-      AppName => undef, AdminEmail => undef,
+      AppName => undef, AdminEmail => undef, TimeZone => 'UTC',
       RequireHTTPS => Mojo::JSON::false, TrustedProxies => undef
     }, 'the page has the saved settings');
 
@@ -492,6 +496,48 @@ subtest 'logging in needs HTTPS' => sub {
   $browser->();
   $admin->get_ok ('/configure')->status_is (200,
     'without needing HTTPS, the admin is logged in without the proxy');
+};
+
+subtest 'the time zone' => sub {
+  my $admin = login (client (), 'ana');
+  my $token = token ($admin);
+  my $devices = saved ();
+  my @all = qw (Mute Pump RTD pH);
+  my $denver = { TimeZone => 'America/Denver' };
+  my $zone = sub {
+    decode_json ($home->child ('config.json')->slurp)->{TimeZone};
+  };
+
+  request ($admin, $token, 'check', $devices, $denver)->status_is (200)
+    ->json_is ('' => {
+      warnings => [], settings => ['TimeZone'],
+      added => [], changed => \@all, removed => []
+    }, 'a new time zone restarts every device');
+  request ($admin, $token, 'check', $devices, { TimeZone => undef })
+    ->json_is ('/settings' => ['TimeZone'])
+    ->json_is ('/changed' => [], 'but not its default, if that is the same');
+  request ($admin, $token, 'check', $devices, { TimeZone => 'Mars/Base' })
+    ->json_is ('/warnings' => ['TimeZone is not a known time zone, ignored'])
+    ->json_is ('/changed' => [], 'nor one that is not known');
+
+  $t->app->calibrations->{pH} = { user => 'jason', until => time + 60 };
+  $answers->spew ('');
+  request ($admin, $token, 'save', $devices, $denver)->status_is (409)
+    ->json_is ('/error' => 'pH is being calibrated by jason');
+  is ($zone->(), 'UTC', 'nothing is saved while a device is busy');
+  delete $t->app->calibrations->{pH};
+
+  my %pids = %{$manager->{pids}};
+  request ($admin, $token, 'save', $devices, $denver)->status_is (200)
+    ->json_is ('/changed' => \@all);
+  is ($zone->(), 'America/Denver', 'config.json has the time zone');
+  untilReady (@all);
+  is_deeply ([grep { $manager->{pids}{$_} == $pids{$_} } @all], [],
+    'every device is restarted');
+  my $time;
+  $manager->once (measurement => sub { $time = $_[2]{time} });
+  $manager->command ('pH', 'Measure')->wait;
+  like ($time, qr/-0[67]:00\z/, 'and measures in the new time zone');
 };
 
 $manager->close;

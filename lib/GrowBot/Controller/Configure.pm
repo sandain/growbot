@@ -14,8 +14,8 @@ Controller for the configuration page, for the admin role, which changes the
 settings and devices in config.json. The page's script sends the other
 requests, with the devices as JSON in the C<devices> field, and the settings
 it changes as JSON in the C<settings> field: C<AppName>, C<AdminEmail>,
-C<RequireHTTPS>, and C<TrustedProxies>, each null to take it out of
-config.json. Each request is answered in JSON:
+C<TimeZone>, C<RequireHTTPS>, and C<TrustedProxies>, each null to take it
+out of config.json. Each request is answered in JSON:
 the result, or C<{ error }>. Each returns 403 Forbidden if the request has no
 valid form token, in the C<X-CSRF-Token> header or the C<csrf_token> field,
 and 400 Bad Request if the devices or the settings aren't a JSON object, or
@@ -47,7 +47,8 @@ proxies, it also returns why, in C<logout>, so that the page can ask first.
 Checks the settings and devices, saves them to config.json in one go,
 keeping the previous file as config.json.bak, and applies them: the settings
 at once, and the device manager restarts the devices that were changed,
-starts those that were added, and stops those that were removed. Returns the
+starts those that were added, and stops those that were removed. A new
+C<TimeZone> changes every device. Returns the
 C<settings> that changed, and the devices C<added>, C<changed>, and
 C<removed>. Refuses with 400 Bad
 Request, and C<warnings> as well as the error, if the check gives any
@@ -106,7 +107,9 @@ use Mojo::Promise;
 use Mojo::Util qw (network_contains);
 
 # The settings that aren't about the devices which the page changes.
-my @SETTINGS = qw (AppName AdminEmail RequireHTTPS TrustedProxies);
+my @SETTINGS = qw (
+  AppName AdminEmail TimeZone RequireHTTPS TrustedProxies
+);
 
 # Private methods. Defined below.
 my $_devices;
@@ -229,7 +232,14 @@ $_check = sub {
   my ($settings, $devices) = @_;
   my $cfg = $self->app->settings;
   my @settingWarnings = $cfg->checkSettings ($settings);
-  my $check = $self->app->device_manager->checkDevices ($devices);
+  # A new time zone restarts every device, if it can be used.
+  my $timeZone;
+  if (exists $settings->{TimeZone} && !@settingWarnings) {
+    my %defaults = $cfg->defaults;
+    $timeZone = $settings->{TimeZone} // $defaults{TimeZone};
+  }
+  my $check =
+    $self->app->device_manager->checkDevices ($devices, $timeZone);
   my @deviceWarnings = @{$check->{warnings}};
   # A setting changes if what is sent isn't what config.json has; null and
   # a setting config.json doesn't have are the same.

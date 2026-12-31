@@ -119,6 +119,12 @@ subtest 'reloading' => sub {
   is_deeply ([sort $idle->devices], [qw (Added Changed Same)],
     'the new devices');
   is_deeply ($idle->{pids}, {}, 'and no processes, as none were started');
+  $settings->save ({ TimeZone => 'America/Denver' });
+  is_deeply ($idle->reload, {
+    added => [], changed => [qw (Added Changed Same)], removed => []
+  }, 'a new time zone changes every device');
+  is_deeply ($idle->reload, { added => [], changed => [], removed => [] },
+    'once');
 
   $settings = $start->();
   my $manager = GrowBot::Model::DeviceManager->new ($settings);
