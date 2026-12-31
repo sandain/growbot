@@ -206,6 +206,8 @@ subtest 'the page' => sub {
     AppName => 'GrowBot', TimeZone => 'UTC', RequireHTTPS => 1,
     TrustedProxies => []
   }, 'and the defaults of those that have one');
+  is_deeply ([grep { /\A(?:UTC|America\/Denver)\z/ } @{$page->{timeZones}}],
+    ['America/Denver', 'UTC'], 'the names of the time zones');
   is_deeply ($page->{types}{EZO_PMP}{Options}, [qw (bus address)],
     "the words of a type's options");
   is_deeply ($page->{types}{CPU}{Options},

@@ -105,6 +105,7 @@ use Mojo::Base 'Mojolicious::Controller';
 use Mojo::JSON qw (encode_json from_json);
 use Mojo::Promise;
 use Mojo::Util qw (network_contains);
+use DateTime::TimeZone;
 
 # The settings that aren't about the devices which the page changes.
 my @SETTINGS = qw (
@@ -129,7 +130,8 @@ sub show {
     general => { map { $_ => $cfg->section ($_) } @SETTINGS },
     defaults => {
       map { exists $defaults{$_} ? ($_ => $defaults{$_}) : () } @SETTINGS
-    }
+    },
+    timeZones => [DateTime::TimeZone->all_names]
   );
 }
 

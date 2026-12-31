@@ -27,10 +27,11 @@
   const savedLine = document.getElementById('config-saved');
 
   // The settings that aren't about the devices, in order, their text, and
-  // what they are: text, yes or no, or a list.
+  // what they are: text, a time zone, yes or no, or a list.
   const SETTINGS = [
     ['AppName', 'Name', 'text'],
     ['AdminEmail', 'Administrator\'s email', 'text'],
+    ['TimeZone', 'Time zone', 'zone'],
     ['RequireHTTPS', 'Require HTTPS', 'yesno'],
     ['TrustedProxies', 'Trusted proxies', 'list']
   ];
@@ -112,7 +113,11 @@
       element('h2', { className: 'h4', textContent: 'General' }));
     SETTINGS.forEach(function ([word, text, kind]) {
       const value = savedSettings[word];
-      const field = kind === 'yesno' ? yesNoField(word, value)
+      const field = kind === 'yesno'
+        ? choiceField(word, value, [[true, 'Yes'], [false, 'No']],
+          ' (not supported)')
+        : kind === 'zone' ? choiceField(word, value,
+          data.timeZones.map(function (zone) { return [zone, zone]; }), '')
         : input('form-control d-inline-block w-auto config-general',
           value === null ? undefined
             : Array.isArray(value) ? value.join(', ') : value,
@@ -126,24 +131,25 @@
     general.replaceChildren(element('div', { className: 'card mb-3' }, body));
   }
 
-  // A choice of yes, no, or the default. A value that is none of them is
-  // kept unless one is chosen, and the check says what is wrong with it.
-  function yesNoField(word, value) {
+  // A choice of the default, or one of the values given with their text. A
+  // value that is none of them is shown, with the note, and kept unless one
+  // is chosen. If it can't be used, the check says so.
+  function choiceField(word, value, choices, note) {
     const field = element('select', {
       className: 'form-select d-inline-block w-auto config-general'
     });
-    const options = [
-      ['', 'Default (' + settingValue(word, defaults[word]) + ')'],
-      ['true', 'Yes'], ['false', 'No']
-    ];
-    if (value !== null && typeof value !== 'boolean') {
-      options.push(['other', String(value) + ' (not supported)']);
-    }
-    options.forEach(function ([name, text]) {
-      field.append(element('option', { value: name, textContent: text }));
+    const known = value === null || choices.some(function ([choice]) {
+      return choice === value;
     });
-    field.value = value === null ? ''
-      : typeof value === 'boolean' ? String(value) : 'other';
+    const options = [
+      ['', 'Default (' + settingValue(word, defaults[word]) + ')']
+    ].concat(known ? [] : [['other', String(value) + note]], choices);
+    options.forEach(function ([name, text]) {
+      field.append(element('option', {
+        value: String(name), textContent: text
+      }));
+    });
+    field.value = value === null ? '' : known ? String(value) : 'other';
     return field;
   }
 
