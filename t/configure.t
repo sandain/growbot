@@ -17,6 +17,7 @@ BEGIN {
 }
 
 use Device::I2C;
+use Cwd;
 use FakeEZO;
 use File::Temp qw (tempdir);
 use Mojo::File qw (path);
@@ -200,12 +201,14 @@ subtest 'the page' => sub {
     'the devices as config.json has them');
   is_deeply ($page->{settings}, {
     AppName => 'Test GrowBot', AdminEmail => undef, TimeZone => 'UTC',
-    Listen => undef, RequireHTTPS => Mojo::JSON::false,
+    DataFolder => "$data", Listen => undef,
+    RequireHTTPS => Mojo::JSON::false,
     TrustedProxies => undef
   }, 'the settings as config.json has them');
   is_deeply ($page->{defaults}, {
     AppName => 'GrowBot', TimeZone => 'UTC', RequireHTTPS => 1,
-    TrustedProxies => [], Listen => ['http://*:8080']
+    TrustedProxies => [], Listen => ['http://*:8080'],
+    DataFolder => getcwd . '/data'
   }, 'and the defaults of those that have one');
   is_deeply ([grep { /\A(?:UTC|America\/Denver)\z/ } @{$page->{timeZones}}],
     ['America/Denver', 'UTC'], 'the names of the time zones');
@@ -426,7 +429,8 @@ subtest 'the settings' => sub {
   is_deeply (from_json ($admin->tx->res->dom->at ('#config-data')->text)
     ->{settings}, {
       AppName => undef, AdminEmail => undef, TimeZone => 'UTC',
-      Listen => undef, RequireHTTPS => Mojo::JSON::false,
+      DataFolder => "$data", Listen => undef,
+      RequireHTTPS => Mojo::JSON::false,
       TrustedProxies => undef
     }, 'the page has the saved settings');
 
@@ -561,6 +565,73 @@ subtest 'the time zone' => sub {
   $manager->once (measurement => sub { $time = $_[2]{time} });
   $manager->command ('pH', 'Measure')->wait;
   like ($time, qr/-0[67]:00\z/, 'and measures in the new time zone');
+};
+
+subtest 'the data folder' => sub {
+  my $admin = login (client (), 'ana');
+  my $token = token ($admin);
+  my $devices = saved ();
+  my @all = qw (Mute Pump RTD pH);
+  my $new = $home->child ('moved');
+  my $folder = sub {
+    decode_json ($home->child ('config.json')->slurp)->{DataFolder};
+  };
+
+  request ($admin, $token, 'check', $devices, { DataFolder => "$new" })
+    ->status_is (200)->json_is ('' => {
+      warnings => [], settings => ['DataFolder'],
+      added => [], changed => \@all, removed => []
+    }, 'a new data folder restarts every device');
+  request ($admin, $token, 'check', $devices, { DataFolder => "$data" })
+    ->json_is ('' => {
+      warnings => [], settings => [], added => [], changed => [], removed => []
+    }, 'but not the same one, though it has files in it');
+  request ($admin, $token, 'save', $devices, { DataFolder => "$home" })
+    ->status_is (400)
+    ->json_is ('/warnings' => ["DataFolder $home has files in it"]);
+
+  $t->app->calibrations->{pH} = { user => 'jason', until => time + 60 };
+  request ($admin, $token, 'save', $devices, { DataFolder => "$new" })
+    ->status_is (409)
+    ->json_is ('/error' => 'pH is being calibrated by jason');
+  delete $t->app->calibrations->{pH};
+  ok (-e "$data/control.log" && !-e $new,
+    'nothing is moved if the folder is refused or a device is busy');
+
+  # A folder that can't be made, then a config.json that can't be written.
+  my $file = $home->child ('config.json');
+  request ($admin, $token, 'save', $devices, { DataFolder => "$file/data" })
+    ->status_is (500)
+    ->json_like ('/error' => qr/\AUnable to make the folder \Q$file\E/);
+  untilReady (@all);
+  $home->child ('config.json.tmp')->make_path;
+  request ($admin, $token, 'save', $devices, { DataFolder => "$new" })
+    ->status_is (500)
+    ->json_like ('/error' => qr/\AUnable to write \Q$file\E\.tmp: /);
+  $home->child ('config.json.tmp')->remove_tree;
+  is ($folder->(), "$data", 'config.json keeps the folder if either fails');
+  ok (-e "$data/control.log" && !-e $new, 'and the data is where it was');
+  untilReady (@all);
+  $manager->command ('pH', 'Measure')->wait;
+  is ($manager->currentReading ('pH', 'ph')->{value}, '6.98',
+    'and the devices run again');
+
+  my $log = $data->child ('control.log')->slurp;
+  request ($admin, $token, 'save', $devices, { DataFolder => "$new" })
+    ->status_is (200)->json_is ('' => {
+      settings => ['DataFolder'], added => [], changed => \@all, removed => []
+    }, 'what changed');
+  is ($folder->(), "$new", 'config.json has the new folder');
+  ok (!-e $data, 'the old folder is gone');
+  my $moved = $new->child ('control.log')->slurp;
+  is (substr ($moved, 0, length $log), $log, 'the control log is moved');
+  like ($moved, qr/Settings: saved: DataFolder\n/, 'and goes on there');
+  is ($manager->currentReading ('pH', 'ph')->{value}, '6.98',
+    'as is the latest reading');
+  untilReady (@all);
+  $new->child ('pH/ph.txt')->remove;
+  $manager->command ('pH', 'Measure')->wait;
+  ok (-s $new->child ('pH/ph.txt'), 'and the devices write there');
 };
 
 $manager->close;
