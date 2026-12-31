@@ -37,7 +37,8 @@
     ['DataFolder', 'Data folder', 'text'],
     ['Listen', 'Listening URLs', 'list'],
     ['RequireHTTPS', 'Require HTTPS', 'yesno'],
-    ['TrustedProxies', 'Trusted proxies', 'list']
+    ['TrustedProxies', 'Trusted proxies', 'list'],
+    ['AutomaticResponses', 'Automatic responses', 'yesno']
   ];
 
   // The words of the drivers' options, and their text.

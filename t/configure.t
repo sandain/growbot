@@ -204,12 +204,12 @@ subtest 'the page' => sub {
     AppName => 'Test GrowBot', AdminEmail => undef, TimeZone => 'UTC',
     DataFolder => "$data", Listen => undef,
     RequireHTTPS => Mojo::JSON::false,
-    TrustedProxies => undef, Rules => undef
+    TrustedProxies => undef, AutomaticResponses => undef, Rules => undef
   }, 'the settings as config.json has them');
   is_deeply ($page->{defaults}, {
     AppName => 'GrowBot', TimeZone => 'UTC', RequireHTTPS => 1,
     TrustedProxies => [], Listen => ['http://*:8080'],
-    DataFolder => getcwd . '/data'
+    DataFolder => getcwd . '/data', AutomaticResponses => 1
   }, 'and the defaults of those that have one');
   is_deeply ([grep { /\A(?:UTC|America\/Denver)\z/ } @{$page->{timeZones}}],
     ['America/Denver', 'UTC'], 'the names of the time zones');
@@ -432,7 +432,7 @@ subtest 'the settings' => sub {
       AppName => undef, AdminEmail => undef, TimeZone => 'UTC',
       DataFolder => "$data", Listen => undef,
       RequireHTTPS => Mojo::JSON::false,
-      TrustedProxies => undef, Rules => undef
+      TrustedProxies => undef, AutomaticResponses => undef, Rules => undef
     }, 'the page has the saved settings');
 
   is_deeply (control_log (), [
@@ -591,6 +591,13 @@ subtest 'the rules' => sub {
   is_deeply ($file->()->{Rules}, [$rule], 'config.json has the rules');
   is_deeply ([$manager->rules], [$rule], 'which apply at once');
   is_deeply ($manager->{pids}, \%pids, 'with the same processes');
+  request ($admin, $token, 'save', $devices,
+    { AutomaticResponses => Mojo::JSON::false })->status_is (200)
+    ->json_is ('' => {
+      settings => ['AutomaticResponses'],
+      added => [], changed => [], removed => []
+    }, 'turning off their responses restarts no device');
+  is ($t->app->settings->automaticResponses, 0, 'and applies at once');
 
   # A device can go only with the rules that name it.
   my %others = %{$devices};

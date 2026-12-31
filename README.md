@@ -44,7 +44,7 @@ also dose, or email the administrator, when a reading passes a limit.
     - A configuration page for admins, which changes GrowBot's name, the
       administrator's email, the time zone, the data folder, the URLs it
       listens on, whether logging in needs HTTPS, the trusted proxies, the
-      [rules](#rules), and the devices in
+      [rules](#rules) and whether they respond, and the devices in
       `config.json`: it adds and
       removes devices, and sets each one's type, name, options, measurement
       settings, dashboard, limits, and flow meter (see
@@ -368,7 +368,8 @@ would fit, such as when older doses pass out of the last 24 hours, the rule is
 no longer held, and its responses run as before.
 
 To stop every rule from dosing and emailing, set `"AutomaticResponses": false`
-in `config.json`, beside `Rules`. GrowBot still checks the readings and logs
+in `config.json`, beside `Rules`, or choose No for the automatic responses on
+the configuration page. GrowBot still checks the readings and logs
 those that pass a limit, and a pump can still be dosed from its page. Once it
 is `true` again, or left out, the responses run at the next reading past the
 limit, if their `Delay` has passed.
