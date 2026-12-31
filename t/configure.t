@@ -141,12 +141,15 @@ sub token {
   return $client->tx->res->dom->at ('#config')->attr ('data-token');
 }
 
-# Send one of the configuration page's requests, with the devices as JSON.
+# Send one of the configuration page's requests, with the devices, and any
+# settings, as JSON.
 sub request {
-  my ($client, $token, $request, $devices) = @_;
+  my ($client, $token, $request, $devices, $settings) = @_;
+  my %form = (devices => ref $devices ? encode_json ($devices) : $devices);
+  $form{settings} = ref $settings ? encode_json ($settings) : $settings
+    if (defined $settings);
   return $client->post_ok ("/configure/$request" =>
-    { 'X-CSRF-Token' => $token } =>
-    form => { devices => ref $devices ? encode_json ($devices) : $devices });
+    { 'X-CSRF-Token' => $token } => form => \%form);
 }
 
 # The lines of the control log, without the time and the address, nor the
@@ -224,7 +227,7 @@ subtest 'checking' => sub {
       "Device 'a.b': a name can't be empty, or have a dot, a slash, or a " .
       'control character, ignored'
     ],
-    added => [], changed => ['pH'], removed => []
+    settings => [], added => [], changed => ['pH'], removed => []
   }, 'the warnings and the changes');
   is_deeply (saved (), $config->{Devices}, 'nothing is saved');
   is ($manager->{config}{Devices}{pH}{Name}, 'pH', 'nor applied');
@@ -305,7 +308,7 @@ subtest 'saving' => sub {
   );
   request ($admin, $token, 'save', \%devices)->status_is (200)
     ->json_is ('' => {
-      added => ['RTD'], changed => ['pH'], removed => ['Spare']
+      settings => [], added => ['RTD'], changed => ['pH'], removed => ['Spare']
     }, 'what changed');
   is_deeply (saved (), \%devices,
     'config.json has the devices, with what the page does not show');
@@ -326,8 +329,9 @@ subtest 'saving' => sub {
     ->{devices}, \%devices, 'the page has the saved devices');
 
   request ($admin, $token, 'save', \%devices)->status_is (200)
-    ->json_is ('' => { added => [], changed => [], removed => [] },
-    'saving the same devices changes nothing');
+    ->json_is ('' => {
+      settings => [], added => [], changed => [], removed => []
+    }, 'saving the same devices changes nothing');
 
   # A folder that can't be written to.
   chmod 0555, "$home" or die $!;
@@ -349,6 +353,70 @@ subtest 'saving' => sub {
     "ana\tconfig\tDevices: saved: nothing changed",
     "ana\tconfig\tDevices: refused: Device Pump is not an object, ignored",
     "ana\tconfig\tDevices: Unable to write"
+  ], 'the control log');
+};
+
+subtest 'the settings' => sub {
+  my $admin = login (client (), 'ana');
+  my $token = token ($admin);
+  unlink $data->child ('control.log');
+  my %pids = %{$manager->{pids}};
+  my $devices = saved ();
+  my $file = sub { decode_json ($home->child ('config.json')->slurp) };
+
+  request ($admin, $token, 'check', $devices,
+    { AppName => 'Greenhouse', AdminEmail => 'admin@example.com' })
+    ->status_is (200)->json_is ('' => {
+      warnings => [], settings => [qw (AdminEmail AppName)],
+      added => [], changed => [], removed => []
+    }, 'the settings that would change');
+  request ($admin, $token, 'check', $devices,
+    { AppName => 'Test GrowBot', AdminEmail => undef })
+    ->status_is (200)->json_is ('/settings' => [],
+    'the same name, and no email as config.json has none, change nothing');
+  request ($admin, $token, 'check', $devices, '[]')->status_is (400)
+    ->json_is ('/error' => 'The settings are not a JSON object');
+  request ($admin, $token, 'check', $devices, { TimeZone => 'UTC' })
+    ->status_is (400)
+    ->json_is ('/error' => "The page doesn't change the setting TimeZone");
+
+  request ($admin, $token, 'save', { %{$devices}, Pump => undef },
+    { AdminEmail => 'nobody' })->status_is (400)->json_is ('/warnings' => [
+      'AdminEmail is not an email address, ignored',
+      'Device Pump is not an object, ignored'
+    ], 'the warnings about the settings first');
+  is ($file->()->{AdminEmail}, undef, 'nothing is saved');
+
+  request ($admin, $token, 'save', $devices,
+    { AppName => 'Greenhouse', AdminEmail => 'admin@example.com' })
+    ->status_is (200)->json_is ('' => {
+      settings => [qw (AdminEmail AppName)],
+      added => [], changed => [], removed => []
+    }, 'what changed');
+  is_deeply ([@{$file->()}{qw (AppName AdminEmail)}],
+    ['Greenhouse', 'admin@example.com'], 'config.json has the settings');
+  is ($t->app->settings->adminEmail, 'admin@example.com',
+    'which apply at once');
+  $admin->get_ok ('/')->header_is (Server => 'Greenhouse');
+  is_deeply ($manager->{pids}, \%pids, 'without restarting a device');
+
+  request ($admin, $token, 'save', $devices,
+    { AppName => undef, AdminEmail => undef })->status_is (200)
+    ->json_is ('/settings' => [qw (AdminEmail AppName)]);
+  my $saved = $file->();
+  ok (!exists $saved->{AppName} && !exists $saved->{AdminEmail},
+    'null takes a setting out of config.json');
+  is ($t->app->settings->name, 'GrowBot', 'so it has its default');
+  is ($t->app->settings->adminEmail, undef, 'or none');
+
+  is_deeply (control_log (), [
+    "ana\tconfig\tSettings: refused: AdminEmail is not an email address, " .
+      'ignored',
+    "ana\tconfig\tDevices: refused: Device Pump is not an object, ignored",
+    "ana\tconfig\tSettings: saved: AdminEmail, AppName",
+    "ana\tconfig\tDevices: saved: nothing changed",
+    "ana\tconfig\tSettings: saved: AdminEmail, AppName",
+    "ana\tconfig\tDevices: saved: nothing changed"
   ], 'the control log');
 };
 

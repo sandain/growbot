@@ -11,11 +11,14 @@ GrowBot::Controller::Configure
 =head1 DESCRIPTION
 
 Controller for the configuration page, for the admin role, which changes the
-devices in config.json. The page's script sends the other requests, with the
-devices as JSON in the C<devices> field, and each is answered in JSON: the
-result, or C<{ error }>. Each returns 403 Forbidden if the request has no
+settings and devices in config.json. The page's script sends the other
+requests, with the devices as JSON in the C<devices> field, and the settings
+it changes as JSON in the C<settings> field: C<AppName> and C<AdminEmail>,
+each null to take it out of config.json. Each request is answered in JSON:
+the result, or C<{ error }>. Each returns 403 Forbidden if the request has no
 valid form token, in the C<X-CSRF-Token> header or the C<csrf_token> field,
-and 400 Bad Request if the devices aren't a JSON object.
+and 400 Bad Request if the devices or the settings aren't a JSON object, or
+the settings have one the page doesn't change.
 
 Each save is written to the control log under C<config>, with what changed,
 or why it was refused.
@@ -30,17 +33,19 @@ Renders the configuration page.
 
 =item C<check>
 
-Checks the devices with the loader that reads config.json, without saving
-them, and returns C<warnings>, and the devices that saving would C<add>,
-C<change>, and C<remove>, as L<GrowBot::Model::DeviceManager>'s
-C<checkDevices> does.
+Checks the settings and devices as GrowBot does when it reads config.json,
+without saving them, and returns C<warnings>, the C<settings> that saving
+would change, and the devices that it would C<add>, C<change>, and
+C<remove>, as L<GrowBot::Model::DeviceManager>'s C<checkDevices> does.
 
 =item C<save>
 
-Checks the devices, saves them to config.json, keeping the previous file as
-config.json.bak, and applies them: the device manager restarts the devices
-that were changed, starts those that were added, and stops those that were
-removed. Returns C<added>, C<changed>, and C<removed>. Refuses with 400 Bad
+Checks the settings and devices, saves them to config.json in one go,
+keeping the previous file as config.json.bak, and applies them: the settings
+at once, and the device manager restarts the devices that were changed,
+starts those that were added, and stops those that were removed. Returns the
+C<settings> that changed, and the devices C<added>, C<changed>, and
+C<removed>. Refuses with 400 Bad
 Request, and C<warnings> as well as the error, if the check gives any
 warning, as something would be ignored. Refuses with 409 Conflict if a
 device that would be stopped is busy: a pump with a dose running or paused,
@@ -92,11 +97,16 @@ Email sandain@hotmail.com
 package GrowBot::Controller::Configure;
 
 use Mojo::Base 'Mojolicious::Controller';
-use Mojo::JSON qw (from_json);
+use Mojo::JSON qw (encode_json from_json);
 use Mojo::Promise;
+
+# The settings that aren't about the devices which the page changes.
+my @SETTINGS = qw (AppName AdminEmail);
 
 # Private methods. Defined below.
 my $_devices;
+my $_settings;
+my $_check;
 my $_busy;
 
 ## Public methods.
@@ -110,37 +120,47 @@ sub check {
   my $self = shift;
   return unless ($self->check_form_token ('config', 'Devices'));
   my $devices = $self->$_devices or return;
-  $self->render (json => $self->app->device_manager->checkDevices ($devices));
+  my $settings = $self->$_settings or return;
+  my ($check) = $self->$_check ($settings, $devices);
+  $self->render (json => $check);
 }
 
 sub save {
   my $self = shift;
   return unless ($self->check_form_token ('config', 'Devices'));
   my $devices = $self->$_devices or return;
+  my $settings = $self->$_settings or return;
   my $dm = $self->app->device_manager;
   my $user = $self->acting_user;
-  my $check = $dm->checkDevices ($devices);
-  my @warnings = @{$check->{warnings}};
-  if (@warnings) {
-    $self->control_log ($user, 'config',
-      'Devices: refused: ' . join ('; ', @warnings));
+  my ($check, $apart) = $self->$_check ($settings, $devices);
+  if (@{$check->{warnings}}) {
+    foreach my $what (qw (Settings Devices)) {
+      my @warnings = @{$apart->{$what}};
+      $self->control_log ($user, 'config',
+        "$what: refused: " . join ('; ', @warnings)) if (@warnings);
+    }
     return $self->render (status => 400, json => {
       error => 'The configuration has problems, so nothing was saved',
-      warnings => \@warnings
+      warnings => $check->{warnings}
     });
   }
+  my @changed = @{$check->{settings}};
   $self->render_later;
   $self->$_busy (@{$check->{removed}}, @{$check->{changed}})->then (sub {
     my @busy = @_;
     return Mojo::Promise->reject (join ('; ', @busy), 'busy') if (@busy);
-    $self->app->settings->save ({ Devices => $devices });
+    $self->app->settings->save ({
+      Devices => $devices, map { $_ => $settings->{$_} } @changed
+    });
     my $changes = $dm->reload;
+    $self->control_log ($user, 'config',
+      'Settings: saved: ' . join (', ', @changed)) if (@changed);
     my @done = map {
       @{$changes->{$_}} ? "$_ " . join (', ', @{$changes->{$_}}) : ()
     } qw (added changed removed);
     $self->control_log ($user, 'config',
       'Devices: saved: ' . (@done ? join ('; ', @done) : 'nothing changed'));
-    $self->render (json => $changes);
+    $self->render (json => { settings => \@changed, %{$changes} });
   })->catch (sub {
     my ($error, $why) = @_;
     $error =~ s/\n\z//;
@@ -163,6 +183,52 @@ $_devices = sub {
   return $devices if (ref $devices eq 'HASH');
   $self->json_error (400, 'The devices are not a JSON object');
   return;
+};
+
+# The settings sent in the request, from JSON: none if there is no settings
+# field. Answers 400, and returns nothing, if they aren't a JSON object, or
+# have one the page doesn't change.
+$_settings = sub {
+  my $self = shift;
+  my $json = $self->param ('settings');
+  return {} unless (defined $json);
+  my $settings = eval { from_json ($json) };
+  unless (ref $settings eq 'HASH') {
+    $self->json_error (400, 'The settings are not a JSON object');
+    return;
+  }
+  my %page = map { $_ => 1 } @SETTINGS;
+  foreach my $key (sort keys %{$settings}) {
+    next if ($page{$key});
+    $self->json_error (400, "The page doesn't change the setting $key");
+    return;
+  }
+  return $settings;
+};
+
+# Check the settings and devices sent, and return what checkDevices does,
+# with the settings that saving would change, and the warnings about the
+# settings first, then those about the devices; and the warnings apart, as
+# { Settings, Devices }.
+$_check = sub {
+  my $self = shift;
+  my ($settings, $devices) = @_;
+  my $cfg = $self->app->settings;
+  my @settingWarnings = $cfg->checkSettings ($settings);
+  my $check = $self->app->device_manager->checkDevices ($devices);
+  my @deviceWarnings = @{$check->{warnings}};
+  # A setting changes if what is sent isn't what config.json has; null and
+  # a setting config.json doesn't have are the same.
+  my @changed = grep {
+    encode_json ([$settings->{$_}]) ne encode_json ([$cfg->section ($_)])
+  } sort keys %{$settings};
+  return (
+    {
+      %{$check}, settings => \@changed,
+      warnings => [@settingWarnings, @deviceWarnings]
+    },
+    { Settings => \@settingWarnings, Devices => \@deviceWarnings }
+  );
 };
 
 # Find which of the given devices are busy, and return a promise of why each
