@@ -30,6 +30,8 @@ rule follows a limit that changes.
 
 C<Dispense> doses from the pump with the device manager's C<command>, so it
 is checked against the pump's limits, as a dose from the web is.
+C<EmailAdmin> emails C<AdminEmail>, by handing the message to
+F</usr/sbin/sendmail>, which a mail transfer agent provides.
 
 After a reload, a rule that didn't change keeps its state, and one that
 changed starts afresh.
@@ -98,12 +100,14 @@ use strict;
 use warnings;
 use utf8;
 use DateTime::Format::ISO8601;
+use Encode qw (encode);
 use Mojo::JSON qw (encode_json);
 use Scalar::Util qw (blessed looks_like_number);
 
 # Private methods. Defined below.
 my $_measurement;
 my $_respond;
+my $_email;
 my $_describe;
 my $_describeResponse;
 my $_formatValue;
@@ -122,6 +126,8 @@ sub new {
   my $self = bless {
     manager  => $manager,
     settings => $settings,
+    # The program that sends the emails.
+    sendmail => '/usr/sbin/sendmail',
     log      => $options{log} // sub { },
     # The state of each rule, by the rule in JSON, so that a reload keeps the
     # state of the rules it didn't change: whether the last reading was past
@@ -202,6 +208,51 @@ $_respond = sub {
       $self->$_log ($rule, "$what: " . ($error =~ s/\s+\z//r));
     });
   }
+  elsif ($response->{Action} eq 'EmailAdmin') {
+    my $description = $self->$_describe ($rule);
+    my $sent = eval {
+      $self->$_email ($description, sprintf "%s: read %s at %s.\n",
+        $description, $self->$_formatValue ($rule, $value), $time);
+      1;
+    };
+    $self->$_log ($rule, "$what: " . ($sent ? 'sent' : $@ =~ s/\s+\z//r));
+  }
+};
+
+# Email the administrator, with the given subject, after the name of this
+# GrowBot, and text. Dies if the email can't be handed to sendmail.
+$_email = sub {
+  my $self = shift;
+  my ($subject, $text) = @_;
+  my $settings = $self->{settings};
+  my $to = $settings->adminEmail;
+  die "There is no AdminEmail to send it to\n" unless (defined $to);
+  my $sendmail = $self->{sendmail};
+  # A long subject is folded onto more lines, with CRLF; sendmail takes the
+  # message with LF, as written here.
+  my $message = join "\n",
+    "To: $to",
+    'Subject: ' . (encode ('MIME-Header', $settings->name . ": $subject")
+      =~ s/\r\n/\n/gr),
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: 8bit',
+    '',
+    encode ('UTF-8', $text);
+  # A sendmail that stops early would otherwise end GrowBot with SIGPIPE.
+  local $SIG{PIPE} = 'IGNORE';
+  # -t takes the address from the header, and -oi keeps a line with only a
+  # dot from ending the message.
+  open my $mail, '|-', $sendmail, '-t', '-oi'
+    or die "Unable to run $sendmail: $!\n";
+  binmode $mail;
+  print $mail $message;
+  return if (close $mail);
+  # If the event loop is EV, it may reap sendmail first, and its status is
+  # lost.
+  return if ($!{ECHILD});
+  die "Unable to run $sendmail: $!\n" if ($!);
+  die sprintf "%s failed, with status %d\n", $sendmail, $? >> 8;
 };
 
 # A rule in words, such as "pH_1 ph below WarningMinimum 5.80".

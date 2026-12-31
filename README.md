@@ -8,7 +8,7 @@ controlled fans is planned.
 This project is in the early stages of development. The hardware drivers are
 mostly complete, and the web interface can show sensor data, dose from the
 pumps, calibrate the devices, and change their configuration. GrowBot can
-also dose when a reading passes a limit.
+also dose, or email the administrator, when a reading passes a limit.
 
 ## Current state
 * Drivers
@@ -53,8 +53,8 @@ also dose when a reading passes a limit.
       with its keys sorted, so any other layout it had is lost.
 * Rules
     - When a reading passes one of its measurement's limits, GrowBot doses
-      from a pump, within the pump's limits, as `config.json` says (see
-      [Rules](#rules)).
+      from a pump, within the pump's limits, or emails the administrator, as
+      `config.json` says (see [Rules](#rules)).
 * Unit conversion
     - `UnitConversion` converts between SI and US customary units. Each
       measurement is shown in its display unit, which can be chosen in
@@ -350,7 +350,10 @@ reading below 5.8 once 60 seconds have passed. A skipped reading changes
 nothing. A dose is checked against the pump's limits (see
 [Dose limits](#dose-limits)), as a dose from the web is.
 
-GrowBot doesn't send the `EmailAdmin` emails yet.
+`EmailAdmin` hands the email to `/usr/sbin/sendmail`, which a mail transfer
+agent, such as Postfix or `msmtp-mta`, provides. GrowBot has no mail settings
+of its own: the mail transfer agent sends the email. Without `AdminEmail` in
+`config.json`, or without a working `sendmail`, nothing is sent.
 
 Each reading that goes past a rule's limit or comes back inside it, and
 what each response did, is written to `control.log` (see

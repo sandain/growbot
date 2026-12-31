@@ -61,6 +61,7 @@ sub device {
 subtest 'defaults' => sub {
   my ($manager, @warnings) = manager ({});
   is (settings ($manager)->name, 'GrowBot', 'the name');
+  is (settings ($manager)->adminEmail, undef, 'no admin email');
   is (settings ($manager)->timeZone, 'UTC', 'the time zone');
   is (settings ($manager)->dataFolder, getcwd . '/data', 'the data folder');
   is_deeply ([settings ($manager)->listen], ['http://*:8080'], 'the listen address');
@@ -137,10 +138,26 @@ subtest 'settings' => sub {
   is (settings ($manager)->name, 'Greenhouse', 'the name');
   is (settings ($manager)->timeZone, 'America/Denver', 'the time zone');
   is (settings ($manager)->dataFolder, "$dir/data", 'the data folder');
-  is (settings ($manager)->{settings}{AdminEmail}, 'admin@example.com', 'the admin email');
+  is (settings ($manager)->adminEmail, 'admin@example.com', 'the admin email');
+
+  # AdminEmail: an address, or a warning and none.
+  my $refused = ["AdminEmail is not an email address, ignored\n"];
+  my @cases = (
+    [ 'no domain', 'admin', $refused ],
+    [ 'a second line', "admin\@example.com\nBcc: x\@example.com", $refused ],
+    [ 'a space', 'Admin <admin@example.com>', $refused ],
+    [ 'a control character', "admin\@example.com\x00", $refused ],
+    [ 'a list', ['admin@example.com'], $refused ]
+  );
+  foreach my $case (@cases) {
+    my ($name, $email, $warnings) = @{$case};
+    my ($manager, @warnings) = manager ({ AdminEmail => $email });
+    is (settings ($manager)->adminEmail, undef, "AdminEmail: $name");
+    is_deeply (\@warnings, $warnings, "AdminEmail: $name: the warnings");
+  }
 
   # Listen: the URLs given, or a warning and the default.
-  my @cases = (
+  @cases = (
     [ 'one URL', 'http://*:3000', ['http://*:3000'], [] ],
     [ 'a list of URLs', ['http://*:80', 'https://*:443'],
       ['http://*:80', 'https://*:443'], [] ],
@@ -159,7 +176,7 @@ subtest 'settings' => sub {
   }
 
   # TrustedProxies: the addresses given, or a warning and none.
-  my $refused = ["TrustedProxies is not an address or a list of addresses, ignored\n"];
+  $refused = ["TrustedProxies is not an address or a list of addresses, ignored\n"];
   @cases = (
     [ 'one address', '192.168.1.10', ['192.168.1.10'], [] ],
     [ 'a list', ['192.168.1.10', '10.0.0.0/8', '::1', 'fd00::/8'],

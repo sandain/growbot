@@ -34,6 +34,11 @@ settings. Dies if the file can't be read, or isn't JSON in UTF-8.
 
 Returns the name of this GrowBot, from C<AppName>. GrowBot by default.
 
+=item C<adminEmail>
+
+Returns the email address of the administrator, from C<AdminEmail>, which the
+rules email. None by default.
+
 =item C<timeZone>
 
 Returns the time zone of the readings and logs, from C<TimeZone>. UTC by
@@ -164,6 +169,11 @@ sub name {
   return $self->{settings}{AppName};
 }
 
+sub adminEmail {
+  my $self = shift;
+  return $self->{settings}{AdminEmail};
+}
+
 sub timeZone {
   my $self = shift;
   return $self->{settings}{TimeZone};
@@ -233,7 +243,17 @@ $_load = sub {
   $fh->close;
   # Copy values from the provided configuration.
   $config->{AppName} = $c->{AppName} if (defined $c->{AppName});
-  $config->{AdminEmail} = $c->{AdminEmail} if (defined $c->{AdminEmail});
+  # The address goes in an email's header, where a line break would start
+  # another header.
+  if (defined $c->{AdminEmail}) {
+    my $address = qr/[^\s\@\x00-\x1f\x7f]+/;
+    if (!ref $c->{AdminEmail} && $c->{AdminEmail} =~ /\A$address\@$address\z/) {
+      $config->{AdminEmail} = $c->{AdminEmail};
+    }
+    else {
+      warn "AdminEmail is not an email address, ignored\n";
+    }
+  }
   $config->{TimeZone} = $c->{TimeZone} if (defined $c->{TimeZone});
   $config->{DataFolder} = $c->{DataFolder} if (defined $c->{DataFolder});
   # Where the web server listens: one URL, or a list of them.

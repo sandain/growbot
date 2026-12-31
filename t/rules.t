@@ -36,6 +36,7 @@ my $failing = { 'R' => [FakeEZO::ERROR, ''] };
 Device::I2C->add (0x63, FakeEZO->new (model => 'PH', replies => $failing));
 Device::I2C->add (0x65, FakeEZO->new (model => 'PH', replies => $failing));
 Device::I2C->add (0x66, FakeEZO->new (model => 'RTD', replies => $failing));
+Device::I2C->add (0x6A, FakeEZO->new (model => 'RTD', replies => $failing));
 Device::I2C->add (0x67, FakeEZO->new (model => 'PMP', replies => {
   'O,?' => '?O,V,TV,ATV', 'R' => '0.00,0.00,0.00'
 }));
@@ -53,6 +54,8 @@ $home->child ('config.json')->spew (encode_json ({
       Measurements => { ph => { ErrorMinimum => 5.5 } } },
     Tank => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', 0x66],
       Measurements => { temperature => { Unit => '°F', ErrorMaximum => 86 } } },
+    Room => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', 0x6A],
+      Measurements => { temperature => { Unit => '°F', ErrorMaximum => 86 } } },
     Pump => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x67] }
   },
   Rules => [
@@ -67,9 +70,23 @@ $home->child ('config.json')->spew (encode_json ({
     { Device => 'Sump', Measurement => 'ph', Limit => 'ErrorMinimum',
       Responses => [
         { Action => 'Dispense', Device => 'Pump', Value => 2, Delay => 0 }
-      ] }
+      ] },
+    { Device => 'Room', Measurement => 'temperature', Limit => 'ErrorMaximum',
+      Responses => [ { Action => 'EmailAdmin', Delay => 600 } ] }
   ]
 }));
+
+# A sendmail that keeps its arguments and the messages it is given, and one
+# that fails.
+my $sendmail = $home->child ('sendmail');
+$sendmail->spew (<<'END');
+#!/bin/sh
+echo "$@" > "$0.args"
+{ cat; echo '-- end --'; } >> "$0.mail"
+END
+my $failed = $home->child ('failed');
+$failed->spew ("#!/bin/sh\ncat > /dev/null\nexit 3\n");
+chmod 0755, "$sendmail", "$failed";
 
 my $t = do {
   local $ENV{MOJO_HOME} = "$home";
@@ -78,6 +95,7 @@ my $t = do {
 $t->app->renderer->paths (["$repo/templates"]);
 $t->app->static->paths (["$repo/public"]);
 $t->app->log->level ('fatal');
+$t->app->rules->{sendmail} = "$sendmail";
 my $manager = $t->app->device_manager;
 $manager->start;
 
@@ -192,6 +210,53 @@ subtest 'the display unit' => sub {
     "$rule: Dispense 1 mL from Pump: dispensing",
     "$rule: back inside the limit at 84.2 °F"
   ], 'the reading is compared in the display unit');
+};
+
+subtest 'emails' => sub {
+  unlink $data->child ('control.log');
+  my $rule = "rules\trule\tRoom temperature above ErrorMaximum 86.0 °F";
+  readings ('Room', 'temperature', '°C',
+    [0, 25], [30, 31, 2], [330, 31], [630, 31, 1], [660, 29, 1], [700, 31, 1],
+    [1230, 31, 1]
+  );
+  is_deeply (control_log (), [
+    "$rule: past the limit at 87.8 °F",
+    "$rule: email to the admin: sent",
+    "$rule: email to the admin: sent",
+    "$rule: back inside the limit at 84.2 °F",
+    "$rule: past the limit at 87.8 °F",
+    "$rule: email to the admin: sent"
+  ], 'again after each delay');
+
+  is (path ("$sendmail.args")->slurp =~ s/\n\z//r, '-t -oi',
+    'sendmail takes the address from the message');
+  my @mail = split /^-- end --\n/m, path ("$sendmail.mail")->slurp;
+  is (scalar @mail, 3, 'an email each time');
+  my ($header, $text) = split /\n\n/, $mail[0], 2;
+  # A line that starts with a space carries on the one before.
+  my %header = map { split /: /, $_, 2 } split /\n(?! )/, $header;
+  unlike ($header, qr/\r/, 'every line ends with LF');
+  is ($header{To}, 'admin@example.com', 'to the admin');
+  is (decode ('MIME-Header', $header{Subject}),
+    'Test GrowBot: Room temperature above ErrorMaximum 86.0 °F',
+    'about the rule');
+  is ($header{'Content-Type'}, 'text/plain; charset=UTF-8', 'in UTF-8');
+  is (decode ('UTF-8', $text), 'Room temperature above ErrorMaximum 86.0 °F: ' .
+    "read 87.8 °F at 2026-12-30T12:00:30Z.\n", 'with the reading');
+};
+
+subtest 'a failed email' => sub {
+  unlink $data->child ('control.log');
+  my $rule = "rules\trule\tRoom temperature above ErrorMaximum 86.0 °F";
+  $t->app->rules->{sendmail} = "$failed";
+  readings ('Room', 'temperature', '°C', [1830, 31, 1]);
+  $t->app->rules->{sendmail} = "$home/none";
+  readings ('Room', 'temperature', '°C', [2430, 31, 1]);
+  is_deeply (control_log (), [
+    "$rule: email to the admin: $failed failed, with status 3",
+    "$rule: email to the admin: Unable to run $home/none: No such file or " .
+      'directory'
+  ], 'is logged');
 };
 
 $manager->close;
