@@ -123,6 +123,10 @@ subtest 'reloading' => sub {
   is_deeply ($idle->reload, {
     added => [], changed => [qw (Added Changed Same)], removed => []
   }, 'a new time zone changes every device');
+  $settings->save ({ DataFolder => "$dir/other" });
+  is_deeply ($idle->reload, {
+    added => [], changed => [qw (Added Changed Same)], removed => []
+  }, 'as does a new data folder');
   is_deeply ($idle->reload, { added => [], changed => [], removed => [] },
     'once');
 
@@ -172,6 +176,23 @@ subtest 'reloading' => sub {
   Mojo::IOLoop->timer (6 => sub { Mojo::IOLoop->stop });
   Mojo::IOLoop->start;
   is_deeply ($manager->{pids}, \%after, 'nothing else is started');
+
+  # Moving the data: every device stops first, and starts again after.
+  $manager->close;
+  $settings->moveData ("$dir/data", "$dir/moved");
+  $settings->save ({ DataFolder => "$dir/moved" });
+  is_deeply ($manager->reload, {
+    added => [], changed => [qw (Added Changed Same)], removed => []
+  }, 'a new data folder starts the closed devices');
+  $untilReady->(qw (Added Changed Same));
+  my $measured;
+  $manager->command ('Same', 'Measure')
+    ->then (sub { $measured = 1 }, sub { $measured = shift })
+    ->finally (sub { Mojo::IOLoop->stop });
+  Mojo::IOLoop->start;
+  is ($measured, 1, 'and they measure');
+  ok (-s "$dir/moved/Same/temperature.txt", 'into the new folder');
+  ok (!-e "$dir/data", 'and not the old one');
   $manager->close;
   is_deeply (\@warnings, [], 'no warnings');
 };

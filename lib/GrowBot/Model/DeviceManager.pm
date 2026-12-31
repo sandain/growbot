@@ -39,8 +39,8 @@ without applying it. Returns { warnings, added, changed, removed }: the
 warnings the loader gave, without their line ends, and the devices that it
 would add, change, and remove, by name. A change to any of a device's
 settings changes the device, and would restart its process. So does a new
-time zone, which may be given after the devices, as each process has its own
-copy of it.
+time zone or data folder, which may be given after the devices, in that order,
+as each process has its own copy of them.
 
   my $check = $manager->checkDevices ($devices);
   die join "\n", @{$check->{warnings}} if (@{$check->{warnings}});
@@ -52,7 +52,8 @@ its C<save>, and returns the devices it added, changed, and removed,
 as C<checkDevices> does. If the devices were started, it stops the processes
 of the devices that were removed or changed, which rejects the commands they
 haven't answered, then starts processes for the devices that were changed or
-added. The other devices keep running.
+added. The other devices keep running. For a new data folder, C<close> the
+devices and move the data before the C<save>: this starts them all again.
 
 =item C<running>
 
@@ -1192,9 +1193,10 @@ sub new {
     # Whether the device processes were started, so that a reload starts
     # them too.
     started => 0,
-    # The time zone the devices were loaded with, so that a reload can tell
-    # if it is new.
-    timeZone => $settings->timeZone
+    # The time zone and data folder the devices were loaded with, so that a
+    # reload can tell if they are new.
+    timeZone => $settings->timeZone,
+    dataFolder => $settings->dataFolder
   }, $class;
   # Load the devices and rules.
   $self->{config} = $self->$_loadConfig (
@@ -1220,7 +1222,7 @@ sub start {
 
 sub checkDevices {
   my $self = shift;
-  my ($devices, $timeZone) = @_;
+  my ($devices, $timeZone, $dataFolder) = @_;
   my @warnings;
   my $config = do {
     local $SIG{__WARN__} = sub { push @warnings, $_[0] =~ s/\n\z//r };
@@ -1229,7 +1231,7 @@ sub checkDevices {
   return {
     warnings => \@warnings,
     %{$self->$_changes (
-      $self->{config}{Devices}, $config->{Devices}, $timeZone
+      $self->{config}{Devices}, $config->{Devices}, $timeZone, $dataFolder
     )}
   };
 }
@@ -1241,8 +1243,12 @@ sub reload {
     $self->{settings}->section ('Devices'), $self->{settings}->section ('Rules')
   );
   my $timeZone = $self->{settings}->timeZone;
-  my $changes = $self->$_changes ($old, $self->{config}{Devices}, $timeZone);
+  my $dataFolder = $self->{settings}->dataFolder;
+  my $changes = $self->$_changes (
+    $old, $self->{config}{Devices}, $timeZone, $dataFolder
+  );
   $self->{timeZone} = $timeZone;
+  $self->{dataFolder} = $dataFolder;
   return $changes unless ($self->{started});
   $self->$_stopDevice ($_)
     foreach (@{$changes->{removed}}, @{$changes->{changed}});
@@ -2154,9 +2160,10 @@ $_loadResponse = sub {
 # Any change to a device's settings changes it, as its process has a copy.
 $_changes = sub {
   my $self = shift;
-  my ($old, $new, $timeZone) = @_;
-  # A new time zone changes every device.
-  my $moved = defined $timeZone && $timeZone ne $self->{timeZone};
+  my ($old, $new, $timeZone, $dataFolder) = @_;
+  # A new time zone or data folder changes every device.
+  my $moved = (defined $timeZone && $timeZone ne $self->{timeZone}) ||
+    (defined $dataFolder && $dataFolder ne $self->{dataFolder});
   my %changes = (added => [], changed => [], removed => []);
   foreach my $device (sort keys %{$old}) {
     if (!exists $new->{$device}) {

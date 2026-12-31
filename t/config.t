@@ -749,13 +749,17 @@ subtest 'checking devices' => sub {
     ],
     added => [], changed => [], removed => [qw (Air Spare pH)]
   }, 'devices that are not an object');
-  is_deeply ($manager->checkDevices ({
+  my %same = (
     pH => { Type => 'EZO_PH' },
     Air => { Type => 'BME280' },
     Spare => { Type => 'EZO_RTD' }
-  }), {
+  );
+  is_deeply ($manager->checkDevices (\%same), {
     warnings => [], added => [], changed => [], removed => []
   }, 'the same devices change nothing');
+  is_deeply ($manager->checkDevices (\%same, undef, "$dir/other"), {
+    warnings => [], added => [], changed => [qw (Air Spare pH)], removed => []
+  }, 'unless the data folder is new');
 };
 
 subtest 'saving the devices' => sub {
