@@ -216,6 +216,27 @@ subtest 'a reload' => sub {
     'state');
 };
 
+subtest 'automatic responses off' => sub {
+  unlink $data->child ('control.log');
+  my $rule = "rules\trule\tSump ph below ErrorMinimum 5.50";
+  my $dosed = $manager->dosed ('Pump');
+  my $settings = $t->app->settings;
+  $settings->save ({ AutomaticResponses => Mojo::JSON::false });
+  readings ('Sump', 'ph', '',
+    [150, 5.4], [180, 5.6, 1], [210, 5.4, 1], [240, 5.3]);
+  is ($manager->dosed ('Pump'), $dosed, 'nothing is dosed');
+  my $manual;
+  $manager->command ('Pump', 'Dispense', 1)->then (sub { $manual = 1 })->wait;
+  is ($manual, 1, 'except by hand');
+  $settings->save ({ AutomaticResponses => Mojo::JSON::true });
+  readings ('Sump', 'ph', '', [270, 5.4, 1]);
+  is_deeply (control_log (), [
+    "$rule: back inside the limit at 5.60",
+    "$rule: past the limit at 5.40; automatic responses are off",
+    "$rule: Dispense 3 mL from Pump: dispensing"
+  ], 'the readings are logged, and the responses run once it is on again');
+};
+
 subtest 'the display unit' => sub {
   unlink $data->child ('control.log');
   my $rule = "rules\trule\tTank temperature above ErrorMaximum 86.0 °F";

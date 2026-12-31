@@ -68,6 +68,7 @@ subtest 'defaults' => sub {
   is_deeply ([settings ($manager)->listen], ['http://*:8080'], 'the listen address');
   is_deeply ([settings ($manager)->trustedProxies], [], 'no trusted proxies');
   is (settings ($manager)->requireHTTPS, 1, 'logging in needs HTTPS');
+  is (settings ($manager)->automaticResponses, 1, 'the rules respond');
   is_deeply ([$manager->devices], [], 'no devices');
   is_deeply (\@warnings, [], 'no warnings');
 };
@@ -230,6 +231,22 @@ subtest 'settings' => sub {
     my ($manager, @warnings) = manager ({ RequireHTTPS => $require });
     is (settings ($manager)->requireHTTPS, $expected, "RequireHTTPS: $name");
     is_deeply (\@warnings, $warnings, "RequireHTTPS: $name: the warnings");
+  }
+
+  # AutomaticResponses: true or false, or a warning and true.
+  @cases = (
+    [ 'true', JSON::PP::true, 1, [] ],
+    [ 'false', JSON::PP::false, 0, [] ],
+    [ 'the text "false"', 'false', 1,
+      ["AutomaticResponses is not true or false, ignored\n"] ]
+  );
+  foreach my $case (@cases) {
+    my ($name, $automatic, $expected, $warnings) = @{$case};
+    my ($manager, @warnings) = manager ({ AutomaticResponses => $automatic });
+    is (settings ($manager)->automaticResponses, $expected,
+      "AutomaticResponses: $name");
+    is_deeply (\@warnings, $warnings,
+      "AutomaticResponses: $name: the warnings");
   }
 };
 

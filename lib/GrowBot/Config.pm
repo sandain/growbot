@@ -65,6 +65,11 @@ believed, from C<TrustedProxies>: addresses, or networks such as
 Returns 1 if logging in needs HTTPS, from C<RequireHTTPS>, or 0 if it
 doesn't. 1 by default.
 
+=item C<automaticResponses>
+
+Returns 1 if the rules may run their responses, from C<AutomaticResponses>, or
+0 if they may not. 1 by default.
+
 =item C<defaults>
 
 Returns the default of each setting that has one, as a hash of setting and
@@ -182,6 +187,7 @@ my $default_config = {
   "Listen"     => [ "http://*:8080" ],
   "TrustedProxies" => [ ],
   "RequireHTTPS" => 1,
+  "AutomaticResponses" => 1,
 };
 
 # Private methods. Defined below.
@@ -238,6 +244,11 @@ sub trustedProxies {
 sub requireHTTPS {
   my $self = shift;
   return $self->{settings}{RequireHTTPS};
+}
+
+sub automaticResponses {
+  my $self = shift;
+  return $self->{settings}{AutomaticResponses};
 }
 
 sub section {
@@ -443,6 +454,15 @@ $_settings = sub {
     }
     else {
       push @warnings, 'RequireHTTPS is not true or false, ignored';
+    }
+  }
+  # Whether the rules may dose and email: true or false.
+  if (defined $c->{AutomaticResponses}) {
+    if (ref $c->{AutomaticResponses} eq 'JSON::PP::Boolean') {
+      $config->{AutomaticResponses} = $c->{AutomaticResponses} ? 1 : 0;
+    }
+    else {
+      push @warnings, 'AutomaticResponses is not true or false, ignored';
     }
   }
   return ($config, \@warnings);

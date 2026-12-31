@@ -38,6 +38,10 @@ emailed once. While a rule is held, whenever its responses would run it only
 checks the dose again, with the device manager's C<checkDose>, and runs none
 of them. Once the dose would fit, the rule is no longer held, and they run.
 
+While C<AutomaticResponses> in config.json is false, the rules are still
+evaluated, but none of their responses run. Once it is true again, they run at
+the next reading past the limit, if their C<Delay> has passed.
+
 After a reload, a rule that didn't change keeps its state, and one that
 changed starts afresh.
 
@@ -169,6 +173,7 @@ $_measurement = sub {
   my $time = DateTime::Format::ISO8601->parse_datetime ($reading->{time})
     ->epoch;
   my $settings = $manager->measurementSettings ($device, $type);
+  my $automatic = $self->{settings}->automaticResponses;
   foreach my $rule (@rules) {
     my $key = encode_json ($rule);
     my $state = $self->{state}{$key} //= { past => 0, ran => {} };
@@ -183,9 +188,11 @@ $_measurement = sub {
       next;
     }
     $self->$_log ($rule,
-      'past the limit at ' . $self->$_formatValue ($rule, $value)
+      'past the limit at ' . $self->$_formatValue ($rule, $value) .
+      ($automatic ? '' : '; automatic responses are off')
     ) unless ($state->{past});
     $state->{past} = 1;
+    next unless ($automatic);
     # The responses whose Delay has passed since they last ran.
     my $responses = $rule->{Responses};
     my @due = grep {

@@ -367,6 +367,12 @@ GrowBot only checks the dose again: nothing is dosed or emailed. Once the dose
 would fit, such as when older doses pass out of the last 24 hours, the rule is
 no longer held, and its responses run as before.
 
+To stop every rule from dosing and emailing, set `"AutomaticResponses": false`
+in `config.json`, beside `Rules`. GrowBot still checks the readings and logs
+those that pass a limit, and a pump can still be dosed from its page. Once it
+is `true` again, or left out, the responses run at the next reading past the
+limit, if their `Delay` has passed.
+
 `EmailAdmin` hands the email to `/usr/sbin/sendmail`, which a mail transfer
 agent, such as Postfix or `msmtp-mta`, provides. GrowBot has no mail settings
 of its own: the mail transfer agent sends the email. Without `AdminEmail` in
