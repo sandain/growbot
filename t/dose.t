@@ -312,6 +312,32 @@ subtest 'dosing' => sub {
   ], 'the control log');
 };
 
+subtest 'checking a dose' => sub {
+  ok (eval { $manager->checkDose ('Pump', 'Dispense', 3); 1 },
+    'a dose that reaches the day limit');
+  ok (!eval { $manager->checkDose ('Pump', 'Dispense', 4) },
+    'a dose past the day limit');
+  is ($@, "Device Pump can't dispense 4 mL: it has dispensed 17 mL in the " .
+    "last 24 hours, and its limit is 20 mL\n", 'is refused as a dose would be');
+  ok (!eval { $manager->checkDose ('Pump', 'Dispense', 6) },
+    'a dose past the dose limit');
+  is ($@, "Device Pump can't dispense 6 mL: its limit is 5 mL a dose\n",
+    'is refused');
+  is ($manager->dosed ('Pump'), 17, 'nothing is dosed or recorded');
+  ok (eval { $manager->checkDose ('Free', 'Dispense', 500); 1 },
+    'a pump without limits');
+  ok (!eval { $manager->checkDose ('Nothing', 'Dispense', 2) },
+    'a dose from no device');
+  is ($@, "There is no device Nothing\n", 'is refused');
+  my @warnings;
+  {
+    local $SIG{__WARN__} = sub { push @warnings, @_ };
+    ok (eval { $manager->checkDose ('Pump', 'Dispense'); 1 },
+      'a question is not a dose');
+  }
+  is_deeply (\@warnings, [], 'and has no volume to check');
+};
+
 subtest 'calibrating' => sub {
   # Only this subtest's lines.
   unlink $data->child ('control.log');

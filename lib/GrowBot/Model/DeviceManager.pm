@@ -193,6 +193,16 @@ measurement, sorted. A device may report only some of its types, such as
 the outputs turned on in an Atlas Scientific device. Returns nothing before
 the first reading.
 
+=item C<checkDose>
+
+Takes a pump, C<Dispense> or C<DispenseConstant>, and its values, as
+C<command> does, and checks the dose against the pump's C<Limits> as
+C<command> would, without sending or recording it. Dies with the reason
+C<command> would give if it would refuse the dose, or if there is no such
+device; returns otherwise.
+
+  eval { $manager->checkDose ('Pump', 'Dispense', 10); 1 } or warn $@;
+
 =item C<dosed>
 
 Takes a pump, and returns the volume it has dosed in the last 24 hours, in
@@ -1141,6 +1151,8 @@ my $_loadResponse;
 my $_changes;
 my $_executeAction;
 my $_request;
+my $_doseVolume;
+my $_checkDayLimit;
 my $_recordDose;
 my $_sumDoses;
 my $_receiveMessage;
@@ -1438,6 +1450,17 @@ sub reportedTypes {
   return () unless (%epoch);
   my ($latest) = sort { $b <=> $a } values %epoch;
   return sort grep { $epoch{$_} == $latest } keys %epoch;
+}
+
+sub checkDose {
+  my $self = shift;
+  my ($device, $command, @args) = @_;
+  # Checked with exists, so that an unknown device isn't added.
+  die "There is no device $device\n"
+    unless (exists $self->{config}{Devices}{$device});
+  my $volume = $self->$_doseVolume ($device, $command, @args);
+  return unless (defined $volume);
+  $self->$_checkDayLimit ($device, $volume, $self->dosed ($device));
 }
 
 sub dosed {
@@ -2233,11 +2256,12 @@ $_request = sub {
   return $promise;
 };
 
-# Check a dose against the pump's limits, if it has any, and record it, or die
-# with why it can't be sent. Dispense and DispenseConstant dispense only with
-# values: without them they are questions, and the device process refuses any
-# other number of values.
-$_recordDose = sub {
+# Check a dose against the pump's largest dose, if it has one, and return its
+# volume, or undef if it isn't a dose with an end, or die with why it can't be
+# sent. Dispense and DispenseConstant dispense only with values: without them
+# they are questions, and the device process refuses any other number of
+# values.
+$_doseVolume = sub {
   my $self = shift;
   my ($device, $command, @args) = @_;
   return unless (
@@ -2262,6 +2286,30 @@ $_recordDose = sub {
   die sprintf "Device %s can't dispense %g mL: its limit is %g mL a dose\n",
     $device, $volume, $limits->{Dose}
     if (defined $limits->{Dose} && $volume > $limits->{Dose});
+  return $volume;
+};
+
+# Check a dose of the given volume against the pump's limit for the last 24
+# hours, if it has one, given what the pump has dosed in them, or die with why
+# it can't be sent.
+$_checkDayLimit = sub {
+  my $self = shift;
+  my ($device, $volume, $dosed) = @_;
+  my $day = ($self->{config}{Devices}{$device}{Limits} // {})->{Day};
+  # Within a millionth of a mL, so that adding up fractions can't refuse the
+  # dose that reaches the limit exactly.
+  die sprintf "Device %s can't dispense %g mL: it has dispensed %g mL in the " .
+    "last 24 hours, and its limit is %g mL\n", $device, $volume, $dosed, $day
+    if (defined $day && $dosed + $volume > $day + 1e-6);
+};
+
+# Check a dose against the pump's limits, if it has any, and record it, or die
+# with why it can't be sent.
+$_recordDose = sub {
+  my $self = shift;
+  my ($device, $command, @args) = @_;
+  my $volume = $self->$_doseVolume ($device, $command, @args);
+  return unless (defined $volume);
   # Every pump's doses are recorded, so that a Day limit added later counts
   # the doses before it.
   my $folder = sprintf "%s/%s", $self->{settings}->dataFolder, $device;
@@ -2273,16 +2321,13 @@ $_recordDose = sub {
     or die "Unable to record the dose in $file: $!\n";
   flock $fh, LOCK_EX or die "Unable to record the dose in $file: $!\n";
   my $now = time;
-  if (defined $limits->{Day}) {
+  if (defined (($self->{config}{Devices}{$device}{Limits} // {})->{Day})) {
     seek $fh, 0, 0;
     my $dosed = $self->$_sumDoses ($fh, $now);
-    # Within a millionth of a mL, so that adding up fractions can't refuse the
-    # dose that reaches the limit exactly.
-    if ($dosed + $volume > $limits->{Day} + 1e-6) {
+    unless (eval { $self->$_checkDayLimit ($device, $volume, $dosed); 1 }) {
+      my $error = $@;
       $fh->close;
-      die sprintf "Device %s can't dispense %g mL: it has dispensed %g mL " .
-        "in the last 24 hours, and its limit is %g mL\n",
-        $device, $volume, $dosed, $limits->{Day};
+      die $error;
     }
   }
   my $time = DateTime->from_epoch (
