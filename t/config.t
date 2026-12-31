@@ -156,6 +156,23 @@ subtest 'settings' => sub {
     is_deeply (\@warnings, $warnings, "AdminEmail: $name: the warnings");
   }
 
+  # TimeZone: a zone DateTime knows, or a warning and UTC.
+  $refused = ["TimeZone is not a known time zone, ignored\n"];
+  @cases = (
+    [ 'another name of a zone', 'US/Eastern', 'US/Eastern', [] ],
+    [ 'an offset', '-0700', '-0700', [] ],
+    [ 'an unknown zone', 'Mars/Olympus_Mons', 'UTC', $refused ],
+    [ 'the wrong case', 'america/denver', 'UTC', $refused ],
+    [ 'nothing', '', 'UTC', $refused ],
+    [ 'a list', ['America/Denver'], 'UTC', $refused ]
+  );
+  foreach my $case (@cases) {
+    my ($name, $zone, $expected, $warnings) = @{$case};
+    my ($manager, @warnings) = manager ({ TimeZone => $zone });
+    is (settings ($manager)->timeZone, $expected, "TimeZone: $name");
+    is_deeply (\@warnings, $warnings, "TimeZone: $name: the warnings");
+  }
+
   # Listen: the URLs given, or a warning and the default.
   @cases = (
     [ 'one URL', 'http://*:3000', ['http://*:3000'], [] ],

@@ -41,8 +41,8 @@ rules email. None by default.
 
 =item C<timeZone>
 
-Returns the time zone of the readings and logs, from C<TimeZone>. UTC by
-default.
+Returns the time zone of the readings and logs, from C<TimeZone>: a name
+L<DateTime::TimeZone> knows, such as America/Denver. UTC by default.
 
 =item C<dataFolder>
 
@@ -132,6 +132,7 @@ use warnings;
 use utf8;
 use Mojo::JSON qw (decode_json);
 use Cwd;
+use DateTime::TimeZone;
 use File::Copy qw (copy);
 use JSON::PP;
 use Storable qw (dclone);
@@ -254,7 +255,17 @@ $_load = sub {
       warn "AdminEmail is not an email address, ignored\n";
     }
   }
-  $config->{TimeZone} = $c->{TimeZone} if (defined $c->{TimeZone});
+  # DateTime dies on a zone it doesn't know, and the readings, the logs, and
+  # the pages are all timed in this one.
+  if (defined $c->{TimeZone}) {
+    if (!ref $c->{TimeZone} &&
+        DateTime::TimeZone->is_valid_name ($c->{TimeZone})) {
+      $config->{TimeZone} = $c->{TimeZone};
+    }
+    else {
+      warn "TimeZone is not a known time zone, ignored\n";
+    }
+  }
   $config->{DataFolder} = $c->{DataFolder} if (defined $c->{DataFolder});
   # Where the web server listens: one URL, or a list of them.
   if (defined $c->{Listen}) {
