@@ -254,8 +254,7 @@ subtest 'devices' => sub {
   my ($manager, @warnings) = manager ({
     Devices => {
       'Tank RTD' => {
-        Type => 'EZO_RTD', Name => 'Temperature', Location => 'Réservoir',
-        Options => ['/dev/i2c-1', '0x66'],
+        Type => 'EZO_RTD', Name => 'Réservoir', Options => ['/dev/i2c-1', '0x66'],
         Measurements => { temperature => { Minimum => 15, Maximum => 30 } }
       },
       'Air RTD' => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', '0x68'] },
@@ -271,10 +270,8 @@ subtest 'devices' => sub {
   my $air = device ($manager, 'Air RTD');
   is ($tank->{Type}, 'EZO_RTD', 'the type');
   is ($tank->{Driver}, 'AtlasScientific', 'the defaults for the type');
-  is ($tank->{Name}, 'Temperature', 'the name');
+  is ($tank->{Name}, 'Réservoir', 'the name, read as UTF-8');
   is ($air->{Name}, 'Air RTD', 'the name defaults to the key');
-  is ($tank->{Location}, 'Réservoir', 'the location, read as UTF-8');
-  is ($air->{Location}, undef, 'no location by default');
   is_deeply ($tank->{Options}, ['/dev/i2c-1', '0x66'], 'the options');
   is_deeply (
     [@{$tank->{Actions}{Measure}{Type}{temperature}}{qw (Minimum Maximum)}],

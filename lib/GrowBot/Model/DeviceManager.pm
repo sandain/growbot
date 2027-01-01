@@ -1918,7 +1918,6 @@ $_loadDeviceConfig = sub {
   $config->{Type} = $d->{Type};
   $config->{Name} = $device;
   $config->{Name} = $d->{Name} if (defined $d->{Name});
-  $config->{Location} = $d->{Location} if (defined $d->{Location});
   # The driver takes the options in order.
   if (defined $d->{Options} &&
       (ref $d->{Options} ne 'ARRAY' || grep { ref } @{$d->{Options}})) {

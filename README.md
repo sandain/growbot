@@ -53,8 +53,8 @@ also dose, or email the administrator, when a reading passes a limit.
       listens on, whether logging in needs HTTPS, the trusted proxies, the
       [rules](#rules) and whether they respond, and the devices in
       `config.json`: it adds and
-      removes devices, and sets each one's type, name, location, options,
-      measurement settings, dashboard, limits, and flow meter (see
+      removes devices, and sets each one's type, name, options, measurement
+      settings, dashboard, limits, and flow meter (see
       [Flow meters](#flow-meters)). Saving checks the settings and devices as
       GrowBot does when it starts, and saves nothing if anything would be
       ignored. The settings apply at once, and saving asks first if they
