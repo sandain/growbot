@@ -9,7 +9,7 @@ Device::V4L2 - Driver for cameras supported by V4L2.
   use strict;
   use warnings;
   use utf8;
-  use v5.14;
+  use v5.10;
 
   use Device::V4L2;
 
@@ -50,7 +50,7 @@ Capture an image from the camera.
 
 =head1 DEPENDENCIES
 
-Device::V4L2 requires Perl version 5.14 or later, File::Temp, v4l-utils, and
+Device::V4L2 requires Perl version 5.10 or later, File::Temp, v4l-utils, and
 ImageMagick.
 
 =head1 FEEDBACK
@@ -99,8 +99,7 @@ package Device::V4L2;
 use strict;
 use warnings;
 use utf8;
-use version;
-use v5.14;
+use v5.10;
 use File::Temp;
 
 my $DEFAULT_V4L2_CTL_BIN = '/usr/bin/v4l2-ctl';
