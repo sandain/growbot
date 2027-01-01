@@ -173,6 +173,11 @@ undef if there is no reading yet. The value is undef if the reading was
 skipped. A type without a unit, such as pH, is returned as read. Dies if the
 device has no such type, or if the reading can't be converted.
 
+=item C<latestPicture>
+
+Takes a camera, and returns its newest picture as { time, file }, the time it
+was taken and the path of the file, or undef if there is none.
+
 =item C<displayValue>
 
 Takes a device, one of its measurement types, and a value in a unit, such as
@@ -1433,6 +1438,21 @@ sub currentReading {
     if (defined $value);
   my $display = $devices->{$device}{Actions}{Measure}{Type}{$type}{Unit} // '';
   return { time => $time, value => $value, unit => $display };
+}
+
+sub latestPicture {
+  my $self = shift;
+  my ($device) = @_;
+  my $folder = sprintf "%s/%s", $self->{settings}->dataFolder, $device;
+  # There is no folder until the camera first starts.
+  opendir my $dh, $folder or return undef;
+  my @times = map { /\A(\d{4}-\d\d-\d\dT.+)\.jpg\z/ ? $1 : () } readdir $dh;
+  closedir $dh;
+  return undef unless (@times);
+  # By age, as the times in the names go back an hour in the autumn.
+  my %age = map { $_ => -M "$folder/$_.jpg" } @times;
+  my ($time) = sort { $age{$a} <=> $age{$b} } @times;
+  return { time => $time, file => "$folder/$time.jpg" };
 }
 
 sub displayValue {

@@ -57,6 +57,7 @@ subtest 'the schedule' => sub {
 };
 
 subtest 'taking a picture' => sub {
+  is ($manager->latestPicture ('Tent'), undef, 'no picture yet');
   $manager->start;
   is (command ('Capture'), undef, 'no error');
   my @files = $dir->child ('data', 'Tent')->list->each;
@@ -69,6 +70,26 @@ subtest 'taking a picture' => sub {
   like (command ('Capture', 1), qr/Wrong number of arguments for Capture: 1/,
     'it takes no values');
   $manager->close;
+};
+
+subtest 'the newest picture' => sub {
+  my $folder = $dir->child ('data', 'Tent');
+  $_->remove foreach ($folder->list->each);
+  # The clock goes back an hour between the second picture and the third.
+  my $now = time;
+  my %age = (
+    '2026-10-31T12:00:00-05:00' => 50000, '2026-11-01T01:50:00-05:00' => 1200,
+    '2026-11-01T01:10:00-06:00' => 0
+  );
+  foreach my $time (keys %age) {
+    my $file = $folder->child ("$time.jpg")->spew ('picture');
+    utime $now, $now - $age{$time}, "$file" or die $!;
+  }
+  $folder->child ('2026-11-01T01:20:00-06:00.jpg.tmp')->spew ('half written');
+  is_deeply ($manager->latestPicture ('Tent'), {
+    time => '2026-11-01T01:10:00-06:00',
+    file => "$dir/data/Tent/2026-11-01T01:10:00-06:00.jpg"
+  }, 'the last one taken');
 };
 
 done_testing;
