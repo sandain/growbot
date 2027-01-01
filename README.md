@@ -18,12 +18,17 @@ also dose, or email the administrator, when a reading passes a limit.
       pumps, carbon dioxide, oxygen, humidity, pressure, flow, and color (RGB).
     - CPU temperature, through [lm-sensors](https://github.com/lm-sensors/lm-sensors)
       3.6.0 or later.
+    - USB cameras through
+      [v4l-utils](https://linuxtv.org/wiki/index.php/V4l-utils).
 * Device manager
     - Measures each configured device on a schedule, saves the readings to
       daily data files, and draws history and gauge plots as SVG images.
+    - Takes a picture with each configured camera every 10 minutes (see
+      [Cameras](#cameras)).
     - Supported device types: `EZO_RTD`, `EZO_PH`, `EZO_EC`, `EZO_ORP`,
       `EZO_DO`, `EZO_CO2`, `EZO_O2`, `EZO_HUM`, `EZO_PRS`, `EZO_FLO`,
-      `EZO_RGB`, `EZO_PMP`, `EZO_PMPL`, `BME280`, `BMP280`, and `CPU`.
+      `EZO_RGB`, `EZO_PMP`, `EZO_PMPL`, `BME280`, `BMP280`, `CPU`, and
+      `V4L2` cameras.
 * Web interface
     - A dashboard, and a page for each device with its current and historical
       readings. Only the measurements in a device's latest reading are shown,
@@ -322,6 +327,36 @@ replacement device is set up by itself. K values are cleared before new ones
 are written, as the device adds each to those it has. One of the settings
 is needed, and giving neither or both is refused: GrowBot warns, and leaves
 the device's flow meter as it is.
+
+## Cameras
+A USB camera in `config.json` has the type `V4L2` and needs six `Options`:
+
+```json
+"Tent": {
+  "Type": "V4L2",
+  "Options": [
+    "/dev/video0", "MJPG", 1920, 1080, 60,
+    "auto_exposure=3,white_balance_automatic=1"
+  ]
+}
+```
+
+1. The camera's device. Find it with `v4l2-ctl --list-devices`.
+2. The pixel format. Only `MJPG` is supported.
+3. The width of the picture.
+4. The height of the picture. List the sizes the camera supports with
+   `v4l2-ctl -d /dev/video0 --list-formats-ext`.
+5. The number of frames to drop while the camera adjusts to the light. The
+   pictures are too bright or too dark if this is too low.
+6. The controls to set before each picture. Use `""` for none. List the
+   controls and their values with
+   `v4l2-ctl -d /dev/video0 --list-ctrls-menus`.
+
+The controls are set in order. Turn off an automatic mode before setting its
+manual value. For example, `focus_automatic_continuous=0,focus_absolute=10`
+fixes the focus of a camera that doesn't move.
+
+The pictures are saved as `<data folder>/<camera>/<time>.jpg`.
 
 ## Rules
 `Rules`, beside `Devices` in `config.json`, lists what to do when a reading
