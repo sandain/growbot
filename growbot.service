@@ -7,8 +7,8 @@ After=network.target
 Type=simple
 User=growbot
 Group=growbot
-# The I2C bus, /dev/i2c-1, belongs to the i2c group.
-SupplementaryGroups=i2c
+# The I2C bus belongs to the i2c group and the cameras to the video group.
+SupplementaryGroups=i2c video
 WorkingDirectory=/opt/growbot
 # Log at the info level, not every request, and show no error details on the
 # pages.
