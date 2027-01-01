@@ -66,7 +66,8 @@ subtest 'no file' => sub {
     is ($users->role (undef), 'viewer', 'anonymous is a viewer');
     is ($users->role ('anonymous'), 'viewer', 'also by name');
     is ($users->role ('jason'), undef, 'nobody else');
-    ok (!$users->checkPassword ('anonymous', ''), 'nobody logs in as anonymous');
+    ok (!$users->checkPassword ('anonymous', ''),
+      'nobody logs in as anonymous');
     ok (!$users->checkPassword ('jason', 'a long password'), 'or as anyone');
   });
   is_deeply ($warnings, [], 'no warnings');
@@ -84,27 +85,33 @@ subtest 'adding a user' => sub {
     'anonymous is written with the first user');
   is_deeply ($written->{anonymous}, { Role => 'viewer' }, 'as a viewer');
   is ($written->{jason}{Role}, 'admin', 'the role');
-  like ($written->{jason}{Password}, qr{\A\$y\$j9T\$[./0-9A-Za-z]{22}\$[./0-9A-Za-z]{43}\z},
+  like ($written->{jason}{Password},
+    qr{\A\$y\$j9T\$[./0-9A-Za-z]{22}\$[./0-9A-Za-z]{43}\z},
     'a yescrypt hash, with a salt');
   unlike (path ($file)->slurp, qr/a long password/, 'not the password');
-  like (path ($file)->slurp, qr/\A\{\n  "anonymous": \{[^\n]*\},\n  "jason": \{[^\n]*\}\n\}\n\z/,
+  like (path ($file)->slurp,
+    qr/\A\{\n  "anonymous": \{[^\n]*\},\n  "jason": \{[^\n]*\}\n\}\n\z/,
     'one user to a line');
   unlike (path ($file)->slurp, qr{\\/}, 'the slashes are not escaped');
   is ($users->role ('jason'), 'admin', 'the role is read back');
   ok ($users->checkPassword ('jason', 'a long password'), 'the password works');
-  ok (!$users->checkPassword ('jason', 'a long passwore'), 'a wrong one does not');
+  ok (!$users->checkPassword ('jason', 'a long passwore'),
+    'a wrong one does not');
   ok (!$users->checkPassword ('jason', undef), 'nor no password');
-  ok (!$users->checkPassword ('jasn', 'a long password'), 'nor an unknown user');
+  ok (!$users->checkPassword ('jasn', 'a long password'),
+    'nor an unknown user');
   ok (!$users->checkPassword (undef, 'a long password'), 'nor no user');
 
   $users->setUser ('ana', 'viewer', 'a long password');
-  isnt (read_users ($file)->{ana}{Password}, read_users ($file)->{jason}{Password},
+  isnt (read_users ($file)->{ana}{Password},
+    read_users ($file)->{jason}{Password},
     'the same password gives another hash');
 
   $users->setUser ('maria', 'operator', 'contraseña larga ñ');
   ok ($users->checkPassword ('maria', 'contraseña larga ñ'),
     'a password that is not ASCII works');
-  ok (!$users->checkPassword ('maria', 'contrasena larga n'), 'and is not ASCII');
+  ok (!$users->checkPassword ('maria', 'contrasena larga n'),
+    'and is not ASCII');
 };
 
 subtest 'changing a user' => sub {
@@ -117,7 +124,8 @@ subtest 'changing a user' => sub {
   write_users ($file, $json->encode ($written));
   $users->setUser ('jason', 'operator', 'another long password');
   is ($users->role ('jason'), 'operator', 'the new role');
-  ok ($users->checkPassword ('jason', 'another long password'), 'the new password');
+  ok ($users->checkPassword ('jason', 'another long password'),
+    'the new password');
   ok (!$users->checkPassword ('jason', 'a long password'), 'not the old one');
   is (read_users ($file)->{jason}{Email}, 'jason@example.com',
     'other settings are kept');
@@ -129,24 +137,33 @@ subtest 'refused' => sub {
   $users->setUser ('jason', 'admin', 'a long password');
   my $before = path ($file)->slurp;
   foreach my $case (
-    [ [ 'jason', 'admin', 'short pass' ], qr/at least 12 characters/, 'a short password' ],
+    [ [ 'jason', 'admin', 'short pass' ], qr/at least 12 characters/,
+      'a short password' ],
     [ [ 'jason', 'admin', undef ], qr/at least 12 characters/, 'no password' ],
-    [ [ 'jason', 'boss', 'a long password' ], qr/viewer, operator, or admin/, 'an unknown role' ],
-    [ [ 'jason', undef, 'a long password' ], qr/viewer, operator, or admin/, 'no role' ],
-    [ [ 'bad name', 'admin', 'a long password' ], qr/1 to 32/, 'a space in the name' ],
-    [ [ 'jäson', 'admin', 'a long password' ], qr/1 to 32/, 'a name that is not ASCII' ],
+    [ [ 'jason', 'boss', 'a long password' ], qr/viewer, operator, or admin/,
+      'an unknown role' ],
+    [ [ 'jason', undef, 'a long password' ], qr/viewer, operator, or admin/,
+      'no role' ],
+    [ [ 'bad name', 'admin', 'a long password' ], qr/1 to 32/,
+      'a space in the name' ],
+    [ [ 'jäson', 'admin', 'a long password' ], qr/1 to 32/,
+      'a name that is not ASCII' ],
     [ [ 'j' x 33, 'admin', 'a long password' ], qr/1 to 32/, 'a long name' ],
     [ [ '', 'admin', 'a long password' ], qr/1 to 32/, 'an empty name' ],
-    [ [ 'anonymous', 'operator' ], qr/no more than a viewer/, 'anonymous as an operator' ],
-    [ [ 'anonymous', 'admin' ], qr/no more than a viewer/, 'anonymous as an admin' ],
-    [ [ 'anonymous', 'viewer', 'a long password' ], qr/has no password/, 'a password for anonymous' ]
+    [ [ 'anonymous', 'operator' ], qr/no more than a viewer/,
+      'anonymous as an operator' ],
+    [ [ 'anonymous', 'admin' ], qr/no more than a viewer/,
+      'anonymous as an admin' ],
+    [ [ 'anonymous', 'viewer', 'a long password' ], qr/has no password/,
+      'a password for anonymous' ]
   ) {
     my ($args, $error, $name) = @{$case};
     eval { $users->setUser (@{$args}) };
     like ($@, $error, $name);
   }
   is (path ($file)->slurp, $before, 'the file is unchanged');
-  ok ($users->checkPassword ('jason', 'a long password'), 'the password still works');
+  ok ($users->checkPassword ('jason', 'a long password'),
+    'the password still works');
 };
 
 subtest 'locking viewing' => sub {
@@ -160,7 +177,8 @@ subtest 'locking viewing' => sub {
   is ($users->role ('jason'), 'admin', 'the others keep theirs');
   $users->setUser ('anonymous', 'viewer');
   is ($users->role (undef), 'viewer', 'adding anonymous opens viewing again');
-  is_deeply (read_users ($file)->{anonymous}, { Role => 'viewer' }, 'with no password');
+  is_deeply (read_users ($file)->{anonymous}, { Role => 'viewer' },
+    'with no password');
 };
 
 subtest 'users that cannot be used' => sub {
@@ -169,10 +187,13 @@ subtest 'users that cannot be used' => sub {
   $users->setUser ('jason', 'admin', 'a long password');
   my $written = read_users ($file);
   $written->{anonymous} = { Role => 'admin' };
-  $written->{boss} = { Role => 'boss', Password => $written->{jason}{Password} };
-  $written->{des} = { Role => 'admin', Password => crypt ('a long password', 'ab') };
+  my $hash = $written->{jason}{Password};
+  $written->{boss} = { Role => 'boss', Password => $hash };
+  $written->{des} = {
+    Role => 'admin', Password => crypt ('a long password', 'ab')
+  };
   $written->{nopass} = { Role => 'admin' };
-  $written->{'bad name'} = { Role => 'admin', Password => $written->{jason}{Password} };
+  $written->{'bad name'} = { Role => 'admin', Password => $hash };
   $written->{list} = [ 'admin' ];
   write_users ($file, $json->encode ($written));
   my ($warnings) = warnings (sub {
@@ -186,13 +207,17 @@ subtest 'users that cannot be used' => sub {
     is ($users->role ('jason'), 'admin', 'the others can be used');
   });
   is (scalar @{$warnings}, 6, 'one warning for each') or diag explain $warnings;
-  like ($warnings->[0], qr/Ignored the user anonymous in .*users\.json: anonymous can be no more than a viewer/,
+  my $why = 'anonymous can be no more than a viewer';
+  like ($warnings->[0],
+    qr/Ignored the user anonymous in .*users\.json: $why/,
     'the warning names the user and the reason');
-  like (join ('', @{$warnings}), qr/des in .*: The password isn't a yescrypt hash/,
+  like (join ('', @{$warnings}),
+    qr/des in .*: The password isn't a yescrypt hash/,
     'a hash that is not yescrypt is named');
 
   ($warnings) = warnings (sub { $users->role ('jason') });
-  is_deeply ($warnings, [], 'the warnings come once for each version of the file');
+  is_deeply ($warnings, [],
+    'the warnings come once for each version of the file');
 
   $users->setUser ('ana', 'viewer', 'a long password');
   $written = read_users ($file);
@@ -214,10 +239,12 @@ subtest 'a file that cannot be read' => sub {
     my ($warnings) = warnings (sub {
       is ($users->role (undef), undef, "$name: anonymous has no role");
       is ($users->role ('jason'), undef, "$name: nobody has");
-      ok (!$users->checkPassword ('jason', 'a long password'), "$name: nobody logs in");
+      ok (!$users->checkPassword ('jason', 'a long password'),
+        "$name: nobody logs in");
     });
     is (scalar @{$warnings}, 1, "$name: one warning");
-    like ($warnings->[0], qr/Unable to read .*users\.json/, "$name: the warning");
+    like ($warnings->[0], qr/Unable to read .*users\.json/,
+      "$name: the warning");
     eval { $users->setUser ('ana', 'viewer', 'a long password') };
     like ($@, qr/Unable to read/, "$name: adding a user is refused");
     is (path ($file)->slurp, $text, "$name: the file is unchanged");
@@ -266,7 +293,8 @@ subtest 'fingerprints' => sub {
   like ($first, qr/\A[0-9a-f]{16}\z/, 'sixteen hexadecimal digits');
   unlike ($hash, qr/\Q$first\E/, 'not part of the hash');
   is ($users->fingerprint ('jason', 'key'), $first, 'the same each time');
-  isnt ($users->fingerprint ('jason', 'other key'), $first, 'another with another key');
+  isnt ($users->fingerprint ('jason', 'other key'), $first,
+    'another with another key');
   $users->setUser ('jason', 'admin', 'a long password');
   isnt ($users->fingerprint ('jason', 'key'), $first,
     'another when the password is set again');
@@ -279,7 +307,7 @@ subtest 'fingerprints' => sub {
 subtest 'secrets' => sub {
   my $folder = folder;
   my $file = $folder->child ('secrets');
-  my $users = GrowBot::Model::Users->new ($folder->child ('users.json')->to_string);
+  my $users = GrowBot::Model::Users->new ("$folder/users.json");
   my @secrets = $users->secrets ("$file");
   is (scalar @secrets, 1, 'one secret is made');
   like ($secrets[0], qr/\A[0-9a-f]{64}\z/, 'of 32 random bytes');
@@ -287,7 +315,8 @@ subtest 'secrets' => sub {
   is ($file->slurp, "$secrets[0]\n", 'one to a line');
   is_deeply ([$users->secrets ("$file")], \@secrets, 'and kept');
   my $other = $folder->child ('other');
-  isnt (($users->secrets ("$other"))[0], $secrets[0], 'another file, another secret');
+  isnt (($users->secrets ("$other"))[0], $secrets[0],
+    'another file, another secret');
   $file->spew ("newest\n\n older \n");
   is_deeply ([$users->secrets ("$file")], ['newest', 'older'],
     'several, newest first, without spaces or empty lines');
@@ -309,7 +338,8 @@ subtest 'changes are read without a restart' => sub {
   my $users = GrowBot::Model::Users->new ("$file");
   is ($users->role ('jason'), undef, 'no user yet');
   # Another GrowBot::Model::Users, as the adduser command would be.
-  GrowBot::Model::Users->new ("$file")->setUser ('jason', 'admin', 'a long password');
+  my $other = GrowBot::Model::Users->new ("$file");
+  $other->setUser ('jason', 'admin', 'a long password');
   is ($users->role ('jason'), 'admin', 'an added user is seen');
   unlink $file;
   is ($users->role ('jason'), undef, 'a deleted file is seen');
@@ -324,7 +354,8 @@ sub adduser {
   my $app = GrowBot::App->new;
   $app->log->level ('fatal');
   open local *STDIN, '<', \$input or die "Unable to read the input: $!";
-  open local *STDOUT, '>', \my $output or die "Unable to capture the output: $!";
+  open local *STDOUT, '>', \my $output
+    or die "Unable to capture the output: $!";
   eval { $app->start ('adduser', @args) };
   return ($output // '', $@);
 }
@@ -348,15 +379,18 @@ subtest 'the adduser command' => sub {
   is ($error, '', 'no error');
   like ($output, qr/Added jason as admin\.\n\z/, 'it says what it did');
   unlike ($output, qr/a long password/, 'the password is not shown');
-  ok (GrowBot::Model::Users->new ("$file")->checkPassword ('jason', 'a long password'),
+  my $users = GrowBot::Model::Users->new ("$file");
+  ok ($users->checkPassword ('jason', 'a long password'),
     'the password works');
 
   ($output, $error) = adduser ($home, "another password\nanother password\n",
     'jason', 'operator');
-  like ($output, qr/\AThe user jason exists; their password and role will be changed\./,
+  like ($output,
+    qr/\AThe user jason exists; their password and role will be changed\./,
     'it says when the user exists');
   like ($output, qr/Changed jason to operator\.\n\z/, 'and what it did');
-  is (GrowBot::Model::Users->new ("$file")->role ('jason'), 'operator', 'the role');
+  is (GrowBot::Model::Users->new ("$file")->role ('jason'), 'operator',
+    'the role');
 
   # A password that isn't ASCII, typed as UTF-8.
   my $password = 'grün und süß';
@@ -375,7 +409,8 @@ subtest 'the adduser command' => sub {
   like ($error, qr/at least 12 characters/, 'a short password is refused');
   ($output, $error) = adduser ($home, "a long password\n", 'jason', 'admin');
   like ($error, qr/No password given/, 'a missing password is refused');
-  ($output, $error) = adduser ($home, "a long passw\xf6rd\n" x 2, 'jason', 'admin');
+  ($output, $error) = adduser ($home, "a long passw\xf6rd\n" x 2,
+    'jason', 'admin');
   like ($error, qr/The password is not UTF-8; nothing was changed/,
     'a password that is not UTF-8 is refused');
   ($output, $error) = adduser ($home, "a long password\na long password\n",
@@ -383,7 +418,8 @@ subtest 'the adduser command' => sub {
   like ($error, qr/viewer, operator, or admin/, 'an unknown role is refused');
   is ($output, '', 'before it asks for a password');
   ($output, $error) = adduser ($home, '', 'jason');
-  like ($error, qr/Usage: growbot adduser NAME ROLE/, 'the usage without a role');
+  like ($error, qr/Usage: growbot adduser NAME ROLE/,
+    'the usage without a role');
   is ($file->slurp, $before, 'the file is unchanged');
 
   my $written = read_users ($file);
@@ -391,7 +427,8 @@ subtest 'the adduser command' => sub {
   write_users ($file, $json->encode ($written));
   ($output, $error) = adduser ($home, '', 'anonymous', 'viewer');
   is ($error, '', 'anonymous needs no password');
-  like ($output, qr/\AAdded anonymous as viewer\.\n\z/, 'and none is asked for');
+  like ($output, qr/\AAdded anonymous as viewer\.\n\z/,
+    'and none is asked for');
   is (GrowBot::Model::Users->new ("$file")->role (undef), 'viewer',
     'viewing is open again');
 };
