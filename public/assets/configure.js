@@ -281,9 +281,12 @@
     });
     const nameInput = input ('form-control d-inline-block w-auto config-name',
       entry.Name, card.key);
+    const locationInput = input (
+      'form-control d-inline-block w-auto config-location', entry.Location);
     body.append (element ('div', { className: 'mb-2' },
       element ('label', { className: 'me-2' }, 'Type ', typeSelect),
-      element ('label', { className: 'me-2' }, 'Name ', nameInput)));
+      element ('label', { className: 'me-2' }, 'Name ', nameInput),
+      element ('label', { className: 'me-2' }, 'Location ', locationInput)));
 
     if (type) {
       const options = Array.isArray (entry.Options) ? entry.Options : [];
@@ -478,6 +481,7 @@
       entry.Type = typeValue;
     }
     setText (entry, 'Name', card.querySelector ('.config-name').value);
+    setText (entry, 'Location', card.querySelector ('.config-location').value);
     if (type) {
       const values = Array.from (card.querySelectorAll ('.config-option'),
         function (field) { return number (field.value.trim ()); });
