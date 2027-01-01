@@ -1959,7 +1959,8 @@ $_loadDeviceConfig = sub {
   }
   # Check for a valid device type.
   unless (defined $d->{Type} && defined $SUPPORTED_DEVICES{$d->{Type}}) {
-    warn sprintf "Error: Unsupported device type %s\n", $d->{Type} // 'none';
+    my $type = $d->{Type} // 'none';
+    warn "Device $called: unsupported device type $type, ignored\n";
     return;
   }
   # Copy the default configuration for the device.

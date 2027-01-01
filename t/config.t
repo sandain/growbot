@@ -693,11 +693,10 @@ subtest 'bad entries' => sub {
   ok (!defined device ($manager, 'Mystery'), 'an unsupported type is skipped');
   ok (!defined device ($manager, 'Untyped'), 'a missing type is skipped');
   ok (defined device ($manager, 'Good RTD'), 'the other devices are loaded');
-  is (scalar (grep { /Unsupported device type XYZ/ } @warnings), 1,
-    'a warning for the unsupported type');
-  is (scalar (grep { /Unsupported device type none$/ } @warnings), 1,
-    'a warning for the missing type');
-  is (scalar @warnings, 2, 'and no others');
+  is_deeply (\@warnings, [
+    "Device Mystery: unsupported device type XYZ, ignored\n",
+    "Device Untyped: unsupported device type none, ignored\n"
+  ], 'a warning for each, and no others');
 };
 
 subtest 'unreadable files' => sub {
