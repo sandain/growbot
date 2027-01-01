@@ -188,7 +188,6 @@ $_run = sub {
   open my $fh, '-|', $self->{bin}, @args
     or die "Error: Unable to run lm-sensors: $!";
   my $output = do { local $/; <$fh> };
-  # This package has its own close method, so name the built in one.
   CORE::close ($fh);
   die sprintf "Error: lm-sensors %s exited with status %d", join (' ', @args), $? >> 8
     if ($?);

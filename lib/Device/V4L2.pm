@@ -222,7 +222,6 @@ $_run = sub {
   my $self = shift;
   my @args = @_;
   my $pid = open3 (my $in, my $out, undef, $self->{v4l2_ctl_bin}, @args);
-  # This package has its own close method, so name the built in one.
   CORE::close ($in);
   my $output = do { local $/; <$out> } // '';
   waitpid ($pid, 0);
