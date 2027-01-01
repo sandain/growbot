@@ -59,6 +59,11 @@ subtest 'the schedule' => sub {
 subtest 'taking a picture' => sub {
   is ($manager->latestPicture ('Tent'), undef, 'no picture yet');
   $manager->start;
+  my $deadline = time + 10;
+  Mojo::IOLoop->one_tick
+    until ($manager->latestPicture ('Tent') || time > $deadline);
+  ok ($manager->latestPicture ('Tent'), 'one is taken at the start');
+  $_->remove foreach ($dir->child ('data', 'Tent')->list->each);
   is (command ('Capture'), undef, 'no error');
   my @files = $dir->child ('data', 'Tent')->list->each;
   is (scalar @files, 1, 'one file is saved');

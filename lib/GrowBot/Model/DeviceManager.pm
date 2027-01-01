@@ -323,8 +323,8 @@ my $default_config = {
 # scheduled run logs the error; a call gets the result or the error back. The
 # options of an action:
 #
-#   Interval      Seconds between runs, for an action in DefaultActions. A
-#                 default action without one runs once, at the start.
+#   Interval      Seconds between runs, for an action in DefaultActions. The
+#                 first run is at the start. Without one, it is the only run.
 #   ReplyTimeout  Seconds a call waits for the answer, if not 10. A
 #                 calibration import waits for the device to restart, then
 #                 reads the calibration back.
@@ -2648,13 +2648,9 @@ $_spawnDeviceProcess = sub {
           warn sprintf "Error in %s for %s: %s\n", $action, $device, $error;
         });
       };
-      if (defined $config->{Actions}{$action}{Interval}) {
-        my $interval = $config->{Actions}{$action}{Interval};
-        $loop->recurring ($interval => $run);
-      }
-      else {
-        $loop->next_tick ($run);
-      }
+      my $interval = $config->{Actions}{$action}{Interval};
+      $loop->next_tick ($run);
+      $loop->recurring ($interval => $run) if (defined $interval);
     }
 
     # Run the child's IOLoop. This blocks until the socket is closed

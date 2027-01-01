@@ -137,6 +137,17 @@ sub command {
   return $reply;
 }
 
+subtest 'the start' => sub {
+  my @files = map { "$dir/data/pH/$_" } qw (ph.txt ph-history.svg ph-gauge.svg);
+  my $deadline = time + 10;
+  select undef, undef, undef, 0.1
+    until (@files == grep { -s $_ } @files or time > $deadline);
+  ok (-s $_, 'writes ' . s{.*/}{}r) foreach (@files);
+  # Wait for any drawing to end, so the files can be removed.
+  command ('pH', $_) foreach (qw (HistoryPlot GaugePlot));
+  unlink glob "$dir/data/pH/*";
+};
+
 subtest 'results' => sub {
   is_deeply (command ('pH', 'Calibrate'), { id => 17, result => ['2'] },
     'a command without arguments');
