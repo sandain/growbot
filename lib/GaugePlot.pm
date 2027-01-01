@@ -28,7 +28,7 @@ Paints the GaugePlot and returns it as SVG.
 
 =head1 DEPENDENCIES
 
-GaugePlot requires Perl version 5.8.3 or later.
+GaugePlot requires Perl version 5.10 or later.
 
 =head1 FEEDBACK
 
@@ -73,7 +73,7 @@ Jason M. Wood L<sandain@hotmail.com|mailto:sandain@hotmail.com>
 
 package GaugePlot;
 
-use v5.8.3;
+use v5.10;
 use strict;
 use warnings;
 use utf8;
@@ -114,24 +114,24 @@ sub new {
   # Bless ourselves with our class.
   my $self = bless {
     svg => undef,
-    xmlTag => (defined $options{xmlTag} ? $options{xmlTag} : 1),
-    title => (defined $options{title} ? $options{title} : undef),
-    desc => (defined $options{desc} ? $options{desc} : undef),
-    width => (defined $options{width} ? $options{width} : DEFAULT_WIDTH),
-    height => (defined $options{height} ? $options{height} : DEFAULT_HEIGHT),
-    fontFamily => (defined $options{fontFamily} ? $options{fontFamily} : DEFAULT_FONT_FAMILY),
-    fontSize => (defined $options{fontSize} ? $options{fontSize} : DEFAULT_FONT_SIZE),
-    value => (defined $options{value} ? $options{value} : undef),
-    unit => (defined $options{unit} ? $options{unit} : undef),
-    lim => (defined $options{lim} ? $options{lim} : []),
-    errorLim => (defined $options{errorLim} ? $options{errorLim} : []),
-    warnLim => (defined $options{warnLim} ? $options{warnLim} : []),
-    errorColor => (defined $options{errorColor} ? $options{errorColor} : DEFAULT_ERROR_COLOR),
-    warnColor => (defined $options{warnColor} ? $options{warnColor} : DEFAULT_WARN_COLOR),
-    goodColor => (defined $options{goodColor} ? $options{goodColor} : DEFAULT_GOOD_COLOR),
-    textColor => (defined $options{textColor} ? $options{textColor} : DEFAULT_TEXT_COLOR),
-    decorationColor => (defined $options{decorationColor} ? $options{decorationColor} : DEFAULT_DECORATION_COLOR),
-    backgroundColor => (defined $options{backgroundColor} ? $options{backgroundColor} : DEFAULT_BACKGROUND_COLOR)
+    xmlTag => $options{xmlTag} // 1,
+    title => $options{title},
+    desc => $options{desc},
+    width => $options{width} // DEFAULT_WIDTH,
+    height => $options{height} // DEFAULT_HEIGHT,
+    fontFamily => $options{fontFamily} // DEFAULT_FONT_FAMILY,
+    fontSize => $options{fontSize} // DEFAULT_FONT_SIZE,
+    value => $options{value},
+    unit => $options{unit},
+    lim => $options{lim} // [],
+    errorLim => $options{errorLim} // [],
+    warnLim => $options{warnLim} // [],
+    errorColor => $options{errorColor} // DEFAULT_ERROR_COLOR,
+    warnColor => $options{warnColor} // DEFAULT_WARN_COLOR,
+    goodColor => $options{goodColor} // DEFAULT_GOOD_COLOR,
+    textColor => $options{textColor} // DEFAULT_TEXT_COLOR,
+    decorationColor => $options{decorationColor} // DEFAULT_DECORATION_COLOR,
+    backgroundColor => $options{backgroundColor} // DEFAULT_BACKGROUND_COLOR
   }, $class;
   # Quit if value or lim not defined.
   my $usage = sprintf
@@ -306,8 +306,10 @@ $_paintGauge = sub {
   $self->{svg} .= ">\n";
   $self->{svg} .= " " x 6;
   $self->{svg} .= "<path id=\"gauge-outline\"";
-  $self->{svg} .= sprintf " d=\"M %s,%s A %s %s 0 0 1 %s,%s L %s,%s L %s,%s Z\"",
-    $cx - $r, $cy, $r, $r, $cx + $r, $cy, $cx + $r, $cy + $d, $cx - $r, $cy + $d;
+  $self->{svg} .= sprintf
+    " d=\"M %s,%s A %s %s 0 0 1 %s,%s L %s,%s L %s,%s Z\"",
+    $cx - $r, $cy, $r, $r, $cx + $r, $cy,
+    $cx + $r, $cy + $d, $cx - $r, $cy + $d;
   $self->{svg} .= "/>\n";
   $self->{svg} .= " " x 4;
   $self->{svg} .= "</g>\n";
@@ -405,7 +407,8 @@ $_scalePath = sub {
   my @b = $self->$_calculateXY ($cx, $cy, $end, 400);
   my @c = $self->$_calculateXY ($cx, $cy, $end, 300);
   my @d = $self->$_calculateXY ($cx, $cy, $start, 300);
-  return sprintf "M %s,%s A 400 400 0 0 1 %s,%s L %s,%s A 300 300 0 0 0 %s,%s Z",
+  return sprintf
+    "M %s,%s A 400 400 0 0 1 %s,%s L %s,%s A 300 300 0 0 0 %s,%s Z",
     @a, @b, @c, @d;
 };
 
