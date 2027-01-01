@@ -20,6 +20,8 @@
   let saved = data.devices;
   // The keys that a new device can't have.
   const usedKeys = new Set (data.usedKeys.concat (Object.keys (saved)));
+  // The names of the devices, by key: also of those removed from the form.
+  const names = Object.create (null);
   const general = document.getElementById ('config-general');
   const list = document.getElementById ('config-devices');
   const ruleList = document.getElementById ('config-rules');
@@ -233,6 +235,26 @@
     });
   }
 
+  // Set the name of a device. Without one it is its key.
+  function setName (key, name) {
+    names[key] = name === undefined || name === '' ? key : String (name);
+  }
+
+  // The name of a device, or the key if there is no such device.
+  function deviceName (key) {
+    return key in names ? names[key] : key;
+  }
+
+  // Sort the keys of devices by name, as the server does.
+  function sortByName (keys) {
+    return keys.sort ().sort (function (a, b) {
+      const [x, y] = [a, b].map (function (key) {
+        return deviceName (key).toLowerCase ();
+      });
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
+  }
+
   // The key of a new device: its type and the first number that isn't used.
   function newKey (type) {
     const inForm = Object.keys (formTypes ());
@@ -260,8 +282,11 @@
   function drawCard (card) {
     const entry = card.base;
     const type = types[entry.Type];
-    const body = element ('div', { className: 'card-body' },
-      element ('h2', { className: 'h4', textContent: card.key }));
+    setName (card.key, entry.Name);
+    const heading = element ('h2', {
+      className: 'h4', textContent: deviceName (card.key)
+    });
+    const body = element ('div', { className: 'card-body' }, heading);
 
     const typeSelect = element ('select', {
       className: 'form-select d-inline-block w-auto config-type'
@@ -285,7 +310,19 @@
       redrawRules (oldKey, card.key);
     });
     const nameInput = input ('form-control d-inline-block w-auto config-name',
-      entry.Name === undefined ? card.key : entry.Name, card.key);
+      deviceName (card.key));
+    nameInput.addEventListener ('change', function () {
+      setName (card.key, nameInput.value.trim ());
+      const name = deviceName (card.key);
+      nameInput.value = name;
+      heading.textContent = name;
+      ruleList.querySelectorAll ('[data-word="Device"] option').forEach (
+        function (option) {
+          if (option.value === card.key) {
+            option.textContent = name;
+          }
+        });
+    });
     body.append (element ('div', { className: 'mb-2' },
       element ('label', { className: 'me-2' }, 'Type ', typeSelect),
       element ('label', { className: 'me-2' }, 'Name ', nameInput)));
@@ -642,15 +679,11 @@
     drawCard (card);
   }
 
-  // The devices in the form, by key. A device without a name is named by its
-  // key.
+  // The devices in the form, by key.
   function devices () {
     const result = Object.create (null);
     list.querySelectorAll ('.config-device').forEach (function (card) {
       const [key, entry] = collect (card);
-      if (!('Name' in entry)) {
-        entry.Name = key;
-      }
       result[key] = entry;
     });
     return result;
@@ -687,7 +720,9 @@
     }
     else if (!choices.some (function ([choice]) { return choice === value; })) {
       field.append (element ('option', {
-        value: String (value), textContent: value + ' (not found)'
+        value: String (value),
+        textContent: (word === 'Device' ? deviceName (value) : value) +
+          ' (not found)'
       }));
     }
     choices.forEach (function ([choice, text]) {
@@ -697,6 +732,13 @@
     field.dataset.word = word;
     field.drawn = field.value;
     return field;
+  }
+
+  // A choice of a device of a rule, from the given keys.
+  function deviceChoice (entry, keys) {
+    return ruleChoice (entry, 'Device', sortByName (keys).map (function (key) {
+      return [key, deviceName (key)];
+    }));
   }
 
   // A number of a response, to type.
@@ -741,14 +783,12 @@
       actionField));
     if (row.base.Action === 'Dispense') {
       const devices = formTypes ();
-      const pumps = Object.keys (devices).sort ().filter (function (key) {
+      const pumps = Object.keys (devices).filter (function (key) {
         return devices[key] && devices[key].Dispense;
       });
       row.append (
         element ('label', { className: 'me-2' }, 'Pump ',
-          ruleChoice (row.base, 'Device', pumps.map (function (key) {
-            return [key, key];
-          }))),
+          deviceChoice (row.base, pumps)),
         element ('label', { className: 'me-2' }, 'Volume (mL) ',
           responseNumber (row.base, 'Value')));
     }
@@ -785,11 +825,7 @@
   function drawRule (card) {
     const rule = card.base;
     const number = Array.from (ruleList.children).indexOf (card) + 1;
-    const names = function (keys) {
-      return keys.map (function (key) { return [key, key]; });
-    };
-    const deviceField =
-      ruleChoice (rule, 'Device', names (Object.keys (formTypes ()).sort ()));
+    const deviceField = deviceChoice (rule, Object.keys (formTypes ()));
     deviceField.addEventListener ('change', function () {
       // The new device may not have the measurement.
       const changed = collectRule (card);
@@ -802,7 +838,8 @@
     const watch = element ('div', { className: 'mb-2 config-watch' },
       element ('label', { className: 'me-2' }, 'Device ', deviceField),
       element ('label', { className: 'me-2' }, 'Measurement ',
-        ruleChoice (rule, 'Measurement', names (measurementsOf (rule.Device)))),
+        ruleChoice (rule, 'Measurement', measurementsOf (rule.Device).map (
+          function (type) { return [type, type]; }))),
       element ('label', { className: 'me-2' }, 'Limit ',
         ruleChoice (rule, 'Limit', MEASUREMENT_SETTINGS.filter (
           function ([word]) { return !TEXT_SETTINGS.includes (word); }))));
@@ -874,7 +911,7 @@
     const action = response.Action === 'EmailAdmin'
       ? 'email the administrator'
       : response.Action === 'Dispense'
-        ? 'dose ' + response.Value + ' mL from ' + response.Device
+        ? 'dose ' + response.Value + ' mL from ' + deviceName (response.Device)
         : String (response.Action);
     return action + ' (delay ' + response.Delay + ' s)';
   }
@@ -885,8 +922,9 @@
       return String (rule);
     }
     const responses = Array.isArray (rule.Responses) ? rule.Responses : [];
-    return rule.Device + ' ' + rule.Measurement + ' past ' + rule.Limit +
-      ': ' + (responses.map (responseText).join (', ') || 'no responses');
+    return deviceName (rule.Device) + ' ' + rule.Measurement + ' past ' +
+      rule.Limit + ': ' +
+      (responses.map (responseText).join (', ') || 'no responses');
   }
 
   // A rule as text to compare: the same whatever the order of its settings.
@@ -923,7 +961,8 @@
     const parts = [];
     ['added', 'changed', 'removed'].forEach (function (what, i) {
       if (check[what].length) {
-        parts.push (verbs[i] + ' ' + check[what].join (', '));
+        parts.push (verbs[i] + ' ' +
+          check[what].map (deviceName).join (', '));
       }
     });
     return parts.join ('; ');
@@ -931,7 +970,11 @@
 
   function draw () {
     drawSettings ();
-    list.replaceChildren (...Object.keys (saved).sort ().map (function (key) {
+    const keys = Object.keys (saved);
+    keys.forEach (function (key) {
+      setName (key, isObject (saved[key]) ? saved[key].Name : undefined);
+    });
+    list.replaceChildren (...sortByName (keys).map (function (key) {
       return deviceCard (key, saved[key], false);
     }));
     ruleList.replaceChildren ();
@@ -939,20 +982,13 @@
       .forEach (addRule);
   }
 
-  // List the saved devices in the navigation bar's menu, sorted by name as the
-  // server does.
+  // List the saved devices in the navigation bar's menu.
   function drawMenu () {
     const menu = document.getElementById ('device-menu');
-    const keys = Object.keys (saved).sort ();
-    keys.sort (function (a, b) {
-      const [x, y] = [a, b].map (function (key) {
-        return saved[key].Name.toLowerCase ();
-      });
-      return x < y ? -1 : x > y ? 1 : 0;
-    });
+    const keys = sortByName (Object.keys (saved));
     menu.replaceChildren (...keys.map (function (key) {
       return element ('li', {}, element ('a', {
-        className: 'dropdown-item', textContent: saved[key].Name,
+        className: 'dropdown-item', textContent: deviceName (key),
         href: '/device/' + encodeURIComponent (key)
       }));
     }));
