@@ -48,8 +48,10 @@
   }
 
   function showStatus (status) {
-    statusLine.textContent = status === null || status === undefined
-      ? '' : 'Calibration status: ' + status;
+    statusLine.textContent = '';
+    if (status !== null && status !== undefined) {
+      statusLine.textContent = 'Calibration status: ' + status;
+    }
   }
 
   // List the backups, newest first, each with a button that restores it
@@ -116,8 +118,10 @@
     }
     else {
       const option = modeSelect.selectedOptions[0];
-      const words = option && option.value
-        ? option.dataset.points.split (' ') : [];
+      let words = [];
+      if (option && option.value) {
+        words = option.dataset.points.split (' ');
+      }
       steps = words.map (function (word) {
         return points.find (function (point) {
           return point.dataset.point === word;

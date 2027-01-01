@@ -61,8 +61,14 @@
   }
 
   function showStatus (status) {
-    stateCell.textContent = status.paused ? 'Paused'
-      : status.dispensing ? 'Dispensing' : 'Not dispensing';
+    let state = 'Not dispensing';
+    if (status.paused) {
+      state = 'Paused';
+    }
+    else if (status.dispensing) {
+      state = 'Dispensing';
+    }
+    stateCell.textContent = state;
     lastCell.textContent = status.volume + ' mL';
     dosedCell.textContent = status.dosed + ' mL' +
       (day ? ' of ' + day + ' mL' : '');
