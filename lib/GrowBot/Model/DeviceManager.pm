@@ -73,8 +73,9 @@ dashboard by default; 1 if it can dispense, and so may have C<Limits>, or 0;
 and for a type with a flow meter, which may have C<FlowMeterType> or
 C<KValues>, the types that C<FlowMeterType> may be, or undef for another
 type. The words of the options are C<bus> and C<address> for an I2C device,
-and C<chip>, C<device>, C<value>, C<type>, C<unit>, C<min>, and C<max> for
-lm-sensors.
+C<chip>, C<device>, C<value>, C<type>, C<unit>, C<min>, and C<max> for
+lm-sensors, and C<camera>, C<format>, C<width>, C<height>, C<skip>, and
+C<controls> for a camera.
 
 =item C<command>
 
@@ -84,7 +85,8 @@ device type in C<%SUPPORTED_DEVICES>. Returns a L<Mojo::Promise>, which is
 resolved with the values the action returns, or rejected with an error. Measure
 returns the reading, as { type => { value, unit } } in the driver's units,
 once it is saved, if the device isn't being calibrated (see C<calibrating>). A
-plot returns nothing, once its files are written.
+plot returns nothing, once its files are written. Capture takes a picture,
+saves it as C<< <data folder>/<device>/<time>.jpg >>, and returns nothing.
 
   $manager->command ('pH', 'Calibrate', 'mid', 7)->then (sub {
     my ($calibrated) = @_;
@@ -300,6 +302,7 @@ use GrowBot::Model::Message qw (encodeMessage decodeMessages);
 use Device::Bosch280;
 use Device::AtlasScientific;
 use Device::lm_sensors;
+use Device::V4L2;
 use GaugePlot;
 use ScatterPlot;
 
@@ -1091,6 +1094,17 @@ my %SUPPORTED_DEVICES = (
       "temperature"
     ],
     "DefaultActions" => [ "Measure", "HistoryPlot", "GaugePlot" ]
+  },
+  "V4L2" => {
+    "Driver" => "V4L2",
+    "Actions" => {
+      "Capture" => {
+        "Interval" => 600,
+        "ReplyTimeout" => 30
+      }
+    },
+    "Dashboard" => [],
+    "DefaultActions" => [ "Capture" ]
   }
 );
 
@@ -1098,7 +1112,8 @@ my %SUPPORTED_DEVICES = (
 my %DRIVER_OPTIONS = (
   AtlasScientific => [qw (bus address)],
   Bosch280        => [qw (bus address)],
-  lm_sensors      => [qw (chip device value type unit min max)]
+  lm_sensors      => [qw (chip device value type unit min max)],
+  V4L2            => [qw (camera format width height skip controls)]
 );
 
 # The settings of a measurement type that config.json may change.
@@ -1134,6 +1149,7 @@ our @EXPORT_OK = qw ();
 my $_deviceCalibrate;
 my $_deviceCalibrationExport;
 my $_deviceCalibrationImport;
+my $_deviceCapture;
 my $_deviceDispense;
 my $_deviceDispenseConstant;
 my $_deviceDispensePause;
@@ -1530,6 +1546,17 @@ $_deviceCalibrationImport = sub {
   my ($device, $driver, @args) = @_;
   $self->$_checkArguments ('CalibrationImport', \@args, 1 .. 99);
   return $driver->calibrationImport (@args);
+};
+
+# Take a picture, and save it in the device's data folder, named by the time.
+$_deviceCapture = sub {
+  my $self = shift;
+  my ($device, $driver, @args) = @_;
+  $self->$_checkArguments ('Capture', \@args, 0);
+  my $now = DateTime->now (time_zone => $self->{settings}->timeZone);
+  $driver->capture (sprintf "%s/%s/%s.jpg",
+    $self->{settings}->dataFolder, $device, $now->rfc3339);
+  return;
 };
 
 # Dispense an amount, or * (or -* in reverse) until stopped; or an amount over
@@ -2200,6 +2227,9 @@ $_executeAction = sub {
     }
     elsif ($action eq 'CalibrationImport') {
       @result = $self->$_deviceCalibrationImport ($device, $driver, @args);
+    }
+    elsif ($action eq 'Capture') {
+      @result = $self->$_deviceCapture ($device, $driver, @args);
     }
     elsif ($action eq 'Dispense') {
       @result = $self->$_deviceDispense ($device, $driver, @args);
