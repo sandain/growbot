@@ -35,9 +35,10 @@ subprocesses to exit and waits for them to finish.
 
 Takes a C<Devices> section, as config.json would give it, and checks it with
 the loader that reads config.json, along with the rules in config.json,
-without applying it. Returns { warnings, added, changed, removed }: the
-warnings the loader gave, without their line ends, and the devices that it
-would add, change, and remove, by name. A change to any of a device's
+without applying it. Returns { warnings, logged, added, changed, removed }:
+the warnings the loader gave, without their line ends, with the devices'
+names, the same warnings with their keys, for the log, and the keys of the
+devices that it would add, change, and remove. A change to any of a device's
 settings changes the device, and would restart its process. So does a new
 time zone or data folder, which may be given after the devices, in that order,
 as each process has its own copy of them. After those, the C<Rules> section to
@@ -1255,13 +1256,27 @@ sub checkDevices {
   my $self = shift;
   my ($devices, $timeZone, $dataFolder, $rules) = @_;
   $rules //= $self->{settings}->section ('Rules');
-  my @warnings;
+  # The name each device is given here, or else the one it has now.
+  my %names = map { $_ => $self->name ($_) } $self->devices;
+  if (ref $devices eq 'HASH') {
+    foreach my $device (keys %{$devices}) {
+      next unless (ref $devices->{$device} eq 'HASH');
+      $names{$device} = $devices->{$device}{Name} // $device;
+    }
+  }
+  my (@warnings, @logged);
   my $config = do {
     local $SIG{__WARN__} = sub { push @warnings, $_[0] =~ s/\n\z//r };
-    $self->$_loadConfig ($devices, $rules);
+    $self->$_loadConfig ($devices, $rules, \%names);
   };
+  # Load them again for the warnings with the keys.
+  {
+    local $SIG{__WARN__} = sub { push @logged, $_[0] =~ s/\n\z//r };
+    $self->$_loadConfig ($devices, $rules);
+  }
   return {
     warnings => \@warnings,
+    logged => \@logged,
     %{$self->$_changes (
       $self->{config}{Devices}, $config->{Devices}, $timeZone, $dataFolder
     )}
@@ -1904,8 +1919,9 @@ $_checkArguments = sub {
 
 $_loadConfig = sub {
   my $self = shift;
-  # The devices and rules, as given in config.json.
-  my ($devices, $rules) = @_;
+  # The devices and rules, as given in config.json, and the names for the
+  # warnings, by key. Without them, the warnings have the keys.
+  my ($devices, $rules, $names) = @_;
   # Start from a copy of the defaults, so the values from the file are not
   # written into the defaults themselves.
   my $config = dclone ($default_config);
@@ -1921,7 +1937,9 @@ $_loadConfig = sub {
           "slash, or a control character, ignored\n";
         next;
       }
-      my $dconfig = $self->$_loadDeviceConfig ($device, $devices->{$device});
+      my $dconfig = $self->$_loadDeviceConfig (
+        $device, $devices->{$device}, $names->{$device} // $device
+      );
       next unless (defined $dconfig);
       $config->{Devices}{$device} = $dconfig;
     }
@@ -1934,9 +1952,9 @@ $_loadConfig = sub {
 
 $_loadDeviceConfig = sub {
   my $self = shift;
-  my ($device, $d) = @_;
+  my ($device, $d, $called) = @_;
   unless (ref $d eq 'HASH') {
-    warn "Device $device is not an object, ignored\n";
+    warn "Device $called is not an object, ignored\n";
     return;
   }
   # Check for a valid device type.
@@ -1953,23 +1971,23 @@ $_loadDeviceConfig = sub {
   # The driver takes the options in order.
   if (defined $d->{Options} &&
       (ref $d->{Options} ne 'ARRAY' || grep { ref } @{$d->{Options}})) {
-    warn "Device $device: Options is not a list of values, ignored\n";
+    warn "Device $called: Options is not a list of values, ignored\n";
   }
   elsif (defined $d->{Options}) {
     $config->{Options} = $d->{Options};
   }
   if (defined $d->{Dashboard} && ref $d->{Dashboard} ne 'ARRAY') {
-    warn "Device $device: Dashboard is not a list, ignored\n";
+    warn "Device $called: Dashboard is not a list, ignored\n";
   }
   elsif (defined $d->{Dashboard}) {
     $config->{Dashboard} = $d->{Dashboard};
   }
-  my $limits = $self->$_loadLimits ($device, $config, $d->{Limits});
+  my $limits = $self->$_loadLimits ($called, $config, $d->{Limits});
   $config->{Limits} = $limits if (defined $limits);
-  $self->$_loadFlowMeter ($device, $config, $d);
+  $self->$_loadFlowMeter ($called, $config, $d);
   return $config unless (defined $d->{Measurements});
   unless (ref $d->{Measurements} eq 'HASH') {
-    warn "Device $device: Measurements is not an object, ignored\n";
+    warn "Device $called: Measurements is not an object, ignored\n";
     return $config;
   }
   # A device type without measurements has no Measure.
@@ -1977,11 +1995,11 @@ $_loadDeviceConfig = sub {
   foreach my $type (sort keys %{$d->{Measurements}}) {
     my $given = $d->{Measurements}{$type};
     unless ($types && exists $types->{$type}) {
-      warn "Device $device has no measurement $type, ignored\n";
+      warn "Device $called has no measurement $type, ignored\n";
       next;
     }
     unless (ref $given eq 'HASH') {
-      warn "Device $device $type is not an object, ignored\n";
+      warn "Device $called $type is not an object, ignored\n";
       next;
     }
     my $settings = $types->{$type};
@@ -1990,7 +2008,7 @@ $_loadDeviceConfig = sub {
     if (defined $given->{Unit} && $given->{Unit} ne $settings->{Unit}) {
       my ($default, $unit) = ($settings->{Unit}, $given->{Unit});
       if ($default eq '' || !eval { convert (0, $default, $unit); 1 }) {
-        warn "Device $device $type: unable to convert '$default' to '$unit'; " .
+        warn "Device $called $type: unable to convert '$default' to '$unit'; " .
           "keeping '$default' and the default limits\n";
         $unitOk = 0;
       }
@@ -2004,7 +2022,7 @@ $_loadDeviceConfig = sub {
     foreach my $key (sort keys %{$given}) {
       my $value = $given->{$key};
       if (!$MEASUREMENT_SETTINGS{$key}) {
-        warn "Device $device $type: unknown setting $key, ignored\n";
+        warn "Device $called $type: unknown setting $key, ignored\n";
       }
       elsif ($key eq 'Unit') {
         # Done above.
@@ -2014,7 +2032,7 @@ $_loadDeviceConfig = sub {
           $settings->{Name} = $value;
         }
         else {
-          warn "Device $device $type: Name is not text, ignored\n";
+          warn "Device $called $type: Name is not text, ignored\n";
         }
       }
       elsif ($key eq 'Format') {
@@ -2025,7 +2043,7 @@ $_loadDeviceConfig = sub {
           $settings->{Format} = $value;
         }
         else {
-          warn "Device $device $type: Format '" . ($value // '') .
+          warn "Device $called $type: Format '" . ($value // '') .
             "' needs one % conversion; keeping '$settings->{Format}'\n";
         }
       }
@@ -2037,7 +2055,7 @@ $_loadDeviceConfig = sub {
         $settings->{$key} = $value;
       }
       else {
-        warn "Device $device $type: $key is not a number, ignored\n";
+        warn "Device $called $type: $key is not a number, ignored\n";
       }
     }
   }
@@ -2048,27 +2066,27 @@ $_loadDeviceConfig = sub {
 # used, or undef for a device that can't dispense. Each limit is optional.
 $_loadLimits = sub {
   my $self = shift;
-  my ($device, $config, $given) = @_;
+  my ($called, $config, $given) = @_;
   unless (exists $config->{Actions}{Dispense}) {
-    warn "Device $device can't dispense, Limits ignored\n" if (defined $given);
+    warn "Device $called can't dispense, Limits ignored\n" if (defined $given);
     return;
   }
   my %limits;
   if (defined $given && ref $given ne 'HASH') {
-    warn "Device $device: Limits is not an object, ignored\n";
+    warn "Device $called: Limits is not an object, ignored\n";
   }
   elsif (defined $given) {
     foreach my $key (sort keys %{$given}) {
       my $value = $given->{$key};
       if (!$DOSE_LIMITS{$key}) {
-        warn "Device $device: unknown limit $key, ignored\n";
+        warn "Device $called: unknown limit $key, ignored\n";
       }
       elsif (defined $value && !ref $value && looks_like_number ($value) &&
           $value > 0) {
         $limits{$key} = $value;
       }
       else {
-        warn "Device $device: limit $key is not a number above 0, ignored\n";
+        warn "Device $called: limit $key is not a number above 0, ignored\n";
       }
     }
   }
@@ -2081,21 +2099,21 @@ $_loadLimits = sub {
 # as it is.
 $_loadFlowMeter = sub {
   my $self = shift;
-  my ($device, $config, $d) = @_;
+  my ($called, $config, $d) = @_;
   my @given = grep { defined $d->{$_} } qw (FlowMeterType KValues);
   my $action = $config->{Actions}{FlowMeter};
   unless (@given) {
-    warn "Device $device needs FlowMeterType or KValues; its flow meter is " .
+    warn "Device $called needs FlowMeterType or KValues; its flow meter is " .
       "left as it is\n" if (defined $action);
     return;
   }
   unless (defined $action) {
-    warn "Device $device has no flow meter, " . join (' and ', @given) .
+    warn "Device $called has no flow meter, " . join (' and ', @given) .
       " ignored\n";
     return;
   }
   if (@given == 2) {
-    warn "Device $device: FlowMeterType and KValues can't both be given, " .
+    warn "Device $called: FlowMeterType and KValues can't both be given, " .
       "both ignored\n";
     return;
   }
@@ -2105,7 +2123,7 @@ $_loadFlowMeter = sub {
       $config->{FlowMeterType} = $type;
     }
     else {
-      warn "Device $device: FlowMeterType '$type' is not one of " .
+      warn "Device $called: FlowMeterType '$type' is not one of " .
         join (', ', @{$action->{Types}}) . ", ignored\n";
     }
     return;
@@ -2119,7 +2137,7 @@ $_loadFlowMeter = sub {
     $config->{KValues} = $kValues;
   }
   else {
-    warn "Device $device: KValues is not a list of pairs of numbers, " .
+    warn "Device $called: KValues is not a list of pairs of numbers, " .
       "ignored\n";
   }
 };

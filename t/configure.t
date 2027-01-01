@@ -275,11 +275,12 @@ subtest 'refused' => sub {
   my %devices = %{$config->{Devices}};
   request ($admin, 'forged', 'save', \%devices)->status_is (403);
   request ($admin, $token, 'save', {
-    %devices, Spare => { Type => 'EZO_RTD', Options => '/dev/i2c-1' }
+    %devices,
+    Spare => { Type => 'EZO_RTD', Name => 'Room', Options => '/dev/i2c-1' }
   })->status_is (400)->json_is ('' => {
     error => 'The configuration has problems, so nothing was saved',
-    warnings => ['Device Spare: Options is not a list of values, ignored']
-  }, 'a configuration with a warning');
+    warnings => ['Device Room: Options is not a list of values, ignored']
+  }, "a configuration with a warning, which has the device's new name");
 
   # A pump with a dose running, and devices with calibration sessions, all of
   # which are refused.
@@ -418,7 +419,7 @@ subtest 'the settings' => sub {
   request ($admin, $token, 'save', { %{$devices}, Pump => undef },
     { AdminEmail => 'nobody' })->status_is (400)->json_is ('/warnings' => [
       'AdminEmail is not an email address, ignored',
-      'Device Pump is not an object, ignored'
+      'Device Base pump is not an object, ignored'
     ], 'the warnings about the settings first');
   is ($file->()->{AdminEmail}, undef, 'nothing is saved');
 

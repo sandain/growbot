@@ -241,7 +241,8 @@ $_settings = sub {
 # Check the settings and devices sent, and return what checkDevices does,
 # with the settings that saving would change, the warnings about the
 # settings first, then those about the devices, and why saving would log out
-# the admin, if it would; and the warnings apart, as { Settings, Devices }.
+# the admin, if it would; and the warnings for the log, as
+# { Settings, Devices }, with the devices' keys.
 $_check = sub {
   my $self = shift;
   my ($settings, $devices) = @_;
@@ -264,6 +265,7 @@ $_check = sub {
     $rules
   );
   my @deviceWarnings = @{$check->{warnings}};
+  my $logged = delete $check->{logged};
   # A setting changes if what is sent isn't what config.json has; null and
   # a setting config.json doesn't have are the same.
   my @changed = grep {
@@ -278,10 +280,7 @@ $_check = sub {
     my $logout = $self->$_logsOut ($settings);
     $result{logout} = $logout if (defined $logout);
   }
-  return (
-    \%result,
-    { Settings => \@settingWarnings, Devices => \@deviceWarnings }
-  );
+  return (\%result, { Settings => \@settingWarnings, Devices => $logged });
 };
 
 # Save the given top-level keys to config.json, apply them to the devices, and

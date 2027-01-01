@@ -759,21 +759,23 @@ subtest 'checking devices' => sub {
     '' => { Type => 'EZO_RTD' },
     "a\tb" => { Type => 'EZO_RTD' },
     Text => 'EZO_RTD',
-    Listed => { Type => 'EZO_RTD', Options => '/dev/i2c-1' },
+    Listed => { Type => 'EZO_RTD', Name => 'Tank', Options => '/dev/i2c-1' },
     Nested => { Type => 'EZO_RTD', Options => [['/dev/i2c-1']] }
   });
   my $name = "a name can't be empty, or have a dot, a slash, or a control " .
     "character, ignored";
+  my @logged = (
+    "Device '': $name",
+    'Device Listed: Options is not a list of values, ignored',
+    'Device Nested: Options is not a list of values, ignored',
+    'Device Text is not an object, ignored',
+    "Device 'a\tb': $name",
+    "Device 'a.b': $name",
+    "Device 'a/b': $name"
+  );
   is_deeply ($check, {
-    warnings => [
-      "Device '': $name",
-      'Device Listed: Options is not a list of values, ignored',
-      'Device Nested: Options is not a list of values, ignored',
-      'Device Text is not an object, ignored',
-      "Device 'a\tb': $name",
-      "Device 'a.b': $name",
-      "Device 'a/b': $name"
-    ],
+    warnings => [map { s/Listed/Tank/r } @logged],
+    logged => \@logged,
     added => [qw (Listed Nested RTD)],
     changed => ['Air'],
     removed => ['Spare']
@@ -784,12 +786,14 @@ subtest 'checking devices' => sub {
 
   is_deeply ($manager->checkDevices ({ Air => { Type => 'BME280' } }), {
     warnings => ["Rule 1: no device 'pH', ignored"],
+    logged => ["Rule 1: no device 'pH', ignored"],
     added => [], changed => [], removed => [qw (Spare pH)]
   }, 'the rules in config.json are checked with the devices');
+  @logged = (
+    'Devices is not an object, ignored', "Rule 1: no device 'pH', ignored"
+  );
   is_deeply ($manager->checkDevices ([]), {
-    warnings => [
-      'Devices is not an object, ignored', "Rule 1: no device 'pH', ignored"
-    ],
+    warnings => \@logged, logged => \@logged,
     added => [], changed => [], removed => [qw (Air Spare pH)]
   }, 'devices that are not an object');
   my %same = (
@@ -798,10 +802,11 @@ subtest 'checking devices' => sub {
     Spare => { Type => 'EZO_RTD' }
   );
   is_deeply ($manager->checkDevices (\%same), {
-    warnings => [], added => [], changed => [], removed => []
+    warnings => [], logged => [], added => [], changed => [], removed => []
   }, 'the same devices change nothing');
   is_deeply ($manager->checkDevices (\%same, undef, "$dir/other"), {
-    warnings => [], added => [], changed => [qw (Air Spare pH)], removed => []
+    warnings => [], logged => [],
+    added => [], changed => [qw (Air Spare pH)], removed => []
   }, 'unless the data folder is new');
 };
 
