@@ -62,6 +62,9 @@
   // The settings that are text; the others are numbers.
   const TEXT_SETTINGS = ['Name', 'Unit', 'Format'];
 
+  // What a camera can show on the dashboard, and its text.
+  const CAMERA_DASHBOARD = [['picture', 'Newest picture']];
+
   // A pump's limits, and their text.
   const LIMITS = [
     ['Dose', 'Largest dose (mL)'], ['Day', 'Most in any 24 hours (mL)']
@@ -293,12 +296,12 @@
       });
       body.append (optionFields);
 
+      const dashboard = Array.isArray (entry.Dashboard)
+        ? entry.Dashboard : type.Dashboard;
       const names = Object.keys (type.Measurements).sort ();
       if (names.length) {
         const measurements = isObject (entry.Measurements)
           ? entry.Measurements : {};
-        const dashboard = Array.isArray (entry.Dashboard)
-          ? entry.Dashboard : type.Dashboard;
         const head = element ('tr', {},
           element ('th', { textContent: 'Measurement' }),
           element ('th', { textContent: 'On the dashboard' }),
@@ -310,10 +313,7 @@
           const defaults = type.Measurements[name];
           const row = element ('tr', {},
             element ('td', { textContent: name }),
-            element ('td', {}, element ('input', {
-              type: 'checkbox', className: 'form-check-input config-dashboard',
-              checked: dashboard.includes (name)
-            })),
+            element ('td', {}, dashboardBox (name, dashboard)),
             ...MEASUREMENT_SETTINGS.map (function ([word]) {
               const field = input (
                 'form-control form-control-sm config-setting',
@@ -328,6 +328,16 @@
         body.append (element ('div', { className: 'table-responsive' },
           element ('table', { className: 'table table-sm' },
             element ('thead', {}, head), element ('tbody', {}, ...rows))));
+      }
+
+      if (type.Capture) {
+        const fields = element ('div', { className: 'mb-2' },
+          'On the dashboard: ');
+        CAMERA_DASHBOARD.forEach (function ([word, text]) {
+          fields.append (element ('label', { className: 'me-2' },
+            dashboardBox (word, dashboard), ' ' + text));
+        });
+        body.append (fields);
       }
 
       if (type.Dispense) {
@@ -360,6 +370,16 @@
     body.append (removeButton);
     card.dataset.type = type ? entry.Type : '';
     card.replaceChildren (body);
+  }
+
+  // A checkbox for showing something on the dashboard.
+  function dashboardBox (word, dashboard) {
+    const box = element ('input', {
+      type: 'checkbox', className: 'form-check-input config-dashboard',
+      checked: dashboard.includes (word)
+    });
+    box.dataset.dashboard = word;
+    return box;
   }
 
   // A row of a flow meter's K values: a volume and a number of pulses, or a
@@ -503,16 +523,20 @@
         }
       }
 
-      if (rows.length && (entry.Dashboard === undefined ||
+      const boxes = Array.from (card.querySelectorAll ('.config-dashboard'));
+      if (boxes.length && (entry.Dashboard === undefined ||
           Array.isArray (entry.Dashboard))) {
-        const checked = rows.filter (function (row) {
-          return row.querySelector ('.config-dashboard').checked;
-        }).map (function (row) { return row.dataset.measurement; });
+        const words = boxes.map (function (box) {
+          return box.dataset.dashboard;
+        });
+        const checked = words.filter (function (word, i) {
+          return boxes[i].checked;
+        });
         if (Array.isArray (entry.Dashboard)) {
           // In the order it had, keeping any that the type doesn't have.
           const old = entry.Dashboard;
           entry.Dashboard = old.filter (function (name) {
-            return !(name in type.Measurements) || checked.includes (name);
+            return !words.includes (name) || checked.includes (name);
           }).concat (checked.filter (function (name) {
             return !old.includes (name);
           }));
@@ -588,7 +612,10 @@
       }
       if (Array.isArray (entry.Dashboard)) {
         entry.Dashboard = entry.Dashboard.filter (function (name) {
-          return name in type.Measurements;
+          return name in type.Measurements || (type.Capture &&
+            CAMERA_DASHBOARD.some (function ([word]) {
+              return word === name;
+            }));
         });
       }
       if (!type.Dispense) {

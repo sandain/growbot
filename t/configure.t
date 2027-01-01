@@ -225,6 +225,8 @@ subtest 'the page' => sub {
     { Name => 'pH', Unit => '', Format => '%.2f', Minimum => 0.001,
       Maximum => 14 }, "a type's measurement defaults");
   is_deeply ($page->{types}{EZO_PH}{Dashboard}, ['ph'], 'and its dashboard');
+  is_deeply ([map { $page->{types}{$_}{Capture} } qw (V4L2 EZO_PH)],
+    [1, 0], 'whether a type takes pictures');
   $admin->get_ok ('/assets/configure.js')->status_is (200);
 };
 
