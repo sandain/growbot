@@ -1180,6 +1180,7 @@ $_partspermillion2partsperthousand = sub { shift () / 1000 };
 
 ## Conversion table.
 
+# Only the single steps. The rest are added below.
 %CONVERSION = (
   # Time
   &SECOND => {
@@ -1190,67 +1191,40 @@ $_partspermillion2partsperthousand = sub { shift () / 1000 };
     &YEAR        => $_second2year
   },
   &MINUTE => {
-    &SECOND      => $_minute2second,
-    &HOUR        => sub { $_second2hour->($_minute2second->(@_)) },
-    &DAY         => sub { $_second2day->($_minute2second->(@_)) },
-    &WEEK        => sub { $_second2week->($_minute2second->(@_)) },
-    &YEAR        => sub { $_second2year->($_minute2second->(@_)) }
+    &SECOND => $_minute2second
   },
   &HOUR => {
-    &SECOND      => $_hour2second,
-    &MINUTE      => sub { $_second2minute->($_hour2second->(@_)) },
-    &DAY         => sub { $_second2day->($_hour2second->(@_)) },
-    &WEEK        => sub { $_second2week->($_hour2second->(@_)) },
-    &YEAR        => sub { $_second2year->($_hour2second->(@_)) }
+    &SECOND => $_hour2second
   },
   &DAY => {
-    &SECOND      => $_day2second,
-    &MINUTE      => sub { $_second2minute->($_day2second->(@_)) },
-    &HOUR        => sub { $_second2hour->($_day2second->(@_)) },
-    &WEEK        => sub { $_second2week->($_day2second->(@_)) },
-    &YEAR        => sub { $_second2year->($_day2second->(@_)) }
+    &SECOND => $_day2second
   },
   &WEEK => {
-    &SECOND      => $_week2second,
-    &MINUTE      => sub { $_second2minute->($_week2second->(@_)) },
-    &HOUR        => sub { $_second2hour->($_week2second->(@_)) },
-    &DAY         => sub { $_second2day->($_week2second->(@_)) },
-    &YEAR        => sub { $_second2year->($_week2second->(@_)) }
+    &SECOND => $_week2second
   },
   &YEAR => {
-    &SECOND      => $_year2second,
-    &MINUTE      => sub { $_second2minute->($_year2second->(@_)) },
-    &HOUR        => sub { $_second2hour->($_year2second->(@_)) },
-    &DAY         => sub { $_second2day->($_year2second->(@_)) },
-    &WEEK        => sub { $_second2week->($_year2second->(@_)) }
+    &SECOND => $_year2second
   },
   # Temperature
   &CELSIUS => {
     &FAHRENHEIT => $_celsius2fahrenheit,
-    &KELVIN     => $_celsius2kelvin,
-    &RANKINE    => sub { $_kelvin2rankine->($_celsius2kelvin->(@_)) }
+    &KELVIN     => $_celsius2kelvin
   },
   &FAHRENHEIT => {
     &CELSIUS    => $_fahrenheit2celsius,
-    &KELVIN     => sub { $_rankine2kelvin->($_fahrenheit2rankine->(@_)) },
     &RANKINE    => $_fahrenheit2rankine
   },
   &KELVIN => {
     &CELSIUS    => $_kelvin2celsius,
-    &FAHRENHEIT => sub { $_rankine2fahrenheit->($_kelvin2rankine->(@_)) },
     &RANKINE    => $_kelvin2rankine
   },
   &RANKINE => {
-    &CELSIUS    => sub { $_kelvin2celsius->($_rankine2kelvin->(@_)) },
     &FAHRENHEIT => $_rankine2fahrenheit,
     &KELVIN     => $_rankine2kelvin
   },
   # Distance
   &METRE => {
-    &INCH       => $_metre2inch,
-    &FOOT       => sub { $_inch2foot->($_metre2inch->(@_)) },
-    &YARD       => sub { $_inch2yard->($_metre2inch->(@_)) },
-    &MILE       => sub { $_inch2mile->($_metre2inch->(@_)) }
+    &INCH => $_metre2inch
   },
   &INCH => {
     &METRE      => $_inch2metre,
@@ -1259,74 +1233,35 @@ $_partspermillion2partsperthousand = sub { shift () / 1000 };
     &MILE       => $_inch2mile
   },
   &FOOT => {
-    &METRE      => sub { $_inch2metre->($_foot2inch->(@_)) },
-    &INCH       => $_foot2inch,
-    &YARD       => sub { $_inch2yard->($_foot2inch->(@_)) },
-    &MILE       => sub { $_inch2mile->($_foot2inch->(@_)) }
+    &INCH => $_foot2inch
   },
   &YARD => {
-    &METRE      => sub { $_inch2metre->($_yard2inch->(@_)) },
-    &INCH       => $_yard2inch,
-    &FOOT       => sub { $_inch2foot->($_yard2inch->(@_)) },
-    &MILE       => sub { $_inch2mile->($_yard2inch->(@_)) }
+    &INCH => $_yard2inch
   },
   &MILE => {
-    &METRE      => sub { $_inch2metre->($_mile2inch->(@_)) },
-    &INCH       => $_mile2inch,
-    &FOOT       => sub { $_inch2foot->($_mile2inch->(@_)) },
-    &YARD       => sub { $_inch2yard->($_mile2inch->(@_)) }
+    &INCH => $_mile2inch
   },
   # Area
   &HECTARE => {
-    &SQUAREMETRE      => $_hectare2squaremetre,
-    &SQUAREMILE       => sub { $_squareinch2squaremile->($_squaremetre2squareinch->($_hectare2squaremetre->(@_))) },
-    &ACRE             => sub { $_squareinch2acre->($_squaremetre2squareinch->($_hectare2squaremetre->(@_))) },
-    &SQUAREYARD       => sub { $_squareinch2squareyard->($_squaremetre2squareinch->($_hectare2squaremetre->(@_))) },
-    &SQUAREFOOT       => sub { $_squareinch2squarefoot->($_squaremetre2squareinch->($_hectare2squaremetre->(@_))) },
-    &SQUAREINCH       => sub { $_squaremetre2squareinch->($_hectare2squaremetre->(@_)) }
+    &SQUAREMETRE => $_hectare2squaremetre
   },
   &SQUAREMETRE => {
     &HECTARE          => $_squaremetre2hectare,
-    &SQUAREMILE       => sub { $_squareinch2squaremile->($_squaremetre2squareinch->(@_)) },
-    &ACRE             => sub { $_squareinch2acre->($_squaremetre2squareinch->(@_)) },
-    &SQUAREYARD       => sub { $_squareinch2squareyard->($_squaremetre2squareinch->(@_)) },
-    &SQUAREFOOT       => sub { $_squareinch2squarefoot->($_squaremetre2squareinch->(@_)) },
     &SQUAREINCH       => $_squaremetre2squareinch
   },
   &SQUAREMILE => {
-    &HECTARE          => sub { $_squaremetre2hectare->($_squareinch2squaremetre->($_squaremile2squareinch->(@_))) },
-    &SQUAREMETRE      => sub { $_squareinch2squaremetre->($_squaremile2squareinch->(@_)) },
-    &ACRE             => sub { $_squareinch2acre->($_squaremile2squareinch->(@_)) },
-    &SQUAREYARD       => sub { $_squareinch2squareyard->($_squaremile2squareinch->(@_)) },
-    &SQUAREFOOT       => sub { $_squareinch2squarefoot->($_squaremile2squareinch->(@_)) },
-    &SQUAREINCH       => $_squaremile2squareinch
+    &SQUAREINCH => $_squaremile2squareinch
   },
   &ACRE => {
-    &HECTARE          => sub { $_squaremetre2hectare->($_squareinch2squaremetre->($_acre2squareinch->(@_))) },
-    &SQUAREMETRE      => sub { $_squareinch2squaremetre->($_acre2squareinch->(@_)) },
-    &SQUAREMILE       => sub { $_squareinch2squaremile->($_acre2squareinch->(@_)) },
-    &SQUAREYARD       => sub { $_squareinch2squareyard->($_acre2squareinch->(@_)) },
-    &SQUAREFOOT       => sub { $_squareinch2squarefoot->($_acre2squareinch->(@_)) },
-    &SQUAREINCH       => $_acre2squareinch
+    &SQUAREINCH => $_acre2squareinch
   },
   &SQUAREYARD => {
-    &HECTARE          => sub { $_squaremetre2hectare->($_squareinch2squaremetre->($_squareyard2squareinch->(@_))) },
-    &SQUAREMETRE      => sub { $_squareinch2squaremetre->($_squareyard2squareinch->(@_)) },
-    &SQUAREMILE       => sub { $_squareinch2squaremile->($_squareyard2squareinch->(@_)) },
-    &ACRE             => sub { $_squareinch2acre->($_squareyard2squareinch->(@_)) },
-    &SQUAREFOOT       => sub { $_squareinch2squarefoot->($_squareyard2squareinch->(@_)) },
-    &SQUAREINCH       => $_squareyard2squareinch
+    &SQUAREINCH => $_squareyard2squareinch
   },
   &SQUAREFOOT => {
-    &HECTARE          => sub { $_squaremetre2hectare->($_squareinch2squaremetre->($_squarefoot2squareinch->(@_))) },
-    &SQUAREMETRE      => sub { $_squareinch2squaremetre->($_squarefoot2squareinch->(@_)) },
-    &SQUAREMILE       => sub { $_squareinch2squaremile->($_squarefoot2squareinch->(@_)) },
-    &ACRE             => sub { $_squareinch2acre->($_squarefoot2squareinch->(@_)) },
-    &SQUAREYARD       => sub { $_squareinch2squareyard->($_squarefoot2squareinch->(@_)) },
-    &SQUAREINCH       => $_squarefoot2squareinch
+    &SQUAREINCH => $_squarefoot2squareinch
   },
   &SQUAREINCH => {
-    &HECTARE          => sub { $_squaremetre2hectare->($_squareinch2squaremetre->(@_)) },
     &SQUAREMETRE      => $_squareinch2squaremetre,
     &SQUAREMILE       => $_squareinch2squaremile,
     &ACRE             => $_squareinch2acre,
@@ -1337,59 +1272,19 @@ $_partspermillion2partsperthousand = sub { shift () / 1000 };
   # Equivalent units, used in place of each other: kL = m³.
   &CUBICMETRE => {
     &LITRE           => sub { convertSI (@_, KILOLITRE, LITRE) },
-    &CUBICYARD       => sub { $_cubicinch2cubicyard->($_cubicmetre2cubicinch->(@_)) },
-    &CUBICFOOT       => sub { $_cubicinch2cubicfoot->($_cubicmetre2cubicinch->(@_)) },
-    &CUBICINCH       => $_cubicmetre2cubicinch,
-    &GALLON          => sub { $_cubicinch2gallon->($_cubicmetre2cubicinch->(@_)) },
-    &QUART           => sub { $_cubicinch2quart->($_cubicmetre2cubicinch->(@_)) },
-    &PINT            => sub { $_cubicinch2pint->($_cubicmetre2cubicinch->(@_)) },
-    &CUP             => sub { $_cubicinch2cup->($_cubicmetre2cubicinch->(@_)) },
-    &FLUIDOUNCE      => sub { $_cubicinch2fluidounce->($_cubicmetre2cubicinch->(@_)) },
-    &TABLESPOON      => sub { $_cubicinch2tablespoon->($_cubicmetre2cubicinch->(@_)) },
-    &TEASPOON        => sub { $_cubicinch2teaspoon->($_cubicmetre2cubicinch->(@_)) }
+    &CUBICINCH       => $_cubicmetre2cubicinch
   },
   &LITRE => {
-    &CUBICMETRE      => sub { convertSI (@_, LITRE, KILOLITRE) },
-    &CUBICYARD       => sub { $_cubicinch2cubicyard->($_cubicmetre2cubicinch->(convertSI (@_, LITRE, KILOLITRE))) },
-    &CUBICFOOT       => sub { $_cubicinch2cubicfoot->($_cubicmetre2cubicinch->(convertSI (@_, LITRE, KILOLITRE))) },
-    &CUBICINCH       => sub { $_cubicmetre2cubicinch->(convertSI (@_, LITRE, KILOLITRE)) },
-    &GALLON          => sub { $_cubicinch2gallon->($_cubicmetre2cubicinch->(convertSI (@_, LITRE, KILOLITRE))) },
-    &QUART           => sub { $_cubicinch2quart->($_cubicmetre2cubicinch->(convertSI (@_, LITRE, KILOLITRE))) },
-    &PINT            => sub { $_cubicinch2pint->($_cubicmetre2cubicinch->(convertSI (@_, LITRE, KILOLITRE))) },
-    &CUP             => sub { $_cubicinch2cup->($_cubicmetre2cubicinch->(convertSI (@_, LITRE, KILOLITRE))) },
-    &FLUIDOUNCE      => sub { $_cubicinch2fluidounce->($_cubicmetre2cubicinch->(convertSI (@_, LITRE, KILOLITRE))) },
-    &TABLESPOON      => sub { $_cubicinch2tablespoon->($_cubicmetre2cubicinch->(convertSI (@_, LITRE, KILOLITRE))) },
-    &TEASPOON        => sub { $_cubicinch2teaspoon->($_cubicmetre2cubicinch->(convertSI (@_, LITRE, KILOLITRE))) }
+    &CUBICMETRE => sub { convertSI (@_, LITRE, KILOLITRE) }
   },
   &CUBICYARD => {
-    &CUBICMETRE      => sub { $_cubicinch2cubicmetre->($_cubicyard2cubicinch->(@_)) },
-    &LITRE           => sub { convertSI ($_cubicinch2cubicmetre->($_cubicyard2cubicinch->(@_)), KILOLITRE, LITRE) },
-    &CUBICFOOT       => sub { $_cubicinch2cubicfoot->($_cubicyard2cubicinch->(@_)) },
-    &CUBICINCH       => $_cubicyard2cubicinch,
-    &GALLON          => sub { $_cubicinch2gallon->($_cubicyard2cubicinch->(@_)) },
-    &QUART           => sub { $_cubicinch2quart->($_cubicyard2cubicinch->(@_)) },
-    &PINT            => sub { $_cubicinch2pint->($_cubicyard2cubicinch->(@_)) },
-    &CUP             => sub { $_cubicinch2cup->($_cubicyard2cubicinch->(@_)) },
-    &FLUIDOUNCE      => sub { $_cubicinch2fluidounce->($_cubicyard2cubicinch->(@_)) },
-    &TABLESPOON      => sub { $_cubicinch2tablespoon->($_cubicyard2cubicinch->(@_)) },
-    &TEASPOON        => sub { $_cubicinch2teaspoon->($_cubicyard2cubicinch->(@_)) }
+    &CUBICINCH => $_cubicyard2cubicinch
   },
   &CUBICFOOT=> {
-    &CUBICMETRE      => sub { $_cubicinch2cubicmetre->($_cubicfoot2cubicinch->(@_)) },
-    &LITRE           => sub { convertSI ($_cubicinch2cubicmetre->($_cubicfoot2cubicinch->(@_)), KILOLITRE, LITRE) },
-    &CUBICYARD       => sub { $_cubicinch2cubicyard->($_cubicfoot2cubicinch->(@_)) },
-    &CUBICINCH       => $_cubicfoot2cubicinch,
-    &GALLON          => sub { $_cubicinch2gallon->($_cubicfoot2cubicinch->(@_)) },
-    &QUART           => sub { $_cubicinch2quart->($_cubicfoot2cubicinch->(@_)) },
-    &PINT            => sub { $_cubicinch2pint->($_cubicfoot2cubicinch->(@_)) },
-    &CUP             => sub { $_cubicinch2cup->($_cubicfoot2cubicinch->(@_)) },
-    &FLUIDOUNCE      => sub { $_cubicinch2fluidounce->($_cubicfoot2cubicinch->(@_)) },
-    &TABLESPOON      => sub { $_cubicinch2tablespoon->($_cubicfoot2cubicinch->(@_)) },
-    &TEASPOON        => sub { $_cubicinch2teaspoon->($_cubicfoot2cubicinch->(@_)) }
+    &CUBICINCH => $_cubicfoot2cubicinch
   },
   &CUBICINCH => {
     &CUBICMETRE      => $_cubicinch2cubicmetre,
-    &LITRE           => sub { convertSI ($_cubicinch2cubicmetre->(@_), KILOLITRE, LITRE) },
     &CUBICYARD       => $_cubicinch2cubicyard,
     &CUBICFOOT       => $_cubicinch2cubicfoot,
     &GALLON          => $_cubicinch2gallon,
@@ -1401,124 +1296,42 @@ $_partspermillion2partsperthousand = sub { shift () / 1000 };
     &TEASPOON        => $_cubicinch2teaspoon
   },
   &GALLON => {
-    &CUBICMETRE      => sub { $_cubicinch2cubicmetre->($_gallon2cubicinch->(@_)) },
-    &LITRE           => sub { convertSI ($_cubicinch2cubicmetre->($_gallon2cubicinch->(@_)), KILOLITRE, LITRE) },
-    &CUBICYARD       => sub { $_cubicinch2cubicyard->($_gallon2cubicinch->(@_)) },
-    &CUBICFOOT       => sub { $_cubicinch2cubicfoot->($_gallon2cubicinch->(@_)) },
-    &CUBICINCH       => $_gallon2cubicinch,
-    &QUART           => sub { $_cubicinch2quart->($_gallon2cubicinch->(@_)) },
-    &PINT            => sub { $_cubicinch2pint->($_gallon2cubicinch->(@_)) },
-    &CUP             => sub { $_cubicinch2cup->($_gallon2cubicinch->(@_)) },
-    &FLUIDOUNCE      => sub { $_cubicinch2fluidounce->($_gallon2cubicinch->(@_)) },
-    &TABLESPOON      => sub { $_cubicinch2tablespoon->($_gallon2cubicinch->(@_)) },
-    &TEASPOON        => sub { $_cubicinch2teaspoon->($_gallon2cubicinch->(@_)) }
+    &CUBICINCH => $_gallon2cubicinch
   },
   &QUART => {
-    &CUBICMETRE      => sub { $_cubicinch2cubicmetre->($_quart2cubicinch->(@_)) },
-    &LITRE           => sub { convertSI ($_cubicinch2cubicmetre->($_quart2cubicinch->(@_)), KILOLITRE, LITRE) },
-    &CUBICYARD       => sub { $_cubicinch2cubicyard->($_quart2cubicinch->(@_)) },
-    &CUBICFOOT       => sub { $_cubicinch2cubicfoot->($_quart2cubicinch->(@_)) },
-    &CUBICINCH       => $_quart2cubicinch,
-    &GALLON          => sub { $_cubicinch2gallon->($_quart2cubicinch->(@_)) },
-    &PINT            => sub { $_cubicinch2pint->($_quart2cubicinch->(@_)) },
-    &CUP             => sub { $_cubicinch2cup->($_quart2cubicinch->(@_)) },
-    &FLUIDOUNCE      => sub { $_cubicinch2fluidounce->($_quart2cubicinch->(@_)) },
-    &TABLESPOON      => sub { $_cubicinch2tablespoon->($_quart2cubicinch->(@_)) },
-    &TEASPOON        => sub { $_cubicinch2teaspoon->($_quart2cubicinch->(@_)) }
+    &CUBICINCH => $_quart2cubicinch
   },
   &PINT => {
-    &CUBICMETRE      => sub { $_cubicinch2cubicmetre->($_pint2cubicinch->(@_)) },
-    &LITRE           => sub { convertSI ($_cubicinch2cubicmetre->($_pint2cubicinch->(@_)), KILOLITRE, LITRE) },
-    &CUBICYARD       => sub { $_cubicinch2cubicyard->($_pint2cubicinch->(@_)) },
-    &CUBICFOOT       => sub { $_cubicinch2cubicfoot->($_pint2cubicinch->(@_)) },
-    &CUBICINCH       => $_pint2cubicinch,
-    &GALLON          => sub { $_cubicinch2gallon->($_pint2cubicinch->(@_)) },
-    &QUART           => sub { $_cubicinch2quart->($_pint2cubicinch->(@_)) },
-    &CUP             => sub { $_cubicinch2cup->($_pint2cubicinch->(@_)) },
-    &FLUIDOUNCE      => sub { $_cubicinch2fluidounce->($_pint2cubicinch->(@_)) },
-    &TABLESPOON      => sub { $_cubicinch2tablespoon->($_pint2cubicinch->(@_)) },
-    &TEASPOON        => sub { $_cubicinch2teaspoon->($_pint2cubicinch->(@_)) }
+    &CUBICINCH => $_pint2cubicinch
   },
   &CUP => {
-    &CUBICMETRE      => sub { $_cubicinch2cubicmetre->($_cup2cubicinch->(@_)) },
-    &LITRE           => sub { convertSI ($_cubicinch2cubicmetre->($_cup2cubicinch->(@_)), KILOLITRE, LITRE) },
-    &CUBICYARD       => sub { $_cubicinch2cubicyard->($_cup2cubicinch->(@_)) },
-    &CUBICFOOT       => sub { $_cubicinch2cubicfoot->($_cup2cubicinch->(@_)) },
-    &CUBICINCH       => $_cup2cubicinch,
-    &GALLON          => sub { $_cubicinch2gallon->($_cup2cubicinch->(@_)) },
-    &QUART           => sub { $_cubicinch2quart->($_cup2cubicinch->(@_)) },
-    &PINT            => sub { $_cubicinch2pint->($_cup2cubicinch->(@_)) },
-    &FLUIDOUNCE      => sub { $_cubicinch2fluidounce->($_cup2cubicinch->(@_)) },
-    &TABLESPOON      => sub { $_cubicinch2tablespoon->($_cup2cubicinch->(@_)) },
-    &TEASPOON        => sub { $_cubicinch2teaspoon->($_cup2cubicinch->(@_)) }
+    &CUBICINCH => $_cup2cubicinch
   },
   &FLUIDOUNCE => {
-    &CUBICMETRE      => sub { $_cubicinch2cubicmetre->($_fluidounce2cubicinch->(@_)) },
-    &LITRE           => sub { convertSI ($_cubicinch2cubicmetre->($_fluidounce2cubicinch->(@_)), KILOLITRE, LITRE) },
-    &CUBICYARD       => sub { $_cubicinch2cubicyard->($_fluidounce2cubicinch->(@_)) },
-    &CUBICFOOT       => sub { $_cubicinch2cubicfoot->($_fluidounce2cubicinch->(@_)) },
-    &CUBICINCH       => $_fluidounce2cubicinch,
-    &GALLON          => sub { $_cubicinch2gallon->($_fluidounce2cubicinch->(@_)) },
-    &QUART           => sub { $_cubicinch2quart->($_fluidounce2cubicinch->(@_)) },
-    &PINT            => sub { $_cubicinch2pint->($_fluidounce2cubicinch->(@_)) },
-    &CUP             => sub { $_cubicinch2cup->($_fluidounce2cubicinch->(@_)) },
-    &TABLESPOON      => sub { $_cubicinch2tablespoon->($_fluidounce2cubicinch->(@_)) },
-    &TEASPOON        => sub { $_cubicinch2teaspoon->($_fluidounce2cubicinch->(@_)) }
+    &CUBICINCH => $_fluidounce2cubicinch
   },
   &TABLESPOON => {
-    &CUBICMETRE      => sub { $_cubicinch2cubicmetre->($_tablespoon2cubicinch->(@_)) },
-    &LITRE           => sub { convertSI ($_cubicinch2cubicmetre->($_tablespoon2cubicinch->(@_)), KILOLITRE, LITRE) },
-    &CUBICYARD       => sub { $_cubicinch2cubicyard->($_tablespoon2cubicinch->(@_)) },
-    &CUBICFOOT       => sub { $_cubicinch2cubicfoot->($_tablespoon2cubicinch->(@_)) },
-    &CUBICINCH       => $_tablespoon2cubicinch,
-    &GALLON          => sub { $_cubicinch2gallon->($_tablespoon2cubicinch->(@_)) },
-    &QUART           => sub { $_cubicinch2quart->($_tablespoon2cubicinch->(@_)) },
-    &PINT            => sub { $_cubicinch2pint->($_tablespoon2cubicinch->(@_)) },
-    &CUP             => sub { $_cubicinch2cup->($_tablespoon2cubicinch->(@_)) },
-    &FLUIDOUNCE      => sub { $_cubicinch2fluidounce->($_tablespoon2cubicinch->(@_)) },
-    &TEASPOON        => sub { $_cubicinch2teaspoon->($_tablespoon2cubicinch->(@_)) }
+    &CUBICINCH => $_tablespoon2cubicinch
   },
   &TEASPOON => {
-    &CUBICMETRE      => sub { $_cubicinch2cubicmetre->($_teaspoon2cubicinch->(@_)) },
-    &LITRE           => sub { convertSI ($_cubicinch2cubicmetre->($_teaspoon2cubicinch->(@_)), KILOLITRE, LITRE) },
-    &CUBICYARD       => sub { $_cubicinch2cubicyard->($_teaspoon2cubicinch->(@_)) },
-    &CUBICFOOT       => sub { $_cubicinch2cubicfoot->($_teaspoon2cubicinch->(@_)) },
-    &CUBICINCH       => $_teaspoon2cubicinch,
-    &GALLON          => sub { $_cubicinch2gallon->($_teaspoon2cubicinch->(@_)) },
-    &QUART           => sub { $_cubicinch2quart->($_teaspoon2cubicinch->(@_)) },
-    &PINT            => sub { $_cubicinch2pint->($_teaspoon2cubicinch->(@_)) },
-    &CUP             => sub { $_cubicinch2cup->($_teaspoon2cubicinch->(@_)) },
-    &FLUIDOUNCE      => sub { $_cubicinch2fluidounce->($_teaspoon2cubicinch->(@_)) },
-    &TABLESPOON      => sub { $_cubicinch2tablespoon->($_teaspoon2cubicinch->(@_)) }
+    &CUBICINCH => $_teaspoon2cubicinch
   },
   # Mass
   # Equivalent units, used in place of each other: Mg = t.
   &TONNE => {
-    &GRAM            => sub { convertSI (@_, MEGAGRAM, GRAM) },
-    &TON             => sub { $_ounce2ton->($_gram2ounce->(convertSI (@_, MEGAGRAM, GRAM))) },
-    &POUND           => sub { $_ounce2pound->($_gram2ounce->(convertSI (@_, MEGAGRAM, GRAM))) },
-    &OUNCE           => sub { $_gram2ounce->(convertSI (@_, MEGAGRAM, GRAM)) }
+    &GRAM => sub { convertSI (@_, MEGAGRAM, GRAM) }
   },
   &GRAM => {
     &TONNE           => sub { convertSI (@_, GRAM, MEGAGRAM) },
-    &TON             => sub { $_ounce2ton->($_gram2ounce->(@_)) },
-    &POUND           => sub { $_ounce2pound->($_gram2ounce->(@_)) },
     &OUNCE           => $_gram2ounce
   },
   &TON => {
-    &TONNE           => sub { convertSI ($_ounce2gram->($_ton2ounce->(@_)), GRAM, MEGAGRAM) },
-    &GRAM            => sub { $_ounce2gram->($_ton2ounce->(@_)) },
-    &POUND           => sub { $_ounce2pound->($_ton2ounce->(@_)) },
-    &OUNCE           => $_ton2ounce
+    &OUNCE => $_ton2ounce
   },
   &POUND => {
-    &TONNE           => sub { convertSI ($_ounce2gram->($_pound2ounce->(@_)), GRAM, MEGAGRAM) },
-    &GRAM            => sub { $_ounce2gram->($_pound2ounce->(@_)) },
-    &TON             => sub { $_ounce2ton->($_pound2ounce->(@_)) },
-    &OUNCE           => $_pound2ounce
+    &OUNCE => $_pound2ounce
   },
   &OUNCE => {
-    &TONNE           => sub { convertSI ($_ounce2gram->(@_), GRAM, MEGAGRAM) },
     &GRAM            => $_ounce2gram,
     &TON             => $_ounce2ton,
     &POUND           => $_ounce2pound
@@ -1541,67 +1354,25 @@ $_partspermillion2partsperthousand = sub { shift () / 1000 };
     &CENTIMETREWATER   => $_pascal2centimetrewater
   },
   &BAR => {
-    &PASCAL            => $_bar2pascal,
-    &ATMOSPHERE        => sub { $_pascal2atmosphere->($_bar2pascal->(@_)) },
-    &PSI               => sub { $_pascal2psi->($_bar2pascal->(@_)) },
-    &INCHMERCURY       => sub { $_pascal2inchmercury->($_bar2pascal->(@_)) },
-    &MILLIMETREMERCURY => sub { $_pascal2millimetremercury->($_bar2pascal->(@_)) },
-    &INCHWATER         => sub { $_pascal2inchwater->($_bar2pascal->(@_)) },
-    &CENTIMETREWATER   => sub { $_pascal2centimetrewater->($_bar2pascal->(@_)) }
+    &PASCAL => $_bar2pascal
   },
   &ATMOSPHERE => {
-    &PASCAL            => $_atmosphere2pascal,
-    &BAR               => sub { $_pascal2bar->($_atmosphere2pascal->(@_)) },
-    &PSI               => sub { $_pascal2psi->($_atmosphere2pascal->(@_)) },
-    &INCHMERCURY       => sub { $_pascal2inchmercury->($_atmosphere2pascal->(@_)) },
-    &MILLIMETREMERCURY => sub { $_pascal2millimetremercury->($_atmosphere2pascal->(@_)) },
-    &INCHWATER         => sub { $_pascal2inchwater->($_atmosphere2pascal->(@_)) },
-    &CENTIMETREWATER   => sub { $_pascal2centimetrewater->($_atmosphere2pascal->(@_)) }
+    &PASCAL => $_atmosphere2pascal
   },
   &PSI => {
-    &PASCAL            => $_psi2pascal,
-    &BAR               => sub { $_pascal2bar->($_psi2pascal->(@_)) },
-    &ATMOSPHERE        => sub { $_pascal2atmosphere->($_psi2pascal->(@_)) },
-    &INCHMERCURY       => sub { $_pascal2inchmercury->($_psi2pascal->(@_)) },
-    &MILLIMETREMERCURY => sub { $_pascal2millimetremercury->($_psi2pascal->(@_)) },
-    &INCHWATER         => sub { $_pascal2inchwater->($_psi2pascal->(@_)) },
-    &CENTIMETREWATER   => sub { $_pascal2centimetrewater->($_psi2pascal->(@_)) }
+    &PASCAL => $_psi2pascal
   },
   &INCHMERCURY => {
-    &PASCAL            => $_inchmercury2pascal,
-    &BAR               => sub { $_pascal2bar->($_inchmercury2pascal->(@_)) },
-    &ATMOSPHERE        => sub { $_pascal2atmosphere->($_inchmercury2pascal->(@_)) },
-    &PSI               => sub { $_pascal2psi->($_inchmercury2pascal->(@_)) },
-    &MILLIMETREMERCURY => sub { $_pascal2millimetremercury->($_inchmercury2pascal->(@_)) },
-    &INCHWATER         => sub { $_pascal2inchwater->($_inchmercury2pascal->(@_)) },
-    &CENTIMETREWATER   => sub { $_pascal2centimetrewater->($_inchmercury2pascal->(@_)) }
+    &PASCAL => $_inchmercury2pascal
   },
   &MILLIMETREMERCURY => {
-    &PASCAL            => $_millimetremercury2pascal,
-    &BAR               => sub { $_pascal2bar->($_millimetremercury2pascal->(@_)) },
-    &ATMOSPHERE        => sub { $_pascal2atmosphere->($_millimetremercury2pascal->(@_)) },
-    &PSI               => sub { $_pascal2psi->($_millimetremercury2pascal->(@_)) },
-    &INCHMERCURY       => sub { $_pascal2inchmercury->($_millimetremercury2pascal->(@_)) },
-    &INCHWATER         => sub { $_pascal2inchwater->($_millimetremercury2pascal->(@_)) },
-    &CENTIMETREWATER   => sub { $_pascal2centimetrewater->($_millimetremercury2pascal->(@_)) }
+    &PASCAL => $_millimetremercury2pascal
   },
   &INCHWATER => {
-    &PASCAL            => $_inchwater2pascal,
-    &BAR               => sub { $_pascal2bar->($_inchwater2pascal->(@_)) },
-    &ATMOSPHERE        => sub { $_pascal2atmosphere->($_inchwater2pascal->(@_)) },
-    &PSI               => sub { $_pascal2psi->($_inchwater2pascal->(@_)) },
-    &INCHMERCURY       => sub { $_pascal2inchmercury->($_inchwater2pascal->(@_)) },
-    &MILLIMETREMERCURY => sub { $_pascal2millimetremercury->($_inchwater2pascal->(@_)) },
-    &CENTIMETREWATER   => sub { $_pascal2centimetrewater->($_inchwater2pascal->(@_)) }
+    &PASCAL => $_inchwater2pascal
   },
   &CENTIMETREWATER => {
-    &PASCAL            => $_centimetrewater2pascal,
-    &BAR               => sub { $_pascal2bar->($_centimetrewater2pascal->(@_)) },
-    &ATMOSPHERE        => sub { $_pascal2atmosphere->($_centimetrewater2pascal->(@_)) },
-    &PSI               => sub { $_pascal2psi->($_centimetrewater2pascal->(@_)) },
-    &INCHMERCURY       => sub { $_pascal2inchmercury->($_centimetrewater2pascal->(@_)) },
-    &MILLIMETREMERCURY => sub { $_pascal2millimetremercury->($_centimetrewater2pascal->(@_)) },
-    &INCHWATER         => sub { $_pascal2inchwater->($_centimetrewater2pascal->(@_)) }
+    &PASCAL => $_centimetrewater2pascal
   },
   # Power
   &WATT => {
@@ -1609,12 +1380,10 @@ $_partspermillion2partsperthousand = sub { shift () / 1000 };
     &BTUPERHOUR => $_watt2btuperhour
   },
   &HORSEPOWER => {
-    &WATT       => $_horsepower2watt,
-    &BTUPERHOUR => sub { $_watt2btuperhour->($_horsepower2watt->(@_)) }
+    &WATT => $_horsepower2watt
   },
   &BTUPERHOUR => {
-    &WATT       => $_btuperhour2watt,
-    &HORSEPOWER => sub { $_watt2horsepower->($_btuperhour2watt->(@_)) }
+    &WATT => $_btuperhour2watt
   },
   # Energy
   &JOULE => {
@@ -1623,33 +1392,39 @@ $_partspermillion2partsperthousand = sub { shift () / 1000 };
     &BTU          => $_joule2btu
   },
   &WATTHOUR => {
-    &JOULE        => $_watthour2joule,
-    &CALORIE      => sub { $_joule2calorie->($_watthour2joule->(@_)) },
-    &BTU          => sub { $_joule2btu->($_watthour2joule->(@_)) }
+    &JOULE => $_watthour2joule
   },
   &CALORIE => {
-    &JOULE        => $_calorie2joule,
-    &WATTHOUR     => sub { $_joule2watthour->($_calorie2joule->(@_)) },
-    &BTU          => sub { $_joule2btu->($_calorie2joule->(@_)) }
+    &JOULE => $_calorie2joule
   },
   &BTU => {
-    &JOULE        => $_btu2joule,
-    &WATTHOUR     => sub { $_joule2watthour->($_btu2joule->(@_)) },
-    &CALORIE      => sub { $_joule2calorie->($_btu2joule->(@_)) }
+    &JOULE => $_btu2joule
   },
   # Ratio
   &PERCENT => {
-    &PARTSPERTHOUSAND => sub { $_partspermillion2partsperthousand->($_percent2partspermillion->(@_)) },
-    &PARTSPERMILLION  => $_percent2partspermillion
+    &PARTSPERMILLION => $_percent2partspermillion
   },
   &PARTSPERTHOUSAND => {
-    &PERCENT          => sub { $_partspermillion2percent->($_partsperthousand2partspermillion->(@_)) },
-    &PARTSPERMILLION  => $_partsperthousand2partspermillion
+    &PARTSPERMILLION => $_partsperthousand2partspermillion
   },
   &PARTSPERMILLION => {
     &PERCENT          => $_partspermillion2percent,
     &PARTSPERTHOUSAND => $_partspermillion2partsperthousand
   }
 );
+
+# Add the conversions that take more than one step (for example, mmHg to Pa to
+# atm), so that each is a single lookup.
+foreach my $base (sort keys %CONVERSION) {
+  my @units = sort keys %{$CONVERSION{$base}};
+  foreach my $from (@units) {
+    foreach my $to (@units) {
+      next if ($from eq $to || defined $CONVERSION{$from}{$to});
+      my $first = $CONVERSION{$from}{$base};
+      my $second = $CONVERSION{$base}{$to};
+      $CONVERSION{$from}{$to} = sub { $second->($first->(@_)) };
+    }
+  }
+}
 
 1;
