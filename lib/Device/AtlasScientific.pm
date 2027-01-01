@@ -1019,8 +1019,6 @@ sub _alarm {
   return @values;
 }
 
-# The parameters enabled in the readings, asking the device for them only if
-# they aren't known yet.
 # The calibration export command, shared by the devices that have it.
 sub _calibrationExport {
   my $self = shift;
@@ -1088,6 +1086,8 @@ sub _calibrationImport {
   return 1;
 }
 
+# The parameters enabled in the readings, asking the device for them only if
+# they aren't known yet.
 sub _enabledOptions {
   my $self = shift;
   $self->options unless (defined $self->{options});
