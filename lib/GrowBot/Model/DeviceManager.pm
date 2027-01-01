@@ -2358,19 +2358,19 @@ $_doseVolume = sub {
   # A dose without an end has no volume, so it can't be checked against a
   # limit, nor recorded.
   if (grep { defined $_ && /\A-?\*\z/ } @args) {
-    die "Device $device can't dispense without an end, as its limits can't " .
+    die "The pump can't dispense without an end, as its limits can't " .
       "be checked\n" if (%{$limits});
     return;
   }
-  die "Device $device can't dispense '" . join (' ', map { $_ // '' } @args) .
+  die "The pump can't dispense '" . join (' ', map { $_ // '' } @args) .
     "': not a number\n"
     if (grep { !defined $_ || ref $_ || !looks_like_number ($_) } @args);
   # A rate is in mL a minute.
   my $volume = abs (
     $command eq 'DispenseConstant' ? $args[0] * $args[1] : $args[0]
   );
-  die sprintf "Device %s can't dispense %g mL: its limit is %g mL a dose\n",
-    $device, $volume, $limits->{Dose}
+  die sprintf "The pump can't dispense %g mL: its limit is %g mL a dose\n",
+    $volume, $limits->{Dose}
     if (defined $limits->{Dose} && $volume > $limits->{Dose});
   return $volume;
 };
@@ -2384,8 +2384,8 @@ $_checkDayLimit = sub {
   my $day = ($self->{config}{Devices}{$device}{Limits} // {})->{Day};
   # Within a millionth of a mL, so that adding up fractions can't refuse the
   # dose that reaches the limit exactly.
-  die sprintf "Device %s can't dispense %g mL: it has dispensed %g mL in the " .
-    "last 24 hours, and its limit is %g mL\n", $device, $volume, $dosed, $day
+  die sprintf "The pump can't dispense %g mL: it has dispensed %g mL in the " .
+    "last 24 hours, and its limit is %g mL\n", $volume, $dosed, $day
     if (defined $day && $dosed + $volume > $day + 1e-6);
 };
 

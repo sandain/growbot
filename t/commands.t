@@ -462,12 +462,9 @@ subtest 'dose limits' => sub {
   untilReady ($manager, qw (Pump Free Small Daily));
   # A dose that is sent answers with a list; one that is refused, its error.
   my $sent = sub { map { ref $_ ? 'sent' : $_ } outcomes (@_) };
-  my $noEnd = sub {
-    "Device $_[0] can't dispense without an end, as its limits can't be " .
-      'checked'
-  };
-
-  my $dose = "Device Pump can't dispense 30 mL: its limit is 25 mL a dose";
+  my $noEnd = "The pump can't dispense without an end, as its limits can't " .
+    'be checked';
+  my $dose = "The pump can't dispense 30 mL: its limit is 25 mL a dose";
   is_deeply ([$sent->(
     $manager->command ('Pump', 'Dispense', 30),
     $manager->command ('Pump', 'Dispense', -30),
@@ -484,14 +481,14 @@ subtest 'dose limits' => sub {
     $manager->command ('Daily', 'Dispense', '-*')
   )], [
     $dose, $dose, $dose, $dose,
-    $noEnd->('Pump'), $noEnd->('Pump'), $noEnd->('Pump'),
-    "Device Pump can't dispense '5ml': not a number",
-    "Device Free can't dispense '5ml': not a number",
-    "Device Small can't dispense 6 mL: its limit is 5 mL a dose",
-    $noEnd->('Small'),
-    "Device Daily can't dispense 11 mL: it has dispensed 0 mL in the last " .
+    $noEnd, $noEnd, $noEnd,
+    "The pump can't dispense '5ml': not a number",
+    "The pump can't dispense '5ml': not a number",
+    "The pump can't dispense 6 mL: its limit is 5 mL a dose",
+    $noEnd,
+    "The pump can't dispense 11 mL: it has dispensed 0 mL in the last " .
       '24 hours, and its limit is 10 mL',
-    $noEnd->('Daily')
+    $noEnd
   ], 'doses that are refused');
   my @reasons;
   Mojo::Promise->all_settled (
@@ -500,8 +497,8 @@ subtest 'dose limits' => sub {
     $manager->command ('Tank', 'Dispense', 5)
   )->then (sub { @reasons = map { $_->{reason} } @_ })->wait;
   is_deeply (\@reasons, [
-    ["Device Small can't dispense 6 mL: its limit is 5 mL a dose", 'refused'],
-    ["Device Small can't dispense '5ml': not a number", 'refused'],
+    ["The pump can't dispense 6 mL: its limit is 5 mL a dose", 'refused'],
+    ["The pump can't dispense '5ml': not a number", 'refused'],
     ['There is no device Tank']
   ], 'a refused dose says so, after its reason');
   is_deeply ([$sent->(
@@ -513,7 +510,7 @@ subtest 'dose limits' => sub {
     $manager->command ('Pump', 'Dispense', 5)
   )], [
     'sent', 'sent', 'sent', 'sent',
-    "Device Pump can't dispense 10 mL: it has dispensed 95 mL in the last " .
+    "The pump can't dispense 10 mL: it has dispensed 95 mL in the last " .
       '24 hours, and its limit is 100 mL',
     'sent'
   ], "doses within the limits, up to the day's");
@@ -531,7 +528,7 @@ subtest 'dose limits' => sub {
     $manager->command ('Daily', 'Dispense', 1)
   )], [
     'sent', 'sent', 'sent', 'sent',
-    "Device Daily can't dispense 1 mL: it has dispensed 10 mL in the last " .
+    "The pump can't dispense 1 mL: it has dispensed 10 mL in the last " .
       '24 hours, and its limit is 10 mL'
   ], 'a pump with one limit is checked against only that one');
   is_deeply ([map { outcomes ($manager->command ($_, 'Dispense')) }
@@ -560,7 +557,7 @@ subtest 'dose limits' => sub {
   $manager->start;
   untilReady ($manager, qw (Pump));
   is_deeply ([outcomes ($manager->command ('Pump', 'Dispense', 1))],
-    ["Device Pump can't dispense 1 mL: it has dispensed 100 mL in the last " .
+    ["The pump can't dispense 1 mL: it has dispensed 100 mL in the last " .
       '24 hours, and its limit is 100 mL'],
     'the record outlasts the device manager');
   $manager->close;

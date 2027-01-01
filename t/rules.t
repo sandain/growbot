@@ -354,7 +354,7 @@ subtest 'emails' => sub {
 subtest 'held at the dose limit' => sub {
   unlink $data->child ('control.log');
   my $rule = "rules\trule\tPond ph below ErrorMinimum 5.50";
-  my $refusal = "Device Limited can't dispense 2 mL: it has dispensed 4 mL " .
+  my $refusal = "The pump can't dispense 2 mL: it has dispensed 4 mL " .
     'in the last 24 hours, and its limit is 4 mL';
   my $mails = () = path ("$sendmail.mail")->slurp =~ /^-- end --$/mg;
   # Doses that fail in the pump still count.
