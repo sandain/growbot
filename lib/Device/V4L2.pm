@@ -13,7 +13,7 @@ Device::V4L2 - Driver for cameras supported by V4L2.
 
   use Device::V4L2;
 
-  # Setup V4L2 to capture an image from a cammera connected to a Raspberry Pi.
+  # Setup V4L2 to capture an image from a camera connected to a Raspberry Pi.
   my $device = '/dev/video0';
   my $pixel_format = 'MJPG';
   my $width = 1920;
