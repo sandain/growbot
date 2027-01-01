@@ -56,18 +56,23 @@ $home->child ('config.json')->spew (encode_json ({
   TimeZone => 'UTC',
   DataFolder => "$data",
   Devices => {
-    pH   => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x63],
+    pH   => { Type => 'EZO_PH', Name => 'Reservoir pH',
+      Options => ['/dev/i2c-1', 0x63],
       Measurements => { ph => { WarningMinimum => 5.8 } } },
     Sump => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x65],
       Measurements => { ph => { ErrorMinimum => 5.5 } } },
     Tank => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', 0x66],
       Measurements => { temperature => { Unit => '°F', ErrorMaximum => 86 } } },
-    Room => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', 0x6A],
+    Room => { Type => 'EZO_RTD', Name => 'Grow room',
+      Options => ['/dev/i2c-1', 0x6A],
       Measurements => { temperature => { Unit => '°F', ErrorMaximum => 86 } } },
-    Pond => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x64],
+    Pond => { Type => 'EZO_PH', Name => 'Koi pond',
+      Options => ['/dev/i2c-1', 0x64],
       Measurements => { ph => { ErrorMinimum => 5.5 } } },
-    Pump => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x67] },
-    Limited => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x68],
+    Pump => { Type => 'EZO_PMP', Name => 'pH up',
+      Options => ['/dev/i2c-1', 0x67] },
+    Limited => { Type => 'EZO_PMP', Name => 'pH down',
+      Options => ['/dev/i2c-1', 0x68],
       Limits => { Day => 4 } }
   },
   Rules => [
@@ -202,14 +207,14 @@ subtest 'who may see the rules' => sub {
 subtest 'the states' => sub {
   my @states = $t->app->rules->states;
   is_deeply ([map { $_->{rule} } @states], [
-    'pH ph below WarningMinimum 5.80',
+    'Reservoir pH ph below WarningMinimum 5.80',
     'Tank temperature above ErrorMaximum 86.0 °F',
     'Sump ph below ErrorMinimum 5.50',
-    'Room temperature above ErrorMaximum 86.0 °F',
-    'Pond ph below ErrorMinimum 5.50'
+    'Grow room temperature above ErrorMaximum 86.0 °F',
+    'Koi pond ph below ErrorMinimum 5.50'
   ], 'one for each rule, in order');
   my %state = (
-    rule => 'Room temperature above ErrorMaximum 86.0 °F', past => undef,
+    rule => 'Grow room temperature above ErrorMaximum 86.0 °F', past => undef,
     held => undef, responses => [
       { response => 'email to the admin', delay => 600, ran => undef }
     ]
@@ -338,10 +343,11 @@ subtest 'emails' => sub {
   unlike ($header, qr/\r/, 'every line ends with LF');
   is ($header{To}, 'admin@example.com', 'to the admin');
   is (decode ('MIME-Header', $header{Subject}),
-    'Test GrowBot: Room temperature above ErrorMaximum 86.0 °F',
+    'Test GrowBot: Grow room temperature above ErrorMaximum 86.0 °F',
     'about the rule');
   is ($header{'Content-Type'}, 'text/plain; charset=UTF-8', 'in UTF-8');
-  is (decode ('UTF-8', $text), 'Room temperature above ErrorMaximum 86.0 °F: ' .
+  is (decode ('UTF-8', $text),
+    'Grow room temperature above ErrorMaximum 86.0 °F: ' .
     "read 87.8 °F at 2026-12-30T12:00:30Z.\n", 'with the reading');
 };
 
@@ -358,19 +364,19 @@ subtest 'held at the dose limit' => sub {
   readings ('Pond', 'ph', '', [30, 5.4, 3], [60, 5.3, 1]);
   is ($manager->dosed ('Limited'), 4, 'nothing is dosed while it is held');
   is_deeply (($t->app->rules->states)[4], {
-    rule => 'Pond ph below ErrorMinimum 5.50', past => 1,
-    held => 'Dispense 2 mL from Limited',
+    rule => 'Koi pond ph below ErrorMinimum 5.50', past => 1,
+    held => 'Dispense 2 mL from pH down',
     responses => [map { {
-      response => 'Dispense 2 mL from Limited', delay => 0,
+      response => 'Dispense 2 mL from pH down', delay => 0,
       ran => 1798632000 + 60
     } } 1 .. 2]
   }, 'its state has the dose that holds it');
-  my $dose = 'Dispense 2 mL from Limited, delay 0 s, ' .
+  my $dose = 'Dispense 2 mL from pH down, delay 0 s, ' .
     'last tried 2026-12-30 12:01:00';
   is_deeply (rows (login ('jason'))->[4], [
-    'Pond ph below ErrorMinimum 5.50',
+    'Koi pond ph below ErrorMinimum 5.50',
     "Past the limit\nHeld: the pump's limits refused Dispense 2 mL from " .
-      'Limited',
+      'pH down',
     "$dose\n$dose"
   ], 'and so does the page');
   $t->app->settings->{data}{Devices}{Limited}{Limits}{Day} = 12;
@@ -399,9 +405,10 @@ subtest 'held at the dose limit' => sub {
   my ($header, $text) = split /\n\n/, $mail[-1], 2;
   my %header = map { split /: /, $_, 2 } split /\n(?! )/, $header;
   is (decode ('MIME-Header', $header{Subject}),
-    'Test GrowBot: Pond ph below ErrorMinimum 5.50: held', 'about the hold');
-  is (decode ('UTF-8', $text), "Pond ph below ErrorMinimum 5.50: Dispense " .
-    "2 mL from Limited was refused: $refusal.\nThe rule is held: it neither " .
+    'Test GrowBot: Koi pond ph below ErrorMinimum 5.50: held',
+    'about the hold');
+  is (decode ('UTF-8', $text), "Koi pond ph below ErrorMinimum 5.50: Dispense " .
+    "2 mL from pH down was refused: $refusal.\nThe rule is held: it neither " .
     "doses nor emails until the dose is within the pump's limits.\n",
     'with the reason');
 };
@@ -428,8 +435,8 @@ subtest 'the page' => sub {
   ] });
   $manager->reload;
   my $operator = login ('jason');
-  my $described = 'pH ph below WarningMinimum 5.80';
-  my $dose = 'Dispense 1 mL from Pump, delay 60 s, last tried 2026-12-30 ';
+  my $described = 'Reservoir pH ph below WarningMinimum 5.80';
+  my $dose = 'Dispense 1 mL from pH up, delay 60 s, last tried 2026-12-30 ';
   is_deeply (rows ($operator), [
     [$described, 'Past the limit', "${dose}12:02:30"],
     [$described, 'No reading yet',

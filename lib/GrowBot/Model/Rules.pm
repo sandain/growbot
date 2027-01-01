@@ -47,8 +47,9 @@ changed starts afresh.
 
 Each reading that goes past a rule's limit or comes back inside it, each
 response, and each hold is logged: the code given as C<log> is called with a
-line of text, such as C<pH_1 ph below WarningMinimum 5.80: past the limit at
-5.62>.
+line of text, such as C<EZO_PH_01 ph below WarningMinimum 5.80: past the limit
+at 5.62>. The log has the devices' keys. The states and the emails have their
+names.
 
 =head2 Methods
 
@@ -65,7 +66,7 @@ measurement events from then on.
 
 Returns the rules, in the order of config.json, each a hash reference with:
 
-  rule       the rule in words, as in the log
+  rule       the rule in words
   past       1 if the last reading was past the limit, 0 if it was inside it,
              or undef if there was no reading yet
   held       the dose that holds the rule, in words, or undef
@@ -132,6 +133,7 @@ my $_respond;
 my $_email;
 my $_describe;
 my $_describeResponse;
+my $_name;
 my $_formatValue;
 my $_log;
 
@@ -256,8 +258,9 @@ $_measurement = sub {
 $_respond = sub {
   my $self = shift;
   my ($key, $rule, $response, $value, $time) = @_;
-  my $what = $self->$_describeResponse ($response);
+  my $what = $self->$_describeResponse ($response, $response->{Device});
   if ($response->{Action} eq 'Dispense') {
+    my $dose = $self->$_describeResponse ($response);
     $self->{manager}->command (
       $response->{Device}, 'Dispense', $response->{Value}
     )->then (sub {
@@ -277,7 +280,7 @@ $_respond = sub {
       $self->$_log ($rule, "$what: $error; the rule is held");
       my $description = $self->$_describe ($rule);
       my $sent = eval {
-        $self->$_email ("$description: held", "$description: $what was " .
+        $self->$_email ("$description: held", "$description: $dose was " .
           "refused: $error.\nThe rule is held: it neither doses nor emails " .
           "until the dose is within the pump's limits.\n");
         1;
@@ -333,25 +336,35 @@ $_email = sub {
   die sprintf "%s failed, with status %d\n", $sendmail, $? >> 8;
 };
 
-# A rule in words, such as "pH_1 ph below WarningMinimum 5.80".
+# A rule in words, such as "Reservoir pH ph below WarningMinimum 5.80". The
+# device is called by its name, unless something else to call it is given.
 $_describe = sub {
   my $self = shift;
-  my ($rule) = @_;
+  my ($rule, $called) = @_;
+  $called //= $self->$_name ($rule->{Device});
   my $settings = $self->{manager}->measurementSettings (
     $rule->{Device}, $rule->{Measurement}
   );
-  return sprintf '%s %s %s %s %s', $rule->{Device}, $rule->{Measurement},
+  return sprintf '%s %s %s %s %s', $called, $rule->{Measurement},
     $rule->{Limit} =~ /Minimum\z/ ? 'below' : 'above', $rule->{Limit},
     $self->$_formatValue ($rule, $settings->{$rule->{Limit}});
 };
 
-# A response in words, such as "Dispense 10 mL from Pump_2".
+# A response in words, such as "Dispense 10 mL from pH Down Pump". The pump is
+# called by its name, unless something else to call it is given.
 $_describeResponse = sub {
   my $self = shift;
-  my ($response) = @_;
-  return "Dispense $response->{Value} mL from $response->{Device}"
-    if ($response->{Action} eq 'Dispense');
-  return 'email to the admin';
+  my ($response, $called) = @_;
+  return 'email to the admin' unless ($response->{Action} eq 'Dispense');
+  $called //= $self->$_name ($response->{Device});
+  return "Dispense $response->{Value} mL from $called";
+};
+
+# The name of a device.
+$_name = sub {
+  my $self = shift;
+  my ($device) = @_;
+  return $self->{manager}{config}{Devices}{$device}{Name};
 };
 
 # A value of the measurement a rule watches, in its format and display unit.
@@ -366,11 +379,11 @@ $_formatValue = sub {
   return length $unit ? "$value $unit" : $value;
 };
 
-# Log a line about a rule.
+# Log a line about a rule, with the key of its device.
 $_log = sub {
   my $self = shift;
   my ($rule, $text) = @_;
-  $self->{log}->($self->$_describe ($rule) . ": $text");
+  $self->{log}->($self->$_describe ($rule, $rule->{Device}) . ": $text");
 };
 
 1;

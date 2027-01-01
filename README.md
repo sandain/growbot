@@ -431,4 +431,5 @@ of its own: the mail transfer agent sends the email. Without `AdminEmail` in
 Each reading that goes past a rule's limit or comes back inside it, each
 hold, and what each response did, is written to `control.log` (see
 [Logging in](#logging-in)), such as
-`pH_1 ph below WarningMinimum 5.80: past the limit at 5.62`.
+`EZO_PH_01 ph below WarningMinimum 5.80: past the limit at 5.62`. The log has
+the device's key. The rules page and the emails have its name.
