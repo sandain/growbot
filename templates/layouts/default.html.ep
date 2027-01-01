@@ -25,7 +25,7 @@
           <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Devices</a>
           <ul class="dropdown-menu" id="device-menu" aria-labelledby="navbarDropdown">
             % foreach my $device (gb_devices) {
-            <li><a class="dropdown-item" href="/device/<%= $device %>"><%= $device %></a></li>
+            <li><a class="dropdown-item" href="/device/<%= $device %>"><%= gb_config->{Devices}{$device}{Name} %></a></li>
             % }
           </ul>
         </li>

@@ -928,12 +928,20 @@
       .forEach (addRule);
   }
 
-  // List the saved devices in the navigation bar's menu.
+  // List the saved devices in the navigation bar's menu, sorted by name as the
+  // server does.
   function drawMenu () {
     const menu = document.getElementById ('device-menu');
-    menu.replaceChildren (...Object.keys (saved).sort ().map (function (key) {
+    const keys = Object.keys (saved).sort ();
+    keys.sort (function (a, b) {
+      const [x, y] = [a, b].map (function (key) {
+        return saved[key].Name.toLowerCase ();
+      });
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
+    menu.replaceChildren (...keys.map (function (key) {
       return element ('li', {}, element ('a', {
-        className: 'dropdown-item', textContent: key,
+        className: 'dropdown-item', textContent: saved[key].Name,
         href: '/device/' + encodeURIComponent (key)
       }));
     }));

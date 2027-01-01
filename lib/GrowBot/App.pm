@@ -434,9 +434,10 @@ $_registerHelpers = sub {
   });
 
   # Helper: gb_devices
-  # Return a sorted list of device names.
+  # Return the devices, sorted by name.
   $self->helper ('gb_devices' => sub {
-    return sort $dm->devices;
+    my %name = map { $_ => lc $dm->{config}{Devices}{$_}{Name} } $dm->devices;
+    return sort { $name{$a} cmp $name{$b} || $a cmp $b } keys %name;
   });
 
   # Helper: current

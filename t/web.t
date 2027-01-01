@@ -425,6 +425,23 @@ subtest 'only the types in the latest measurement' => sub {
   is_deeply (\@warnings, [], 'no warnings');
 };
 
+subtest 'the Devices menu' => sub {
+  my $t = client (
+    EZO_EC_01 => { Type => 'EZO_EC', Name => 'Reservoir EC' },
+    EZO_PH_01 => { Type => 'EZO_PH', Name => 'pH' },
+    EZO_PH_02 => { Type => 'EZO_PH', Name => 'pH' },
+    EZO_RTD_01 => { Type => 'EZO_RTD' },
+    V4L2_01 => { Type => 'V4L2', Name => 'Camera' }
+  );
+  $t->get_ok ('/')->status_is (200);
+  my $links = $t->tx->res->dom->find ('#device-menu a');
+  is_deeply ($links->map ('text')->to_array,
+    ['Camera', 'EZO_RTD_01', 'pH', 'pH', 'Reservoir EC'], 'sorted by name');
+  is_deeply ($links->map (attr => 'href')->to_array,
+    [map { "/device/$_" } qw (V4L2_01 EZO_RTD_01 EZO_PH_01 EZO_PH_02
+      EZO_EC_01)], 'linked by key');
+};
+
 subtest 'a device without measurements' => sub {
   my $t = client (Tent => {
     Type => 'V4L2', Options => ['/dev/video0', 'MJPG', 1920, 1080, 60, '']
