@@ -41,6 +41,11 @@ Renders the history for a specific device action type. As JSON or text, it
 lists the readings of the last C<days> days, given as a query parameter: 1 by
 default, and at most 31.
 
+=item C<picture>
+
+Sends the newest picture of a camera. Returns 404 Not Found if the device isn't
+a camera, or has no picture yet.
+
 =back
 
 =head1 FEEDBACK
@@ -138,6 +143,17 @@ sub history_type {
     $self->stash (days => $days);
   }
   $self->render (template => 'device_history_type');
+}
+
+sub picture {
+  my $self = shift;
+  my $name = $self->stash ('name');
+  return $self->reply->not_found unless (defined $self->camera ($name));
+  my $picture = $self->app->device_manager->latestPicture ($name);
+  return $self->reply->not_found unless (defined $picture);
+  # Keep proxies from storing the picture, and browsers from showing an old one.
+  $self->res->headers->cache_control ('private, no-cache');
+  $self->reply->file ($picture->{file});
 }
 
 ## Private methods.

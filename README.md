@@ -108,7 +108,7 @@ or a list of them, such as `"Listen": "http://*:3000"`. The default is
 The users of the web interface are kept in `users.json`, beside
 `config.json`. Each user has one of three roles, each including the ones
 before it:
-* `viewer`: can view the readings.
+* `viewer`: can view the readings and the cameras' pictures.
 * `operator`: can also dose, calibrate, see the rules, and turn their
   responses off and on.
 * `admin`: can also change the configuration.
@@ -356,7 +356,8 @@ The controls are set in order. Turn off an automatic mode before setting its
 manual value. For example, `focus_automatic_continuous=0,focus_absolute=10`
 fixes the focus of a camera that doesn't move.
 
-The pictures are saved as `<data folder>/<camera>/<time>.jpg`.
+The pictures are saved as `<data folder>/<camera>/<time>.jpg`. The camera's
+page shows the newest one.
 
 ## Rules
 `Rules`, beside `Devices` in `config.json`, lists what to do when a reading

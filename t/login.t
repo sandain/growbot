@@ -218,6 +218,45 @@ subtest 'locked viewing' => sub {
     ->content_is ("2026-12-11T12:00:00Z\t21.5\t°C\n");
 };
 
+subtest 'pictures need a login' => sub {
+  my ($t) = client (
+    users => [['jason', 'viewer', $password]],
+    config => {
+      Devices => {
+        Tank => { Type => 'EZO_RTD' },
+        Tent => {
+          Type => 'V4L2', Options => ['/dev/video0', 'MJPG', 1920, 1080, 60, '']
+        }
+      }
+    }
+  );
+  my $url = '/device/Tent/picture.jpg';
+  my $picture = $data->child ('Tent')->make_path
+    ->child ('2026-12-11T06:00:00-06:00.jpg')->spew ('a picture');
+  $t->get_ok ('/device/Tent')->status_is (200)
+    ->element_exists ('a[href="/login?next=%2Fdevice%2FTent"]')
+    ->element_exists_not ('img')
+    ->content_unlike (qr/Last picture/);
+  $t->get_ok ($url)->status_is (401)->content_is ("Log in to see this.\n");
+
+  login ($t, 'jason', $password)->status_is (302);
+  $t->get_ok ('/device/Tent')->status_is (200)
+    ->content_like (qr{<h3>Last picture: 2026-12-11 12:00:00</h3>})
+    ->element_exists (qq{img[src="$url"]});
+  $t->get_ok ($url)->status_is (200)
+    ->content_type_is ('image/jpeg')
+    ->header_is ('Cache-Control' => 'private, no-cache')
+    ->content_is ('a picture');
+  $t->get_ok ('/device/Tank/picture.jpg')->status_is (404, 'not a camera');
+  $t->get_ok ('/device/Nosuch/picture.jpg')->status_is (404);
+
+  $picture->remove;
+  $t->get_ok ('/device/Tent')->status_is (200)
+    ->content_like (qr{<h3>No picture yet</h3>})
+    ->element_exists_not ('img');
+  $t->get_ok ($url)->status_is (404, 'no picture yet');
+};
+
 subtest 'a refused page never runs' => sub {
   my ($t) = client (
     users => [['jason', 'admin', $password], ['ana', 'viewer', $password]]

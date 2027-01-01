@@ -12,6 +12,20 @@
     % if (has_role ('operator') && defined dosing ($name)) {
     <p><a id="dose" href="/device/<%= $name %>/dose">Dose</a></p>
     % }
+    % if (defined camera ($name)) {
+    %   if (!defined current_user) {
+    <p><a href="<%= url_for ('/login')->query (next => "/device/$name") %>">Log in</a> to see the pictures.</p>
+    %   } elsif (defined (my $time = picture_time ($name))) {
+    <h3>Last picture: <%= $time %></h3>
+    <a href="/device/<%= $name %>/picture.jpg">
+      <figure class="figure w-100">
+        <img class="img-fluid" src="/device/<%= $name %>/picture.jpg" alt="The last picture">
+      </figure>
+    </a>
+    %   } else {
+    <h3>No picture yet</h3>
+    %   }
+    % }
     % if (defined $device->{measurements} && !%{$device->{measurements}}) {
     <h3>No reading yet</h3>
     % }

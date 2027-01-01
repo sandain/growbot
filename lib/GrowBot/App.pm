@@ -414,6 +414,25 @@ $_registerHelpers = sub {
     return $config->{Actions}{Dispense};
   });
 
+  # Helper: camera
+  # Return the Capture action of a device that takes pictures, or undef.
+  $self->helper ('camera' => sub {
+    my ($c, $device) = @_;
+    my $config = $dm->{config}{Devices}{$device} or return;
+    return $config->{Actions}{Capture};
+  });
+
+  # Helper: picture_time
+  # Return when a camera's newest picture was taken, as text in the configured
+  # time zone, or undef if there is no picture.
+  $self->helper ('picture_time' => sub {
+    my ($c, $device) = @_;
+    my $picture = $dm->latestPicture ($device) or return;
+    my $dt = DateTime::Format::ISO8601->parse_datetime ($picture->{time});
+    $dt->set_time_zone ($cfg->timeZone);
+    return $dt->ymd . ' ' . $dt->hms;
+  });
+
   # Helper: gb_devices
   # Return a sorted list of device names.
   $self->helper ('gb_devices' => sub {
@@ -667,6 +686,21 @@ $_registerRoutes = sub {
     '/device/:name/history/:type',
     [format => ['html', 'json', 'svg', 'txt']]
   )->to ('Device#history_type', format => 'html');
+
+  my $user = $viewer->under (sub {
+    my $c = shift;
+    return 1 if (defined $c->current_user);
+    $c->render (
+      text => "Log in to see this.\n", format => 'txt', status => 401
+    );
+    return 0;
+  })->name ('user');
+
+  # Newest picture of a camera.
+  $user->get (
+    '/device/:name/picture',
+    [format => ['jpg']]
+  )->to ('Device#picture');
 
   # Calibrating, dosing, and the rules need the operator role. Their pages are
   # added to this group, as the viewer pages are to theirs.
