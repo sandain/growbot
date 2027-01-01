@@ -227,6 +227,13 @@ subtest 'the page' => sub {
   is_deeply ($page->{types}{EZO_PH}{Dashboard}, ['ph'], 'and its dashboard');
   is_deeply ([map { $page->{types}{$_}{Capture} } qw (V4L2 EZO_PH)],
     [1, 0], 'whether a type takes pictures');
+  $data->child ('EZO_PH_01')->make_path;
+  $data->child ('control.log')->touch;
+  $admin->get_ok ('/configure');
+  is_deeply (from_json ($admin->tx->res->dom->at ('#config-data')->text)
+    ->{usedKeys}, [qw (EZO_PH_01 Mute Pump Spare pH)],
+    'the keys of the devices, and of a removed one with data');
+  $data->child ('EZO_PH_01')->remove_tree;
   $admin->get_ok ('/configure')
     ->element_exists ('#device-menu a[href="/device/pH"]',
       'the menu that the script updates');

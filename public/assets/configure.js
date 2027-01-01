@@ -18,6 +18,8 @@
   const defaults = data.defaults;
   let savedSettings = data.settings;
   let saved = data.devices;
+  // The keys that a new device can't have.
+  const usedKeys = new Set (data.usedKeys.concat (Object.keys (saved)));
   const general = document.getElementById ('config-general');
   const list = document.getElementById ('config-devices');
   const ruleList = document.getElementById ('config-rules');
@@ -231,9 +233,20 @@
     });
   }
 
-  // A card with a device's form. A new device's key can be typed; a saved
-  // device's is fixed. The card keeps the entry, so that what the form
-  // doesn't show is kept.
+  // The key of a new device: its type and the first number that isn't used.
+  function newKey (type) {
+    const inForm = Object.keys (formTypes ());
+    let number = 0;
+    let key;
+    do {
+      number++;
+      key = type + '_' + String (number).padStart (2, '0');
+    } while (usedKeys.has (key) || inForm.includes (key));
+    return key;
+  }
+
+  // A card with a device's form. The key of a saved device is fixed. The card
+  // keeps the entry, so that what the form doesn't show is kept.
   function deviceCard (key, entry, isNew) {
     const card = element ('div', { className: 'card mb-3 config-device' });
     card.key = key;
@@ -247,17 +260,8 @@
   function drawCard (card) {
     const entry = card.base;
     const type = types[entry.Type];
-    const body = element ('div', { className: 'card-body' });
-    if (card.isNew) {
-      card.keyInput = input ('form-control d-inline-block w-auto', card.key);
-      card.keyInput.addEventListener ('change', redrawRules);
-      body.append (element ('label', { className: 'me-2 mb-2' },
-        'Key, in its address and the name of its data folder ',
-        card.keyInput));
-    }
-    else {
-      body.append (element ('h2', { className: 'h4', textContent: card.key }));
-    }
+    const body = element ('div', { className: 'card-body' },
+      element ('h2', { className: 'h4', textContent: card.key }));
 
     const typeSelect = element ('select', {
       className: 'form-select d-inline-block w-auto config-type'
@@ -276,8 +280,9 @@
     }
     typeSelect.value = entry.Type === undefined ? '' : String (entry.Type);
     typeSelect.addEventListener ('change', function () {
+      const oldKey = card.key;
       changeType (card);
-      redrawRules ();
+      redrawRules (oldKey, card.key);
     });
     const nameInput = input ('form-control d-inline-block w-auto config-name',
       entry.Name === undefined ? card.key : entry.Name, card.key);
@@ -590,12 +595,12 @@
         }
       }
     }
-    const key = card.isNew ? card.keyInput.value.trim () : card.key;
-    return [key, entry];
+    return [card.key, entry];
   }
 
   // Draw a card again for its new type, with what was typed, leaving out the
-  // measurements, limits, and flow meter the new type doesn't have.
+  // measurements, limits, and flow meter the new type doesn't have. A new
+  // device gets a key of its new type.
   function changeType (card) {
     const [key, entry] = collect (card);
     const type = types[entry.Type];
@@ -626,7 +631,13 @@
         delete entry.KValues;
       }
     }
-    card.key = key;
+    if (card.isNew) {
+      card.key = newKey (entry.Type);
+      // A name that was the key stays the key.
+      if (entry.Name === key) {
+        delete entry.Name;
+      }
+    }
     card.base = entry;
     drawCard (card);
   }
@@ -637,12 +648,6 @@
     const result = Object.create (null);
     list.querySelectorAll ('.config-device').forEach (function (card) {
       const [key, entry] = collect (card);
-      if (key === '') {
-        throw new Error ('A new device needs a key.');
-      }
-      if (key in result) {
-        throw new Error ('Two devices have the key ' + key + '.');
-      }
       if (!('Name' in entry)) {
         entry.Name = key;
       }
@@ -656,10 +661,7 @@
   function formTypes () {
     const result = Object.create (null);
     list.querySelectorAll ('.config-device').forEach (function (card) {
-      const key = card.isNew ? card.keyInput.value.trim () : card.key;
-      if (key !== '') {
-        result[key] = types[card.dataset.type];
-      }
+      result[card.key] = types[card.dataset.type];
     });
     return result;
   }
@@ -839,10 +841,19 @@
   }
 
   // Draw the rules again, with what was chosen, as their numbers or the
-  // devices they may name have changed.
-  function redrawRules () {
+  // devices they may name have changed. If a device's key changed, its old and
+  // new ones are given.
+  function redrawRules (oldKey, key) {
     ruleList.querySelectorAll ('.config-rule').forEach (function (card) {
       card.base = collectRule (card);
+      if (key !== oldKey) {
+        [card.base].concat (card.base.Responses || []).forEach (
+          function (part) {
+            if (part.Device === oldKey) {
+              part.Device = key;
+            }
+          });
+      }
       drawRule (card);
     });
   }
@@ -948,11 +959,11 @@
   }
 
   addButton.addEventListener ('click', function () {
-    const card = deviceCard ('', {
-      Type: Object.keys (types).sort ()[0]
-    }, true);
+    const type = Object.keys (types).sort ()[0];
+    const card = deviceCard (newKey (type), { Type: type }, true);
     list.append (card);
-    card.keyInput.focus ();
+    redrawRules ();
+    card.querySelector ('select').focus ();
   });
 
   addRuleButton.addEventListener ('click', function () {
@@ -993,6 +1004,7 @@
       const done = await sendRequest ('/configure/save', token, fields);
       savedSettings = sentSettings;
       saved = sent;
+      Object.keys (saved).forEach (function (key) { usedKeys.add (key); });
       draw ();
       drawMenu ();
       const did = changes (done, ['started', 'restarted', 'stopped']);

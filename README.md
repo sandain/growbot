@@ -67,7 +67,8 @@ also dose, or email the administrator, when a reading passes a limit.
       stop a
       pump with a dose running or paused, or a device being calibrated. The
       previous file is kept as `config.json.bak`, and the new one is written
-      with its keys sorted, so any other layout it had is lost.
+      with its keys sorted, so any other layout it had is lost. A new device
+      gets a key made from its type and a number, such as `EZO_PH_01`.
 * Rules
     - When a reading passes one of its measurement's limits, GrowBot doses
       from a pump, within the pump's limits, or emails the administrator, as

@@ -62,6 +62,11 @@ Takes a device, and returns 1 if its process is running and ready for
 commands, or 0: a device that isn't configured, hasn't started yet, or
 failed to start.
 
+=item C<usedKeys>
+
+Returns the keys that a new device can't have: those of the devices, and those
+of removed devices that still have a data folder.
+
 =item C<deviceTypes>
 
 Returns the device types that config.json may give, for a page that
@@ -1284,6 +1289,18 @@ sub running {
   my $self = shift;
   my ($device) = @_;
   return $self->{ready}{$device} ? 1 : 0;
+}
+
+sub usedKeys {
+  my $self = shift;
+  my %used = map { $_ => 1 } $self->devices;
+  my $folder = $self->{settings}->dataFolder;
+  # There is no data folder until something is written to it.
+  if (opendir my $dh, $folder) {
+    $used{$_} = 1 foreach (grep { !/\A\./ && -d "$folder/$_" } readdir $dh);
+    closedir $dh;
+  }
+  return sort keys %used;
 }
 
 sub deviceTypes {

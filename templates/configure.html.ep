@@ -24,6 +24,6 @@
       <p id="config-saved" class="text-success"></p>
     </div>
     % # Mojo::JSON writes a slash as \/, so the data can't end the script.
-    <script type="application/json" id="config-data"><%== Mojo::JSON::to_json ({ settings => stash ('general'), defaults => stash ('defaults'), timeZones => stash ('timeZones'), devices => $devices, types => app->device_manager->deviceTypes }) %></script>
+    <script type="application/json" id="config-data"><%== Mojo::JSON::to_json ({ settings => stash ('general'), defaults => stash ('defaults'), timeZones => stash ('timeZones'), devices => $devices, usedKeys => [app->device_manager->usedKeys], types => app->device_manager->deviceTypes }) %></script>
     <script src="/assets/request.js"></script>
     <script src="/assets/configure.js"></script>
