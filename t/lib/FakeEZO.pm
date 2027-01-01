@@ -53,9 +53,8 @@ sub clear_commands {
 sub write {
   my ($self, $command) = @_;
   push @{$self->{commands}}, $command;
-  my $reply = lc $command eq 'i'
-    ? "?I,$self->{model},$self->{firmware}"
-    : $self->{replies}{lc $command} // '';
+  my $reply = $self->{replies}{lc $command} // '';
+  $reply = "?I,$self->{model},$self->{firmware}" if (lc $command eq 'i');
   $reply = $reply->($command) if (ref $reply eq 'CODE');
   $reply = [SUCCESS, $reply] unless (ref $reply);
   $reply = [$reply] unless (ref $reply->[0]);

@@ -1319,14 +1319,14 @@ sub deviceTypes {
   foreach my $type (keys %SUPPORTED_DEVICES) {
     my $supported = $SUPPORTED_DEVICES{$type};
     my $measure = $supported->{Actions}{Measure};
+    my $meter = $supported->{Actions}{FlowMeter};
     $types{$type} = {
       Options => [@{$DRIVER_OPTIONS{$supported->{Driver}}}],
       Measurements => dclone ($measure ? $measure->{Type} : {}),
       Dashboard => [@{$supported->{Dashboard}}],
       Capture => exists $supported->{Actions}{Capture} ? 1 : 0,
       Dispense => exists $supported->{Actions}{Dispense} ? 1 : 0,
-      FlowMeterTypes => $supported->{Actions}{FlowMeter}
-        ? [@{$supported->{Actions}{FlowMeter}{Types}}] : undef
+      FlowMeterTypes => $meter ? [@{$meter->{Types}}] : undef
     };
   }
   return \%types;
@@ -1341,9 +1341,9 @@ sub command {
   my $self = shift;
   my ($device, $command, @args) = @_;
   my $devices = $self->{config}{Devices};
-  my $action = exists $devices->{$device}
-    ? $devices->{$device}{Actions}{$command} // {}
-    : {};
+  my $action = {};
+  $action = $devices->{$device}{Actions}{$command} // {}
+    if (exists $devices->{$device});
   # A dose is checked against the pump's limits, and recorded, just before it
   # is sent.
   my $before;

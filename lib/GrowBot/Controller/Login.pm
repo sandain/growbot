@@ -160,9 +160,11 @@ sub login {
     my $failure = $failures->{$address} //= { count => 0 };
     $failure->{count}++;
     $failure->{last} = $now;
-    $failure->{until} = $failure->{count} < FREE_FAILURES ? 0 : $now + min (
-      FIRST_WAIT * 2 ** ($failure->{count} - FREE_FAILURES), LONGEST_WAIT
-    );
+    $failure->{until} = 0;
+    if ($failure->{count} >= FREE_FAILURES) {
+      my $wait = FIRST_WAIT * 2 ** ($failure->{count} - FREE_FAILURES);
+      $failure->{until} = $now + min ($wait, LONGEST_WAIT);
+    }
     $self->control_log ($self->$_givenName, 'login', 'wrong name or password');
     return $self->render (
       template => 'login', next => $next, status => 401,

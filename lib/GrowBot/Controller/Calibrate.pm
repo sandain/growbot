@@ -137,9 +137,9 @@ sub show {
   my $calibrate = $self->calibration ($device);
   return $self->reply->not_found unless (defined $calibrate);
   # No backups for a device that can't be backed up.
-  my $backups = $self->app->device_manager->canBackupCalibration ($device)
-    ? $self->$_listBackups ($device)
-    : undef;
+  my $backups;
+  $backups = $self->$_listBackups ($device)
+    if ($self->app->device_manager->canBackupCalibration ($device));
   $self->render (
     template => 'calibrate', calibrate => $calibrate, backups => $backups
   );
@@ -338,9 +338,10 @@ $_hasSession = sub {
   my $session = $self->$_session ($device);
   return 1 if (defined $session && $session->{user} eq $self->acting_user);
   my $name = $self->app->device_manager->name ($device);
-  $self->json_error (409, defined $session
-    ? "$name is being calibrated by $session->{user}"
-    : "Start calibrating $name first");
+  my $error = "Start calibrating $name first";
+  $error = "$name is being calibrated by $session->{user}"
+    if (defined $session);
+  $self->json_error (409, $error);
   return 0;
 };
 

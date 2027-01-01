@@ -211,8 +211,8 @@ $_measurement = sub {
     my $key = encode_json ($rule);
     my $state = $self->{state}{$key} //= { past => 0, ran => {} };
     my $limit = $settings->{$rule->{Limit}};
-    my $past = $rule->{Limit} =~ /Minimum\z/
-      ? $value < $limit : $value > $limit;
+    my $past = $value > $limit;
+    $past = $value < $limit if ($rule->{Limit} =~ /Minimum\z/);
     unless ($past) {
       $self->$_log ($rule,
         'back inside the limit at ' . $self->$_formatValue ($rule, $value)

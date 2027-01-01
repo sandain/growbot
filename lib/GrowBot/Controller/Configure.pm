@@ -324,9 +324,9 @@ $_logsOut = sub {
   my ($settings) = @_;
   my $cfg = $self->app->settings;
   my %defaults = $cfg->defaults;
-  my $require = exists $settings->{RequireHTTPS}
-    ? $settings->{RequireHTTPS} // $defaults{RequireHTTPS}
-    : $cfg->requireHTTPS;
+  my $require = $cfg->requireHTTPS;
+  $require = $settings->{RequireHTTPS} // $defaults{RequireHTTPS}
+    if (exists $settings->{RequireHTTPS});
   return unless ($require);
   my @proxies = $cfg->trustedProxies;
   if (exists $settings->{TrustedProxies}) {
