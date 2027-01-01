@@ -19,8 +19,9 @@ Device::V4L2 - Driver for cameras supported by V4L2.
   my $width = 1920;
   my $height = 1080;
   my $skip_frames = 60;
+  my $controls = 'auto_exposure=3,white_balance_automatic=1';
   my $camera = Device::V4L2->new (
-    $device, $pixel_format, $width, $height, $skip_frames
+    $device, $pixel_format, $width, $height, $skip_frames, $controls
   );
 
   # Capture an image from the camera.
@@ -45,16 +46,22 @@ camera's first frames are too bright or too dark, until its automatic exposure
 settles. How many that takes depends on the camera and the light. The pixel
 format has to be C<MJPG>, which most USB cameras support.
 
+Last come the camera's controls to set before each image, as C<name=value>,
+separated by commas, or an empty string for none. C<v4l2-ctl --list-ctrls-menus>
+lists the controls that a camera has, and their values. They are set in order,
+so a control that turns off an automatic mode goes before the value to use
+instead, such as C<auto_exposure=1,exposure_time_absolute=20>.
+
 =item C<close>
 
 Closes the device.
 
 =item C<capture>
 
-Capture an image from the camera, after dropping its first frames, which may
-take a few seconds, and save it as a JPEG in the given file. The image is the
-camera's own, with the Huffman tables that many cameras leave out. Dies if
-there is no image.
+Set the camera's controls, then capture an image from it, after dropping its
+first frames, which may take a few seconds, and save it as a JPEG in the given
+file. The image is the camera's own, with the Huffman tables that many cameras
+leave out. Dies if a control can't be set, or if there is no image.
 
 =back
 
@@ -146,9 +153,9 @@ my $_addHuffmanTables;
 
 sub new {
   my $class = shift;
-  die "Usage: $class->new (device, pixel_format, width, height, skip_frames)"
-    unless (@_ == 5);
-  my ($device, $pixel_format, $width, $height, $skip_frames) = @_;
+  die "Usage: $class->new (device, pixel_format, width, height, skip_frames, " .
+    "controls)" unless (@_ == 6);
+  my ($device, $pixel_format, $width, $height, $skip_frames, $controls) = @_;
   die "Error: Unsupported pixel format $pixel_format, MJPG is required"
     unless ($pixel_format eq 'MJPG');
   # Make sure we can find the v4l2-ctl program.
@@ -162,6 +169,7 @@ sub new {
     width        => $width,
     height       => $height,
     skip_frames  => $skip_frames,
+    controls     => $controls,
     v4l2_ctl_bin => $v4l2_ctl_bin
   }, $class;
   return $self;
@@ -174,6 +182,11 @@ sub close {
 sub capture {
   my $self = shift;
   my ($file_name) = @_;
+  # Set every time, as the camera may have lost them, or another program may
+  # have changed them.  Set one by one, as a camera refuses a manual value
+  # until its automatic mode is off.
+  $self->$_run ('--device', $self->{device}, "--set-ctrl=$_")
+    foreach (split /\s*,\s*/, $self->{controls});
   my $tmp = File::Temp->new (TEMPLATE => 'v4l2XXXXXX');
   my $fmt = sprintf "width=%s,height=%s,pixelformat=%s",
     $self->{width}, $self->{height}, $self->{pixel_format};

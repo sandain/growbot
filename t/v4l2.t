@@ -42,7 +42,8 @@ local $ENV{FAKE_V4L2_IMAGE} = "$START$TABLES$DATA";
 local $ENV{FAKE_V4L2_MESSAGE} = '';
 local $ENV{FAKE_V4L2_STATUS} = 0;
 
-my @CAMERA = ('/dev/video0', 'MJPG', 1920, 1080, 45);
+my @CAMERA = ('/dev/video0', 'MJPG', 1920, 1080, 45,
+  'auto_exposure=1,exposure_time_absolute=20');
 
 # The arguments of each call to the fake v4l2-ctl since the log was cleared.
 sub calls {
@@ -65,9 +66,9 @@ sub read_file {
 subtest 'opening a camera' => sub {
   my $camera = Device::V4L2->new (@CAMERA);
   isa_ok ($camera, 'Device::V4L2');
-  eval { Device::V4L2->new (@CAMERA[0 .. 3]) };
+  eval { Device::V4L2->new (@CAMERA[0 .. 4]) };
   like ($@, qr/^Usage:/, 'too few arguments');
-  eval { Device::V4L2->new ('/dev/video0', 'YUYV', 640, 480, 45) };
+  eval { Device::V4L2->new ('/dev/video0', 'YUYV', 640, 480, 45, '') };
   like ($@, qr/Unsupported pixel format YUYV/, 'another pixel format');
 };
 
@@ -78,14 +79,22 @@ subtest 'capturing an image' => sub {
   $camera->capture ($file);
   is (read_file ($file), "$START$TABLES$DATA", 'the image is saved');
   my @calls = calls;
-  is (scalar @calls, 1, 'v4l2-ctl is run once');
-  my @args = @{$calls[0]};
+  my @args = @{pop @calls};
+  is_deeply (\@calls, [
+    ['--device', '/dev/video0', '--set-ctrl=auto_exposure=1'],
+    ['--device', '/dev/video0', '--set-ctrl=exposure_time_absolute=20']
+  ], 'the controls are set first, one by one, in order');
   like (pop @args, qr/^--stream-to=/, 'it writes to a file');
   is_deeply (\@args, [
     '--device', '/dev/video0', '--stream-mmap',
     '--set-fmt-video=width=1920,height=1080,pixelformat=MJPG',
     '--stream-skip=45', '--stream-count=1'
   ], 'one frame is kept, after the number to drop');
+
+  $camera = Device::V4L2->new (@CAMERA[0 .. 4], '');
+  clear_calls;
+  $camera->capture ($file);
+  is (scalar (calls), 1, 'no controls to set');
 };
 
 subtest 'an image without Huffman tables' => sub {
@@ -116,9 +125,11 @@ subtest 'errors' => sub {
   {
     local $ENV{FAKE_V4L2_STATUS} = 1;
     local $ENV{FAKE_V4L2_MESSAGE} = "Cannot open device /dev/video0\n";
+    clear_calls;
     eval { $camera->capture ($file) };
     like ($@, qr/exited with status 1: Cannot open device/,
       'v4l2-ctl fails, and its message is given');
+    is (scalar (calls), 1, 'a control that fails stops the capture');
   }
   {
     local $ENV{FAKE_V4L2_IMAGE} = '';
