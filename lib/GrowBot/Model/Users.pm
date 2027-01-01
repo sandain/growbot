@@ -225,7 +225,8 @@ sub checkPassword {
   # that it takes as long to refuse as a wrong password.
   my $stored = defined $user ? $user->{Password} : $YESCRYPT . ('.' x 22) . '$';
   my $hash = $_crypt->($password // '', $stored);
-  return (defined $user && defined $hash && secure_compare ($hash, $stored)) ? 1 : 0;
+  return 0 unless (defined $user && defined $hash);
+  return secure_compare ($hash, $stored);
 }
 
 sub validateUser {
