@@ -106,7 +106,8 @@ subtest 'viewing without a users file' => sub {
   $t->get_ok ('/device/Tank/current/temperature.txt')->status_is (200);
   $t->get_ok ('/login')->status_is (200)
     ->text_is (h1 => 'Log in')
-    ->element_exists ('form[method="post"][action="/login"] input[name="csrf_token"]')
+    ->element_exists ('form[method="post"][action="/login"] ' .
+      'input[name="csrf_token"]')
     ->element_exists ('input[name="name"][autocomplete="username"]')
     ->element_exists ('input[name="password"][type="password"]');
   $t->get_ok ('/login.json')->status_is (404, 'the login page is only HTML');
@@ -181,7 +182,8 @@ subtest 'forged requests' => sub {
   $t->post_ok ('/logout')->status_is (403, 'logging out needs the token')
     ->content_is ("The page had expired. Please try again.\n");
   is (logged_in ($t), 'jason (admin)', 'and still logged in');
-  $t->post_ok ('/logout' => form => { csrf_token => 'forged' })->status_is (403);
+  $t->post_ok ('/logout' => form => { csrf_token => 'forged' })
+    ->status_is (403);
   is (logged_in ($t), 'jason (admin)', 'and still logged in after a wrong one');
 };
 
@@ -279,7 +281,8 @@ subtest 'a refused page never runs' => sub {
   };
   # A page for operators, as a dosing page will be.
   $t->app->routes->under (sub { shift->require_role ('operator') })
-    ->post ('/dose', [format => ['html', 'json']])->to (cb => $action, format => 'html');
+    ->post ('/dose', [format => ['html', 'json']])
+    ->to (cb => $action, format => 'html');
   $t->post_ok ('/dose')->status_is (302)
     ->header_is (Location => '/login?next=%2Fdose');
   $t->post_ok ('/dose.json')->status_is (401);
@@ -308,33 +311,37 @@ subtest 'repeated failed logins' => sub {
   # Let the wait run out.
   my $wait_out = sub { $failures->{'127.0.0.1'}{until} = time - 1 };
   my $retry = sub { $t->tx->res->headers->header ('Retry-After') // 0 };
+  my $tooMany = 'Too many failed logins. Please try again in';
 
   login ($t, 'jason', 'a wrong password')->status_is (401) foreach (1 .. 5);
-  login ($t, 'jason', $password)->status_is (429, 'after five failures, a try must wait')
-    ->text_is ('#login-error' => 'Too many failed logins. Please try again in 1 minute.');
+  login ($t, 'jason', $password)
+    ->status_is (429, 'after five failures, a try must wait')
+    ->text_is ('#login-error' => "$tooMany 1 minute.");
   cmp_ok ($retry->(), '>', 55, 'about a minute');
   cmp_ok ($retry->(), '<=', 60, 'at most a minute');
   is (logged_in ($t), undef, 'even the right password does not log in');
 
   $wait_out->();
-  login ($t, 'jason', 'a wrong password')->status_is (401, 'once the wait is over');
+  login ($t, 'jason', 'a wrong password')
+    ->status_is (401, 'once the wait is over');
   login ($t, 'jason', 'a wrong password')->status_is (429)
-    ->text_is ('#login-error' => 'Too many failed logins. Please try again in 2 minutes.',
+    ->text_is ('#login-error' => "$tooMany 2 minutes.",
       'the wait doubles');
   cmp_ok ($retry->(), '>', 115, 'about two minutes');
   $wait_out->();
   login ($t, 'jason', 'a wrong password');
   login ($t, 'jason', 'a wrong password')->status_is (429)
-    ->text_is ('#login-error' => 'Too many failed logins. Please try again in 4 minutes.');
+    ->text_is ('#login-error' => "$tooMany 4 minutes.");
   $failures->{'127.0.0.1'}{count} = 20;
   $wait_out->();
   login ($t, 'jason', 'a wrong password');
   login ($t, 'jason', 'a wrong password')->status_is (429)
-    ->text_is ('#login-error' => 'Too many failed logins. Please try again in 60 minutes.',
+    ->text_is ('#login-error' => "$tooMany 60 minutes.",
       'up to an hour');
 
   $wait_out->();
-  login ($t, 'jason', $password)->status_is (302, 'the right password, once the wait is over');
+  login ($t, 'jason', $password)
+    ->status_is (302, 'the right password, once the wait is over');
   ok (!exists $failures->{'127.0.0.1'}, 'and the failures are forgotten');
 
   login ($t, 'jason', 'a wrong password') foreach (1 .. 4);
@@ -357,7 +364,10 @@ subtest 'the control log' => sub {
   my $log = $t->app->log;
   $log->level ('info');
   $log->unsubscribe ('message');
-  $log->on (message => sub { my ($log, $level, @lines) = @_; push @logged, "@lines" });
+  $log->on (message => sub {
+    my ($log, $level, @lines) = @_;
+    push @logged, "@lines";
+  });
 
   login ($t, 'jason', 'a wrong password');
   login ($t, $password, $password);
@@ -367,7 +377,9 @@ subtest 'the control log' => sub {
   $t->post_ok ('/logout');
   $t->get_ok ('/');
   $t->post_ok ('/logout' => form => { csrf_token => token ($t) });
-  $t->app->login_failures->{'127.0.0.1'} = { count => 5, last => time, until => time + 60 };
+  $t->app->login_failures->{'127.0.0.1'} = {
+    count => 5, last => time, until => time + 60
+  };
   login ($t, 'jason', $password);
 
   my @lines = split /\n/, $file->slurp ('UTF-8');
@@ -399,9 +411,11 @@ subtest 'the control log' => sub {
   # A tab in a name would split the line.
   @logged = ();
   $t->app->build_controller->control_log ("odd\tname\n", 'test', 'ok');
-  is ((split /\n/, $file->slurp)[-1] =~ tr/\t//, 4, 'tabs and line breaks are replaced');
+  is ((split /\n/, $file->slurp)[-1] =~ tr/\t//, 4,
+    'tabs and line breaks are replaced');
   $t->app->build_controller->control_log ('jürgen', 'test', 'at 20 °C');
-  like ((split /\n/, $file->slurp ('UTF-8'))[-1], qr/\tjürgen\ttest\tat 20 °C\z/,
+  like ((split /\n/, $file->slurp ('UTF-8'))[-1],
+    qr/\tjürgen\ttest\tat 20 °C\z/,
     'in UTF-8');
 };
 
@@ -452,12 +466,14 @@ subtest 'behind a reverse proxy' => sub {
   ok (exists $t->app->login_failures->{'203.0.113.5'},
     "failed logins are counted by the visitor's address");
   ok (!exists $t->app->login_failures->{'127.0.0.1'}, "not the proxy's");
-  ($cookie) = proxied_login ($t, { 'X-Forwarded-For' => '203.0.113.5' }, 'jason', $password);
+  ($cookie) = proxied_login ($t, { 'X-Forwarded-For' => '203.0.113.5' },
+    'jason', $password);
   unlike ($cookie, qr/;\s*secure/i, 'nor when the proxy says plain HTTP');
 
   foreach my $config ({ TrustedProxies => ['10.0.0.1'] }, {}) {
     my $which = %{$config} ? 'another proxy' : 'no proxies';
-    my ($t) = client (users => [['jason', 'admin', $password]], config => $config);
+    my ($t) = client (users => [['jason', 'admin', $password]],
+      config => $config);
     my ($cookie, $line) = proxied_login ($t, $proxied, 'jason', $password);
     $t->status_is (302);
     unlike ($cookie, qr/;\s*secure/i,
@@ -472,7 +488,8 @@ subtest 'HTTPS' => sub {
     unless (Mojo::IOLoop::TLS->can_tls);
   my ($t) = client (users => [['jason', 'admin', $password]]);
   my ($cookie) = proxied_login ($t, {}, 'jason', $password);
-  unlike ($cookie, qr/;\s*secure/i, 'over plain HTTP, the cookie is not secure');
+  unlike ($cookie, qr/;\s*secure/i,
+    'over plain HTTP, the cookie is not secure');
   $t->ua->insecure (1);
   $t->ua->server->url ('https');
   ($cookie) = proxied_login ($t, {}, 'jason', $password);
@@ -490,17 +507,21 @@ subtest 'logging in needs HTTPS' => sub {
     config => { RequireHTTPS => undef, TrustedProxies => ['127.0.0.0/8'] }
   );
   $t->get_ok ('/login')->status_is (200)
-    ->text_is ('#login-error' => $needs, 'over plain HTTP, the login page says so')
+    ->text_is ('#login-error' => $needs,
+      'over plain HTTP, the login page says so')
     ->element_exists_not ('form[action="/login"]', 'in place of the form');
   $t->post_ok ('/login' => form => { name => 'jason', password => $password })
     ->status_is (403)->text_is ('#login-error' => $needs);
-  ok (!defined $t->tx->res->cookie ('growbot'), 'a login over plain HTTP is refused');
+  ok (!defined $t->tx->res->cookie ('growbot'),
+    'a login over plain HTTP is refused');
   like ($data->child ('control.log')->slurp,
-    qr/\tjason\tlogin\trefused: not HTTPS\n\z/, 'and written to the control log');
+    qr/\tjason\tlogin\trefused: not HTTPS\n\z/,
+    'and written to the control log');
   is_deeply ($t->app->login_failures, {}, 'but not counted as a failed login');
 
   $t->get_ok ('/login' => $https)->status_is (200)
-    ->element_exists ('form[action="/login"]', 'over HTTPS, the page has the form');
+    ->element_exists ('form[action="/login"]',
+      'over HTTPS, the page has the form');
   my ($cookie) = proxied_login ($t, $https, 'jason', $password);
   $t->status_is (302, 'and the login works');
   $t->get_ok ('/' => $https)->text_is ('#current-user' => 'jason (admin)');
@@ -511,7 +532,8 @@ subtest 'logging in needs HTTPS' => sub {
     ->element_exists_not ('#current-user',
       'over plain HTTP, the login is ignored')
     ->element_exists ('a.nav-link[href="/login"]');
-  ok ($t->tx->req->headers->cookie =~ /\bgrowbot=/, 'though the cookie was sent');
+  ok ($t->tx->req->headers->cookie =~ /\bgrowbot=/,
+    'though the cookie was sent');
   browser_cookies ($t);
   $t->get_ok ('/' => $https)
     ->text_is ('#current-user' => 'jason (admin)', 'but kept for HTTPS');
