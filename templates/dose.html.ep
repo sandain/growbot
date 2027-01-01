@@ -6,7 +6,9 @@
     <h1>Dose <%= $device->{Name} %></h1>
     <h2>Type: <%= $device->{Type} %></h2>
     % # The page's script sends the requests, with the form token.
-    <div id="dosing" data-device="<%= $name %>" data-name="<%= $device->{Name} %>" data-token="<%= csrf_token %>" data-day="<%= $limits->{Day} // '' %>">
+    <div id="dosing" data-device="<%= $name %>"
+      data-name="<%= $device->{Name} %>" data-token="<%= csrf_token %>"
+      data-day="<%= $limits->{Day} // '' %>">
       <p id="dosing-error" class="text-danger"></p>
       <noscript><p class="text-danger">Dosing needs JavaScript.</p></noscript>
       <h2>Limits</h2>
@@ -27,8 +29,13 @@
         <tbody>
           <tr><th>State</th><td id="dosing-state"></td></tr>
           <tr><th>Current or last dose</th><td id="dosing-last"></td></tr>
-          <tr><th>Dosed in the last 24 hours</th><td id="dosing-dosed"></td></tr>
-          <tr><th>Total since the pump was powered on</th><td id="dosing-total"></td></tr>
+          <tr>
+            <th>Dosed in the last 24 hours</th><td id="dosing-dosed"></td>
+          </tr>
+          <tr>
+            <th>Total since the pump was powered on</th>
+            <td id="dosing-total"></td>
+          </tr>
         </tbody>
       </table>
       <h2>Dispense</h2>
@@ -39,30 +46,46 @@
       </select>
       <div class="mb-2">
         <label class="dosing-field me-2" data-modes="volume time">Volume (mL)
-          <input type="number" step="any" id="dosing-amount" class="form-control d-inline-block w-auto">
+          <input type="number" step="any" id="dosing-amount"
+            class="form-control d-inline-block w-auto">
         </label>
-        <label class="dosing-field me-2" data-modes="rate" hidden>Rate (mL a minute)
-          <input type="number" step="any" id="dosing-rate" class="form-control d-inline-block w-auto">
+        <label class="dosing-field me-2" data-modes="rate" hidden>
+          Rate (mL a minute)
+          <input type="number" step="any" id="dosing-rate"
+            class="form-control d-inline-block w-auto">
         </label>
-        <label class="dosing-field me-2" data-modes="time rate" hidden>Time (minutes)
-          <input type="number" step="any" id="dosing-minutes" class="form-control d-inline-block w-auto">
+        <label class="dosing-field me-2" data-modes="time rate" hidden>
+          Time (minutes)
+          <input type="number" step="any" id="dosing-minutes"
+            class="form-control d-inline-block w-auto">
         </label>
       </div>
       <p class="form-text">A negative volume runs the pump in reverse.</p>
       <div class="mb-3">
-        <button type="button" id="dosing-dispense" class="btn btn-primary">Dispense</button>
-        <button type="button" id="dosing-pause" class="btn btn-secondary" disabled>Pause</button>
-        <button type="button" id="dosing-stop" class="btn btn-danger">Stop</button>
+        <button type="button" id="dosing-dispense"
+          class="btn btn-primary">Dispense</button>
+        <button type="button" id="dosing-pause"
+          class="btn btn-secondary" disabled>Pause</button>
+        <button type="button" id="dosing-stop"
+          class="btn btn-danger">Stop</button>
       </div>
       <h2>Calibration</h2>
       <p>Calibration: <span id="dosing-calibration"></span></p>
-      <p>Dispense a known volume above, such as 10 mL, as a volume or as a volume over a time, and measure the volume that came out. Then enter it here: the pump calibrates the kind of dose that came last. Calibrate after each kind to calibrate both.</p>
+      <p>
+        Dispense a known volume above, such as 10 mL, as a volume or as a volume
+        over a time, and measure the volume that came out. Then enter it here:
+        the pump calibrates the kind of dose that came last. Calibrate after
+        each kind to calibrate both.
+      </p>
       <div class="mb-2">
         <label class="me-2">Volume that came out (mL)
-          <input type="number" step="any" id="dosing-measured" class="form-control d-inline-block w-auto">
+          <input type="number" step="any" id="dosing-measured"
+            class="form-control d-inline-block w-auto">
         </label>
-        <button type="button" id="dosing-calibrate" class="btn btn-primary">Calibrate</button>
-        <button type="button" id="dosing-clear" class="btn btn-outline-danger">Clear</button>
+        <button type="button" id="dosing-calibrate"
+          class="btn btn-primary">Calibrate</button>
+        <button type="button" id="dosing-clear"
+          class="btn btn-outline-danger">Clear</button>
       </div>
       <p>A change to the calibration can't be undone.</p>
     </div>

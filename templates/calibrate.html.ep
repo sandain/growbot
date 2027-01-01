@@ -7,33 +7,45 @@
     <h1>Calibrate <%= $device->{Name} %></h1>
     <h2>Type: <%= $device->{Type} %></h2>
     % # The page's script sends the requests, with the form token.
-    <div id="calibration" data-device="<%= $name %>" data-name="<%= $device->{Name} %>" data-token="<%= csrf_token %>">
+    <div id="calibration" data-device="<%= $name %>"
+      data-name="<%= $device->{Name} %>" data-token="<%= csrf_token %>">
       <p id="calibration-status"></p>
       <p id="calibration-error" class="text-danger"></p>
-      <noscript><p class="text-danger">Calibrating needs JavaScript.</p></noscript>
+      <noscript>
+        <p class="text-danger">Calibrating needs JavaScript.</p>
+      </noscript>
       <div class="mb-3">
-        <button type="button" id="calibration-start" class="btn btn-primary">Start</button>
-        <button type="button" id="calibration-finish" class="btn btn-secondary" disabled>Finish</button>
+        <button type="button" id="calibration-start"
+          class="btn btn-primary">Start</button>
+        <button type="button" id="calibration-finish"
+          class="btn btn-secondary" disabled>Finish</button>
         % if ($calibrate->{Status} // 1) {
-        <button type="button" id="calibration-clear" class="btn btn-outline-danger" disabled>Clear</button>
+        <button type="button" id="calibration-clear"
+          class="btn btn-outline-danger" disabled>Clear</button>
         % }
       </div>
       % if (defined $modes) {
       <select id="calibration-mode" class="form-select w-auto mb-3">
         <option value="" selected>Mode</option>
         % foreach my $mode (sort keys %{$modes}) {
-        <option value="<%= $mode %>" data-points="<%= join ' ', @{$modes->{$mode}} %>"><%= $mode %></option>
+        %   my $points = join ' ', @{$modes->{$mode}};
+        <option value="<%= $mode %>"
+          data-points="<%= $points %>"><%= $mode %></option>
         % }
       </select>
       % }
       <ol id="calibration-points">
         % foreach my $point (@{$calibrate->{Points}}) {
-        <li class="calibration-point mb-2" data-point="<%= $point->{Arg} %>"<%= defined $modes ? ' hidden' : '' %>>
+        <li class="calibration-point mb-2"
+          data-point="<%= $point->{Arg} %>"<%= ' hidden' if (defined $modes) %>>
           <span class="me-2"><%= $point->{Arg} %></span>
           % if (exists $point->{Value}) {
-          <input type="number" step="any" class="form-control d-inline-block w-auto me-2" value="<%= $point->{Value} // '' %>" disabled>
+          <input type="number" step="any"
+            class="form-control d-inline-block w-auto me-2"
+            value="<%= $point->{Value} // '' %>" disabled>
           % }
-          <button type="button" class="btn btn-primary btn-sm" disabled>Calibrate</button>
+          <button type="button" class="btn btn-primary btn-sm"
+            disabled>Calibrate</button>
           <span class="calibration-answer ms-2"></span>
         </li>
         % }
@@ -44,16 +56,22 @@
       </table>
       <h2>Backups</h2>
       % if (defined $backups) {
-      <p>The calibration is saved before each change, and can be restored during a session.</p>
+      <p>
+        The calibration is saved before each change, and can be restored during
+        a session.
+      </p>
       <table class="table w-auto">
         <thead>
           <tr><th>Saved</th><th>By</th><th>Before</th><th></th></tr>
         </thead>
         % # The page's script lists them, here and after each change.
-        <tbody id="calibration-backups" data-backups="<%= to_json $backups %>"></tbody>
+        <tbody id="calibration-backups"
+          data-backups="<%= to_json $backups %>"></tbody>
       </table>
       % } else {
-      <p>This device can't export its calibration, so a change can't be undone.</p>
+      <p>
+        This device can't export its calibration, so a change can't be undone.
+      </p>
       % }
     </div>
     <script src="/assets/request.js"></script>

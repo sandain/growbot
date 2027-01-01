@@ -5,12 +5,19 @@
     % if ($automatic) {
     <p id="rules-automatic">Automatic responses are on.</p>
     % } else {
-    <p id="rules-automatic">Automatic responses are off: no rule doses or emails.</p>
+    % my $off = 'Automatic responses are off: no rule doses or emails.';
+    <p id="rules-automatic"><%= $off %></p>
     % }
     % # The page's script sends the request, with the form token.
-    <button type="button" id="rules-switch" class="btn btn-<%= $automatic ? 'danger' : 'primary' %> mb-3" data-token="<%= csrf_token %>" data-on="<%= $automatic ? 0 : 1 %>">Turn them <%= $automatic ? 'off' : 'on' %></button>
+    % my $switch = $automatic ? 'off' : 'on';
+    <button type="button" id="rules-switch"
+      class="btn btn-<%= $automatic ? 'danger' : 'primary' %> mb-3"
+      data-token="<%= csrf_token %>"
+      data-on="<%= $automatic ? 0 : 1 %>">Turn them <%= $switch %></button>
     <p id="rules-error" class="text-danger"></p>
-    <noscript><p class="text-danger">Turning them off or on needs JavaScript.</p></noscript>
+    <noscript>
+      <p class="text-danger">Turning them off or on needs JavaScript.</p>
+    </noscript>
     % if (@{$rules}) {
     <table id="rules-list" class="table w-auto">
       <thead>
@@ -29,13 +36,17 @@
             <div>Inside the limit</div>
             % }
             % if (defined $rule->{held}) {
-            <div class="text-danger">Held: the pump's limits refused <%= $rule->{held} %></div>
+            %   my $held = "Held: the pump's limits refused $rule->{held}";
+            <div class="text-danger"><%= $held %></div>
             % }
           </td>
           <td>
             % # A response is also tried when a held rule only checks its dose.
             % foreach my $response (@{$rule->{responses}}) {
-            <div><%= $response->{response} %>, delay <%= $response->{delay} %> s, <%= defined $response->{ran} ? "last tried $response->{ran}" : 'not tried yet' %></div>
+            %   my $ran = $response->{ran};
+            %   my $tried = defined $ran ? "last tried $ran" : 'not tried yet';
+            %   my $text = "$response->{response}, delay $response->{delay} s";
+            <div><%= "$text, $tried" %></div>
             % }
           </td>
         </tr>
