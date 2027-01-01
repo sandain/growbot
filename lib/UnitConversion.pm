@@ -1224,9 +1224,7 @@ my %CONVERSION = (
     &LUX => sub { $_footcandle2lux->(@_) }
   },
   # Pressure
-  # Equivalent units, used in place of each other: hPa = mbar.
   &PASCAL => {
-    &MILLIBAR          => sub { convertSI (@_, PASCAL, HECTOPASCAL) },
     &BAR               => sub { $_pascal2bar->(@_) },
     &ATMOSPHERE        => sub { $_pascal2atmosphere->(@_) },
     &PSI               => sub { $_pascal2psi->(@_) },
@@ -1235,53 +1233,8 @@ my %CONVERSION = (
     &INCHWATER         => sub { $_pascal2inchwater->(@_) },
     &CENTIMETREWATER   => sub { $_pascal2centimetrewater->(@_) }
   },
-  &HECTOPASCAL => {
-    &MILLIBAR          => sub { shift () },
-    &BAR               => sub { $_pascal2bar->(convertSI (@_, HECTOPASCAL, PASCAL)) },
-    &ATMOSPHERE        => sub { $_pascal2atmosphere->(convertSI (@_, HECTOPASCAL, PASCAL)) },
-    &PSI               => sub { $_pascal2psi->(convertSI (@_, HECTOPASCAL, PASCAL)) },
-    &INCHMERCURY       => sub { $_pascal2inchmercury->(convertSI (@_, HECTOPASCAL, PASCAL)) },
-    &MILLIMETREMERCURY => sub { $_pascal2millimetremercury->(convertSI (@_, HECTOPASCAL, PASCAL)) },
-    &INCHWATER         => sub { $_pascal2inchwater->(convertSI (@_, HECTOPASCAL, PASCAL)) },
-    &CENTIMETREWATER   => sub { $_pascal2centimetrewater->(convertSI (@_, HECTOPASCAL, PASCAL)) }
-  },
-  &KILOPASCAL => {
-    &MILLIBAR          => sub { convertSI (@_, KILOPASCAL, HECTOPASCAL) },
-    &BAR               => sub { $_pascal2bar->(convertSI (@_, KILOPASCAL, PASCAL)) },
-    &ATMOSPHERE        => sub { $_pascal2atmosphere->(convertSI (@_, KILOPASCAL, PASCAL)) },
-    &PSI               => sub { $_pascal2psi->(convertSI (@_, KILOPASCAL, PASCAL)) },
-    &INCHMERCURY       => sub { $_pascal2inchmercury->(convertSI (@_, KILOPASCAL, PASCAL)) },
-    &MILLIMETREMERCURY => sub { $_pascal2millimetremercury->(convertSI (@_, KILOPASCAL, PASCAL)) },
-    &INCHWATER         => sub { $_pascal2inchwater->(convertSI (@_, KILOPASCAL, PASCAL)) },
-    &CENTIMETREWATER   => sub { $_pascal2centimetrewater->(convertSI (@_, KILOPASCAL, PASCAL)) }
-  },
-  &MEGAPASCAL => {
-    &MILLIBAR          => sub { convertSI (@_, MEGAPASCAL, HECTOPASCAL) },
-    &BAR               => sub { $_pascal2bar->(convertSI (@_, MEGAPASCAL, PASCAL)) },
-    &ATMOSPHERE        => sub { $_pascal2atmosphere->(convertSI (@_, MEGAPASCAL, PASCAL)) },
-    &PSI               => sub { $_pascal2psi->(convertSI (@_, MEGAPASCAL, PASCAL)) },
-    &INCHMERCURY       => sub { $_pascal2inchmercury->(convertSI (@_, MEGAPASCAL, PASCAL)) },
-    &MILLIMETREMERCURY => sub { $_pascal2millimetremercury->(convertSI (@_, MEGAPASCAL, PASCAL)) },
-    &INCHWATER         => sub { $_pascal2inchwater->(convertSI (@_, MEGAPASCAL, PASCAL)) },
-    &CENTIMETREWATER   => sub { $_pascal2centimetrewater->(convertSI (@_, MEGAPASCAL, PASCAL)) }
-  },
-  &MILLIBAR => {
-    &PASCAL            => sub { convertSI (@_, HECTOPASCAL, PASCAL) },
-    &HECTOPASCAL       => sub { shift () },
-    &KILOPASCAL        => sub { convertSI (@_, HECTOPASCAL, KILOPASCAL) },
-    &MEGAPASCAL        => sub { convertSI (@_, HECTOPASCAL, MEGAPASCAL) },
-    &ATMOSPHERE        => sub { $_pascal2atmosphere->(convertSI (@_, HECTOPASCAL, PASCAL)) },
-    &PSI               => sub { $_pascal2psi->(convertSI (@_, HECTOPASCAL, PASCAL)) },
-    &INCHMERCURY       => sub { $_pascal2inchmercury->(convertSI (@_, HECTOPASCAL, PASCAL)) },
-    &MILLIMETREMERCURY => sub { $_pascal2millimetremercury->(convertSI (@_, HECTOPASCAL, PASCAL)) },
-    &INCHWATER         => sub { $_pascal2inchwater->(convertSI (@_, HECTOPASCAL, PASCAL)) },
-    &CENTIMETREWATER   => sub { $_pascal2centimetrewater->(convertSI (@_, HECTOPASCAL, PASCAL)) }
-  },
   &BAR => {
     &PASCAL            => sub { $_bar2pascal->(@_) },
-    &HECTOPASCAL       => sub { convertSI ($_bar2pascal->(@_), PASCAL, HECTOPASCAL) },
-    &KILOPASCAL        => sub { convertSI ($_bar2pascal->(@_), PASCAL, KILOPASCAL) },
-    &MEGAPASCAL        => sub { convertSI ($_bar2pascal->(@_), PASCAL, MEGAPASCAL) },
     &ATMOSPHERE        => sub { $_pascal2atmosphere->($_bar2pascal->(@_)) },
     &PSI               => sub { $_pascal2psi->($_bar2pascal->(@_)) },
     &INCHMERCURY       => sub { $_pascal2inchmercury->($_bar2pascal->(@_)) },
@@ -1291,10 +1244,6 @@ my %CONVERSION = (
   },
   &ATMOSPHERE => {
     &PASCAL            => sub { $_atmosphere2pascal->(@_) },
-    &HECTOPASCAL       => sub { convertSI ($_atmosphere2pascal->(@_), PASCAL, HECTOPASCAL) },
-    &KILOPASCAL        => sub { convertSI ($_atmosphere2pascal->(@_), PASCAL, KILOPASCAL) },
-    &MEGAPASCAL        => sub { convertSI ($_atmosphere2pascal->(@_), PASCAL, MEGAPASCAL) },
-    &MILLIBAR          => sub { convertSI ($_atmosphere2pascal->(@_), PASCAL, HECTOPASCAL) },
     &BAR               => sub { $_pascal2bar->($_atmosphere2pascal->(@_)) },
     &PSI               => sub { $_pascal2psi->($_atmosphere2pascal->(@_)) },
     &INCHMERCURY       => sub { $_pascal2inchmercury->($_atmosphere2pascal->(@_)) },
@@ -1304,10 +1253,6 @@ my %CONVERSION = (
   },
   &PSI => {
     &PASCAL            => sub { $_psi2pascal->(@_) },
-    &HECTOPASCAL       => sub { convertSI ($_psi2pascal->(@_), PASCAL, HECTOPASCAL) },
-    &KILOPASCAL        => sub { convertSI ($_psi2pascal->(@_), PASCAL, KILOPASCAL) },
-    &MEGAPASCAL        => sub { convertSI ($_psi2pascal->(@_), PASCAL, MEGAPASCAL) },
-    &MILLIBAR          => sub { convertSI ($_psi2pascal->(@_), PASCAL, HECTOPASCAL) },
     &BAR               => sub { $_pascal2bar->($_psi2pascal->(@_)) },
     &ATMOSPHERE        => sub { $_pascal2atmosphere->($_psi2pascal->(@_)) },
     &INCHMERCURY       => sub { $_pascal2inchmercury->($_psi2pascal->(@_)) },
@@ -1317,10 +1262,6 @@ my %CONVERSION = (
   },
   &INCHMERCURY => {
     &PASCAL            => sub { $_inchmercury2pascal->(@_) },
-    &HECTOPASCAL       => sub { convertSI ($_inchmercury2pascal->(@_), PASCAL, HECTOPASCAL) },
-    &KILOPASCAL        => sub { convertSI ($_inchmercury2pascal->(@_), PASCAL, KILOPASCAL) },
-    &MEGAPASCAL        => sub { convertSI ($_inchmercury2pascal->(@_), PASCAL, MEGAPASCAL) },
-    &MILLIBAR          => sub { convertSI ($_inchmercury2pascal->(@_), PASCAL, HECTOPASCAL) },
     &BAR               => sub { $_pascal2bar->($_inchmercury2pascal->(@_)) },
     &ATMOSPHERE        => sub { $_pascal2atmosphere->($_inchmercury2pascal->(@_)) },
     &PSI               => sub { $_pascal2psi->($_inchmercury2pascal->(@_)) },
@@ -1330,10 +1271,6 @@ my %CONVERSION = (
   },
   &MILLIMETREMERCURY => {
     &PASCAL            => sub { $_millimetremercury2pascal->(@_) },
-    &HECTOPASCAL       => sub { convertSI ($_millimetremercury2pascal->(@_), PASCAL, HECTOPASCAL) },
-    &KILOPASCAL        => sub { convertSI ($_millimetremercury2pascal->(@_), PASCAL, KILOPASCAL) },
-    &MEGAPASCAL        => sub { convertSI ($_millimetremercury2pascal->(@_), PASCAL, MEGAPASCAL) },
-    &MILLIBAR          => sub { convertSI ($_millimetremercury2pascal->(@_), PASCAL, HECTOPASCAL) },
     &BAR               => sub { $_pascal2bar->($_millimetremercury2pascal->(@_)) },
     &ATMOSPHERE        => sub { $_pascal2atmosphere->($_millimetremercury2pascal->(@_)) },
     &PSI               => sub { $_pascal2psi->($_millimetremercury2pascal->(@_)) },
@@ -1343,10 +1280,6 @@ my %CONVERSION = (
   },
   &INCHWATER => {
     &PASCAL            => sub { $_inchwater2pascal->(@_) },
-    &HECTOPASCAL       => sub { convertSI ($_inchwater2pascal->(@_), PASCAL, HECTOPASCAL) },
-    &KILOPASCAL        => sub { convertSI ($_inchwater2pascal->(@_), PASCAL, KILOPASCAL) },
-    &MEGAPASCAL        => sub { convertSI ($_inchwater2pascal->(@_), PASCAL, MEGAPASCAL) },
-    &MILLIBAR          => sub { convertSI ($_inchwater2pascal->(@_), PASCAL, HECTOPASCAL) },
     &BAR               => sub { $_pascal2bar->($_inchwater2pascal->(@_)) },
     &ATMOSPHERE        => sub { $_pascal2atmosphere->($_inchwater2pascal->(@_)) },
     &PSI               => sub { $_pascal2psi->($_inchwater2pascal->(@_)) },
@@ -1356,10 +1289,6 @@ my %CONVERSION = (
   },
   &CENTIMETREWATER => {
     &PASCAL            => sub { $_centimetrewater2pascal->(@_) },
-    &HECTOPASCAL       => sub { convertSI ($_centimetrewater2pascal->(@_), PASCAL, HECTOPASCAL) },
-    &KILOPASCAL        => sub { convertSI ($_centimetrewater2pascal->(@_), PASCAL, KILOPASCAL) },
-    &MEGAPASCAL        => sub { convertSI ($_centimetrewater2pascal->(@_), PASCAL, MEGAPASCAL) },
-    &MILLIBAR          => sub { convertSI ($_centimetrewater2pascal->(@_), PASCAL, HECTOPASCAL) },
     &BAR               => sub { $_pascal2bar->($_centimetrewater2pascal->(@_)) },
     &ATMOSPHERE        => sub { $_pascal2atmosphere->($_centimetrewater2pascal->(@_)) },
     &PSI               => sub { $_pascal2psi->($_centimetrewater2pascal->(@_)) },
@@ -1368,99 +1297,38 @@ my %CONVERSION = (
     &INCHWATER         => sub { $_pascal2inchwater->($_centimetrewater2pascal->(@_)) }
   },
   # Power
-  &MILLIWATT => {
-    &HORSEPOWER => sub { $_watt2horsepower->(convertSI (@_, MILLIWATT, WATT)) },
-    &BTUPERHOUR => sub { $_watt2btuperhour->(convertSI (@_, MILLIWATT, WATT)) }
-  },
   &WATT => {
     &HORSEPOWER => sub { $_watt2horsepower->(@_) },
     &BTUPERHOUR => sub { $_watt2btuperhour->(@_) }
   },
-  &KILOWATT => {
-    &HORSEPOWER => sub { $_watt2horsepower->(convertSI (@_, KILOWATT, WATT)) },
-    &BTUPERHOUR => sub { $_watt2btuperhour->(convertSI (@_, KILOWATT, WATT)) }
-  },
-  &MEGAWATT => {
-    &HORSEPOWER => sub { $_watt2horsepower->(convertSI (@_, MEGAWATT, WATT)) },
-    &BTUPERHOUR => sub { $_watt2btuperhour->(convertSI (@_, MEGAWATT, WATT)) }
-  },
   &HORSEPOWER => {
-    &MILLIWATT  => sub { convertSI ($_horsepower2watt->(@_), WATT, MILLIWATT) },
     &WATT       => sub { $_horsepower2watt->(@_) },
-    &KILOWATT   => sub { convertSI ($_horsepower2watt->(@_), WATT, KILOWATT) },
-    &MEGAWATT   => sub { convertSI ($_horsepower2watt->(@_), WATT, MEGAWATT) },
     &BTUPERHOUR => sub { $_watt2btuperhour->($_horsepower2watt->(@_)) }
   },
   &BTUPERHOUR => {
-    &MILLIWATT  => sub { convertSI ($_btuperhour2watt->(@_), WATT, MILLIWATT) },
     &WATT       => sub { $_btuperhour2watt->(@_) },
-    &KILOWATT   => sub { convertSI ($_btuperhour2watt->(@_), WATT, KILOWATT) },
-    &MEGAWATT   => sub { convertSI ($_btuperhour2watt->(@_), WATT, MEGAWATT) },
     &HORSEPOWER => sub { $_watt2horsepower->($_btuperhour2watt->(@_)) }
   },
   # Energy
-  # The helpers only scale, so a prefix carries through them: kJ / 3600 is kWh.
   &JOULE => {
     &WATTHOUR     => sub { $_joule2watthour->(@_) },
-    &KILOWATTHOUR => sub { convertSI ($_joule2watthour->(@_), WATTHOUR, KILOWATTHOUR) },
     &CALORIE      => sub { $_joule2calorie->(@_) },
-    &KILOCALORIE  => sub { convertSI ($_joule2calorie->(@_), CALORIE, KILOCALORIE) },
     &BTU          => sub { $_joule2btu->(@_) }
-  },
-  &KILOJOULE => {
-    &WATTHOUR     => sub { convertSI ($_joule2watthour->(@_), KILOWATTHOUR, WATTHOUR) },
-    &KILOWATTHOUR => sub { $_joule2watthour->(@_) },
-    &CALORIE      => sub { convertSI ($_joule2calorie->(@_), KILOCALORIE, CALORIE) },
-    &KILOCALORIE  => sub { $_joule2calorie->(@_) },
-    &BTU          => sub { $_joule2btu->(convertSI (@_, KILOJOULE, JOULE)) }
-  },
-  &MEGAJOULE => {
-    &WATTHOUR     => sub { $_joule2watthour->(convertSI (@_, MEGAJOULE, JOULE)) },
-    &KILOWATTHOUR => sub { $_joule2watthour->(convertSI (@_, MEGAJOULE, KILOJOULE)) },
-    &CALORIE      => sub { $_joule2calorie->(convertSI (@_, MEGAJOULE, JOULE)) },
-    &KILOCALORIE  => sub { $_joule2calorie->(convertSI (@_, MEGAJOULE, KILOJOULE)) },
-    &BTU          => sub { $_joule2btu->(convertSI (@_, MEGAJOULE, JOULE)) }
   },
   &WATTHOUR => {
     &JOULE        => sub { $_watthour2joule->(@_) },
-    &KILOJOULE    => sub { convertSI ($_watthour2joule->(@_), JOULE, KILOJOULE) },
-    &MEGAJOULE    => sub { convertSI ($_watthour2joule->(@_), JOULE, MEGAJOULE) },
     &CALORIE      => sub { $_joule2calorie->($_watthour2joule->(@_)) },
-    &KILOCALORIE  => sub { convertSI ($_joule2calorie->($_watthour2joule->(@_)), CALORIE, KILOCALORIE) },
     &BTU          => sub { $_joule2btu->($_watthour2joule->(@_)) }
-  },
-  &KILOWATTHOUR => {
-    &JOULE        => sub { convertSI ($_watthour2joule->(@_), KILOJOULE, JOULE) },
-    &KILOJOULE    => sub { $_watthour2joule->(@_) },
-    &MEGAJOULE    => sub { convertSI ($_watthour2joule->(@_), KILOJOULE, MEGAJOULE) },
-    &CALORIE      => sub { convertSI ($_joule2calorie->($_watthour2joule->(@_)), KILOCALORIE, CALORIE) },
-    &KILOCALORIE  => sub { $_joule2calorie->($_watthour2joule->(@_)) },
-    &BTU          => sub { $_joule2btu->($_watthour2joule->(convertSI (@_, KILOWATTHOUR, WATTHOUR))) }
   },
   &CALORIE => {
     &JOULE        => sub { $_calorie2joule->(@_) },
-    &KILOJOULE    => sub { convertSI ($_calorie2joule->(@_), JOULE, KILOJOULE) },
-    &MEGAJOULE    => sub { convertSI ($_calorie2joule->(@_), JOULE, MEGAJOULE) },
     &WATTHOUR     => sub { $_joule2watthour->($_calorie2joule->(@_)) },
-    &KILOWATTHOUR => sub { convertSI ($_joule2watthour->($_calorie2joule->(@_)), WATTHOUR, KILOWATTHOUR) },
     &BTU          => sub { $_joule2btu->($_calorie2joule->(@_)) }
-  },
-  &KILOCALORIE => {
-    &JOULE        => sub { convertSI ($_calorie2joule->(@_), KILOJOULE, JOULE) },
-    &KILOJOULE    => sub { $_calorie2joule->(@_) },
-    &MEGAJOULE    => sub { convertSI ($_calorie2joule->(@_), KILOJOULE, MEGAJOULE) },
-    &WATTHOUR     => sub { convertSI ($_joule2watthour->($_calorie2joule->(@_)), KILOWATTHOUR, WATTHOUR) },
-    &KILOWATTHOUR => sub { $_joule2watthour->($_calorie2joule->(@_)) },
-    &BTU          => sub { $_joule2btu->($_calorie2joule->(convertSI (@_, KILOCALORIE, CALORIE))) }
   },
   &BTU => {
     &JOULE        => sub { $_btu2joule->(@_) },
-    &KILOJOULE    => sub { convertSI ($_btu2joule->(@_), JOULE, KILOJOULE) },
-    &MEGAJOULE    => sub { convertSI ($_btu2joule->(@_), JOULE, MEGAJOULE) },
     &WATTHOUR     => sub { $_joule2watthour->($_btu2joule->(@_)) },
-    &KILOWATTHOUR => sub { convertSI ($_joule2watthour->($_btu2joule->(@_)), WATTHOUR, KILOWATTHOUR) },
-    &CALORIE      => sub { $_joule2calorie->($_btu2joule->(@_)) },
-    &KILOCALORIE  => sub { convertSI ($_joule2calorie->($_btu2joule->(@_)), CALORIE, KILOCALORIE) }
+    &CALORIE      => sub { $_joule2calorie->($_btu2joule->(@_)) }
   },
   # Ratio
   &PERCENT => {
