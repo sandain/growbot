@@ -335,7 +335,8 @@ $_registerHelpers = sub {
       }
       else {
         $c->render (
-          text => "Your role doesn't allow this.\n", format => 'txt', status => 403
+          text => "Your role doesn't allow this.\n", format => 'txt',
+          status => 403
         );
       }
     }
@@ -345,7 +346,9 @@ $_registerHelpers = sub {
       );
     }
     else {
-      $c->render (text => "Log in to see this.\n", format => 'txt', status => 401);
+      $c->render (
+        text => "Log in to see this.\n", format => 'txt', status => 401
+      );
     }
     return 0;
   });
@@ -447,12 +450,14 @@ $_registerHelpers = sub {
     my ($c, $device, $measurement, $type, $indent) = @_;
     # Sanity check arguments.
     return unless (grep { $_ eq $device } $dm->devices);
-    return unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
+    my $types = $dm->{config}{Devices}{$device}{Actions}{Measure}{Type};
+    return unless (defined $types->{$measurement});
     return unless ($type eq "svg");
     my $filepath = sprintf "%s/%s/%s-gauge.%s",
       $cfg->dataFolder, $device, $measurement, $type;
     return unless (-s $filepath);
-    open my $fh, '<:encoding(UTF-8)', $filepath or die "Can't load gauge data: $!";
+    open my $fh, '<:encoding(UTF-8)', $filepath
+      or die "Can't load gauge data: $!";
     my $data = join " " x $indent, <$fh>;
     close $fh;
     return $data;
@@ -465,12 +470,14 @@ $_registerHelpers = sub {
     my ($c, $device, $measurement, $type, $indent) = @_;
     # Sanity check arguments.
     return unless (grep { $_ eq $device } $dm->devices);
-    return unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
+    my $types = $dm->{config}{Devices}{$device}{Actions}{Measure}{Type};
+    return unless (defined $types->{$measurement});
     return unless ($type eq "svg");
     my $filepath = sprintf "%s/%s/%s-history.%s",
       $cfg->dataFolder, $device, $measurement, $type;
     return unless (-s $filepath);
-    open my $fh, '<:encoding(UTF-8)', $filepath or die "Can't load history data: $!";
+    open my $fh, '<:encoding(UTF-8)', $filepath
+      or die "Can't load history data: $!";
     my $data = join " " x $indent, <$fh>;
     close $fh;
     return $data;
@@ -483,7 +490,8 @@ $_registerHelpers = sub {
   $self->helper ('reading' => sub {
     my ($c, $device, $measurement) = @_;
     return unless (grep { $_ eq $device } $dm->devices);
-    return unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
+    my $types = $dm->{config}{Devices}{$device}{Actions}{Measure}{Type};
+    return unless (defined $types->{$measurement});
     my $reading = eval { $dm->currentReading ($device, $measurement) };
     if (my $error = $@) {
       $error = $error->message if (ref $error);
@@ -498,8 +506,9 @@ $_registerHelpers = sub {
   $self->helper ('readings' => sub {
     my ($c, $device, $measurement, $days) = @_;
     return [] unless (grep { $_ eq $device } $dm->devices);
-    return [] unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
-    my $display = $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement}{Unit} // '';
+    my $types = $dm->{config}{Devices}{$device}{Actions}{Measure}{Type};
+    return [] unless (defined $types->{$measurement});
+    my $display = $types->{$measurement}{Unit} // '';
     my $now = DateTime->now (time_zone => $cfg->timeZone);
     my $start = $now->clone->subtract (days => $days);
     my $since = $start->epoch;
