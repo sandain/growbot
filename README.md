@@ -1,9 +1,9 @@
 # growbot
-Environmental monitoring web app for gardens, greenhouses, and fish tanks. Using a
-Raspberry Pi with Bosch and Atlas Scientific I2C sensors and Atlas Scientific
-peristaltic dosing pumps, a garden, greenhouse, or fish tank can be monitored from
-any web-capable device, and the dosing pumps controlled from it. Control of PWM
-controlled fans is planned.
+Environmental monitoring web app for gardens, greenhouses, and fish tanks. Using
+a Raspberry Pi with Bosch and Atlas Scientific I2C sensors and Atlas Scientific
+peristaltic dosing pumps, a garden, greenhouse, or fish tank can be monitored
+from any web-capable device, and the dosing pumps controlled from it. Control of
+PWM controlled fans is planned.
 
 This project is in the early stages of development. The hardware drivers are
 mostly complete, and the web interface can show sensor data, dose from the
@@ -16,8 +16,8 @@ also dose, or email the administrator, when a reading passes a limit.
     - Atlas Scientific EZO devices: temperature (RTD), pH, electrical
       conductivity, oxidation-reduction potential, dissolved oxygen, peristaltic
       pumps, carbon dioxide, oxygen, humidity, pressure, flow, and color (RGB).
-    - CPU temperature, through [lm-sensors](https://github.com/lm-sensors/lm-sensors)
-      3.6.0 or later.
+    - CPU temperature, through
+      [lm-sensors](https://github.com/lm-sensors/lm-sensors) 3.6.0 or later.
     - USB cameras through
       [v4l-utils](https://linuxtv.org/wiki/index.php/V4l-utils).
 * Device manager
@@ -174,8 +174,12 @@ Passwords and the login cookie should travel over HTTPS. GrowBot can serve
 HTTPS itself, or sit behind a reverse proxy that does.
 
 To serve HTTPS itself, give `Listen` an `https` URL with the certificate and
-its key, such as
-`"Listen": "https://*:8443?cert=/etc/growbot/cert.pem&key=/etc/growbot/key.pem"`.
+its key:
+
+```json
+"Listen": "https://*:8443?cert=/etc/growbot/cert.pem&key=/etc/growbot/key.pem"
+```
+
 The account GrowBot runs as must be able to read both files, and GrowBot must
 be restarted after the certificate is renewed. This needs the Perl module
 [IO::Socket::SSL](https://metacpan.org/pod/IO::Socket::SSL) 2.009 or later.
@@ -256,29 +260,36 @@ of an SI unit also works, such as kPa or mV.
 
 | Device types | Measurement type | Default unit | Can be shown in |
 |---|---|---|---|
-| `EZO_RTD`, `EZO_CO2`, `EZO_HUM`, `BME280`, `BMP280`, `CPU` | `temperature` | °C | K, °F, °R |
+| `EZO_RTD`, `EZO_CO2`, `EZO_HUM` | `temperature` | °C | K, °F, °R |
+| `BME280`, `BMP280`, `CPU` | `temperature` | °C | K, °F, °R |
 | `EZO_PH` | `ph` | none | |
 | `EZO_EC` | `conductivity` | μS/cm | mS/cm, dS/m, S/m |
 | `EZO_EC` | `total_dissolved_solids` | ppm | ppt, % |
 | `EZO_EC` | `salinity` | PSU | |
 | `EZO_EC` | `specific_gravity` | none | |
 | `EZO_ORP` | `oxidation_reduction_potential` | mV | μV, V |
-| `EZO_DO` | `dissolved_oxygen` | mg/L | any mass per volume, such as g/L or mg/gal |
+| `EZO_DO` | `dissolved_oxygen` | mg/L | any mass per volume |
 | `EZO_DO` | `saturation` | % | ppt, ppm |
 | `EZO_CO2` | `carbon_dioxide` | ppm | ppt, % |
 | `EZO_O2` | `oxygen` | ppt | ppm, % |
 | `EZO_O2` | `percent` | % | ppt, ppm |
 | `EZO_HUM` | `dew_point` | °C | K, °F, °R |
-| `EZO_PRS` | `pressure` | psi | Pa, hPa, kPa, mbar, bar, atm, inHg, mmHg, inH₂O, cmH₂O |
-| `EZO_FLO` | `total_volume` | L | any volume, such as mL, gal, or m³ |
-| `EZO_FLO` | `flow_rate` | L/min | any volume per time, such as L/h, gal/min, or m³/h |
-| `EZO_PMP`, `EZO_PMPL` | `volume`, `total_volume`, `absolute_total_volume` | mL | any volume, such as L, fl oz, or gal |
+| `EZO_PRS` | `pressure` | psi | any pressure |
+| `EZO_FLO` | `total_volume` | L | any volume |
+| `EZO_FLO` | `flow_rate` | L/min | any volume per time |
+| `EZO_PMP`, `EZO_PMPL` | `volume`, `total_volume` | mL | any volume |
+| `EZO_PMP`, `EZO_PMPL` | `absolute_total_volume` | mL | any volume |
 | `EZO_RGB` | `red`, `green`, `blue` | none | |
 | `EZO_RGB` | `lux` | lx | fc |
 | `EZO_RGB` | `cie_x`, `cie_y`, `cie_luminance` | none | |
 | `EZO_RGB` | `color_match` | none | |
 | `EZO_HUM`, `BME280` | `humidity` | % | ppt, ppm |
-| `BME280`, `BMP280` | `pressure` | hPa | Pa, kPa, mbar, bar, atm, psi, inHg, mmHg, inH₂O, cmH₂O |
+| `BME280`, `BMP280` | `pressure` | hPa | any pressure |
+
+* Any pressure: Pa, hPa, kPa, mbar, bar, atm, psi, inHg, mmHg, inH₂O, or cmH₂O.
+* Any volume, such as mL, L, fl oz, gal, or m³.
+* Any mass per volume, such as g/L or mg/gal.
+* Any volume per time, such as L/h, gal/min, or m³/h.
 
 ## Dose limits
 A pump in `config.json` may have `Limits`, in mL, on what it can dispense:
