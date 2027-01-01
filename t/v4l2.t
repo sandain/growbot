@@ -47,7 +47,7 @@ local $ENV{FAKE_V4L2_IMAGE} = 'an image';
 local $ENV{FAKE_V4L2_MESSAGE} = '';
 local $ENV{FAKE_V4L2_STATUS} = 0;
 
-my @CAMERA = ('/dev/video0', 'MJPG', 1920, 1080);
+my @CAMERA = ('/dev/video0', 'MJPG', 1920, 1080, 45);
 
 # The arguments of each call to the fake v4l2-ctl since the log was cleared.
 sub calls {
@@ -66,6 +66,13 @@ sub read_file {
   return scalar <$fh>;
 }
 
+subtest 'opening a camera' => sub {
+  my $camera = Device::V4L2->new (@CAMERA);
+  isa_ok ($camera, 'Device::V4L2');
+  eval { Device::V4L2->new (@CAMERA[0 .. 3]) };
+  like ($@, qr/^Usage:/, 'too few arguments');
+};
+
 subtest 'capturing an image' => sub {
   my $camera = Device::V4L2->new (@CAMERA);
   my $file = "$bin/image.jpg";
@@ -74,10 +81,13 @@ subtest 'capturing an image' => sub {
   is (read_file ($file), 'an image', 'the image is saved');
   my @calls = calls;
   is (scalar @calls, 1, 'v4l2-ctl is run once');
-  is_deeply ([grep { !/^--stream-(?:to|count)=/ } @{$calls[0]}], [
+  my @args = @{$calls[0]};
+  like (pop @args, qr/^--stream-to=/, 'it writes to a file');
+  is_deeply (\@args, [
     '--device', '/dev/video0', '--stream-mmap',
-    '--set-fmt-video=width=1920,height=1080,pixelformat=MJPG'
-  ], 'with the camera and its format');
+    '--set-fmt-video=width=1920,height=1080,pixelformat=MJPG',
+    '--stream-skip=45', '--stream-count=1'
+  ], 'one frame is kept, after the number to drop');
 };
 
 subtest 'errors' => sub {

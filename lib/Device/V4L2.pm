@@ -18,7 +18,10 @@ Device::V4L2 - Driver for cameras supported by V4L2.
   my $pixel_format = 'MJPG';
   my $width = 1920;
   my $height = 1080;
-  my $camera = Device::V4L2->new ($device, $pixel_format, $width, $height);
+  my $skip_frames = 60;
+  my $camera = Device::V4L2->new (
+    $device, $pixel_format, $width, $height, $skip_frames
+  );
 
   # Capture an image from the camera.
   $camera->capture ('image.jpg');
@@ -36,7 +39,10 @@ Device::V4L2 is a driver for cameras supported by V4L2.
 
 =item C<new>
 
-Returns a new Device::V4L2 object.
+Returns a new Device::V4L2 object. Requires the camera's device, pixel format,
+width, and height, and the number of frames to drop before the one to keep. A
+camera's first frames are too bright or too dark, until its automatic exposure
+settles. How many that takes depends on the camera and the light.
 
 =item C<close>
 
@@ -44,7 +50,8 @@ Closes the device.
 
 =item C<capture>
 
-Capture an image from the camera. Dies if there is no image.
+Capture an image from the camera, after dropping its first frames, which may
+take a few seconds. Dies if there is no image.
 
 =back
 
@@ -111,9 +118,9 @@ my $_run;
 
 sub new {
   my $class = shift;
-  die "Usage: $class->new (device, pixel_format, width, height)"
-    unless (@_ == 4);
-  my ($device, $pixel_format, $width, $height) = @_;
+  die "Usage: $class->new (device, pixel_format, width, height, skip_frames)"
+    unless (@_ == 5);
+  my ($device, $pixel_format, $width, $height, $skip_frames) = @_;
   # Make sure we can find the v4l2-ctl program.
   my $v4l2_ctl_bin = `which v4l2-ctl || echo $DEFAULT_V4L2_CTL_BIN`;
   $v4l2_ctl_bin =~ s/[\r\n]+//g;
@@ -128,6 +135,7 @@ sub new {
     pixel_format => $pixel_format,
     width        => $width,
     height       => $height,
+    skip_frames  => $skip_frames,
     v4l2_ctl_bin => $v4l2_ctl_bin,
     convert_bin  => $convert_bin
   }, $class;
@@ -149,8 +157,9 @@ sub capture {
     '--device', $self->{device},
     '--stream-mmap',
     "--set-fmt-video=$fmt",
-    "--stream-to=$tmp",
-    '--stream-count=10'
+    "--stream-skip=$self->{skip_frames}",
+    '--stream-count=1',
+    "--stream-to=$tmp"
   );
   # A camera that sends nothing may not count as an error to v4l2-ctl.
   die "Error: No image from $self->{device}: $output" unless (-s "$tmp");
