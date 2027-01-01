@@ -45,7 +45,9 @@
   const OPTION_TEXT = {
     bus: 'I2C bus', address: 'Address', chip: 'Chip', device: 'Sensor',
     value: 'Value', type: 'Measurement type', unit: 'Unit', min: 'Minimum',
-    max: 'Maximum'
+    max: 'Maximum', camera: 'Camera device', format: 'Pixel format',
+    width: 'Width (pixels)', height: 'Height (pixels)',
+    skip: 'Frames to drop', controls: 'Controls'
   };
 
   // The settings of a measurement, in order, and their text.
