@@ -52,14 +52,16 @@ Closes the device.
 =item C<capture>
 
 Capture an image from the camera, after dropping its first frames, which may
-take a few seconds. Dies if there is no image.
+take a few seconds, and save it as a JPEG in the given file. The image is the
+camera's own, with the Huffman tables that many cameras leave out. Dies if
+there is no image.
 
 =back
 
 =head1 DEPENDENCIES
 
-Device::V4L2 requires Perl version 5.10 or later, File::Temp, IPC::Open3,
-v4l-utils, and ImageMagick.
+Device::V4L2 requires Perl version 5.10 or later, File::Temp, IPC::Open3, and
+v4l-utils.
 
 =head1 FEEDBACK
 
@@ -112,10 +114,35 @@ use File::Temp;
 use IPC::Open3;
 
 my $DEFAULT_V4L2_CTL_BIN = '/usr/bin/v4l2-ctl';
-my $DEFAULT_CONVERT_BIN = '/usr/bin/convert';
+
+# The Huffman tables in the JPEG standard (ITU-T T.81, Annex K.3), as a DHT
+# segment: the DC and AC tables for brightness, then those for color.  Each is
+# its number, how many codes there are of each length, and their values.
+my $HUFFMAN_TABLES = pack 'H*', join '', qw (
+  ffc401a2
+  00 00010501010101010100000000000000
+  000102030405060708090a0b
+  10 0002010303020403050504040000017d
+  01020300041105122131410613516107227114328191a1082342b1c11552d1f0
+  2433627282090a161718191a25262728292a3435363738393a43444546474849
+  4a535455565758595a636465666768696a737475767778797a83848586878889
+  8a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5
+  c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8
+  f9fa
+  01 00030101010101010101010000000000
+  000102030405060708090a0b
+  11 00020102040403040705040400010277
+  000102031104052131061241510761711322328108144291a1b1c109233352f0
+  156272d10a162434e125f11718191a262728292a35363738393a434445464748
+  494a535455565758595a636465666768696a737475767778797a828384858687
+  88898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3
+  c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae2e3e4e5e6e7e8e9eaf2f3f4f5f6f7f8
+  f9fa
+);
 
 # Private methods. Defined below.
 my $_run;
+my $_addHuffmanTables;
 
 sub new {
   my $class = shift;
@@ -128,10 +155,6 @@ sub new {
   my $v4l2_ctl_bin = `which v4l2-ctl || echo $DEFAULT_V4L2_CTL_BIN`;
   $v4l2_ctl_bin =~ s/[\r\n]+//g;
   die "Error: Unable to find v4l2-ctl" unless (-e $v4l2_ctl_bin);
-  # Make sure we can find the convert program.
-  my $convert_bin = `which convert || echo $DEFAULT_CONVERT_BIN`;
-  $convert_bin =~ s/[\r\n]+//g;
-  die "Error: Unable to find convert" unless (-e $convert_bin);
   # Bless ourselves with our class.
   my $self = bless {
     device       => $device,
@@ -139,8 +162,7 @@ sub new {
     width        => $width,
     height       => $height,
     skip_frames  => $skip_frames,
-    v4l2_ctl_bin => $v4l2_ctl_bin,
-    convert_bin  => $convert_bin
+    v4l2_ctl_bin => $v4l2_ctl_bin
   }, $class;
   return $self;
 }
@@ -152,7 +174,6 @@ sub close {
 sub capture {
   my $self = shift;
   my ($file_name) = @_;
-  my $convert_bin = $self->{convert_bin};
   my $tmp = File::Temp->new (TEMPLATE => 'v4l2XXXXXX');
   my $fmt = sprintf "width=%s,height=%s,pixelformat=%s",
     $self->{width}, $self->{height}, $self->{pixel_format};
@@ -166,7 +187,17 @@ sub capture {
   );
   # A camera that sends nothing may not count as an error to v4l2-ctl.
   die "Error: No image from $self->{device}: $output" unless (-s "$tmp");
-  `$convert_bin $tmp $file_name 2>/dev/null`;
+  open my $in, '<:raw', "$tmp" or die "Error: Unable to read $tmp: $!";
+  my $image = do { local $/; <$in> };
+  CORE::close ($in);
+  $image = $self->$_addHuffmanTables ($image);
+  # Written whole, then renamed, so that no image is ever half written.
+  open my $out, '>:raw', "$file_name.tmp"
+    or die "Error: Unable to write $file_name: $!";
+  print $out $image;
+  CORE::close ($out) or die "Error: Unable to write $file_name: $!";
+  rename "$file_name.tmp", $file_name
+    or die "Error: Unable to write $file_name: $!";
 }
 
 ## Private methods.
@@ -185,6 +216,27 @@ $_run = sub {
   die sprintf "Error: v4l2-ctl %s exited with status %d: %s",
     join (' ', @args), $? >> 8, $output if ($?);
   return $output;
+};
+
+# Return a JPEG with the standard Huffman tables added, if it has none.  Many
+# cameras leave them out of MJPG frames, and some programs can't read those.
+$_addHuffmanTables = sub {
+  my $self = shift;
+  my ($image) = @_;
+  # After the two bytes that start a JPEG come its segments, each a marker of
+  # two bytes, then its length, which doesn't count the marker.
+  my $position = 2;
+  while ($image =~ /\A\xff\xd8/ && $position + 4 <= length $image) {
+    my ($marker, $length) = unpack 'n n', substr $image, $position, 4;
+    return $image if ($marker == 0xffc4);
+    # The tables go before the start of the image's data.
+    if ($marker == 0xffda) {
+      substr $image, $position, 0, $HUFFMAN_TABLES;
+      return $image;
+    }
+    $position += 2 + $length;
+  }
+  die "Error: The image from $self->{device} is not a JPEG";
 };
 
 1;
