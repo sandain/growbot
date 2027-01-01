@@ -873,7 +873,314 @@ my $_partspermillion2percent;
 my $_partsperthousand2partspermillion;
 my $_partspermillion2partsperthousand;
 
-my %CONVERSION = (
+# The conversions between units. Filled in below.
+my %CONVERSION;
+
+# Characters that Unicode has more than one of, and the ones used here.
+my %LOOKALIKES = (
+  "\x{00B5}" => 'μ',
+  "\x{212A}" => 'K',
+  "\x{2103}" => '°C',
+  "\x{2109}" => '°F'
+);
+my $LOOKALIKE = join '', keys %LOOKALIKES;
+
+## Public methods.
+
+sub convert {
+  my ($value, $unita, $unitb) = @_;
+  $unita = $_normalizeUnit->($unita);
+  $unitb = $_normalizeUnit->($unitb);
+  return $value if ($unita eq $unitb);
+  return $CONVERSION{$unita}{$unitb} ($value)
+    if (defined $CONVERSION{$unita} && defined $CONVERSION{$unita}{$unitb});
+  # Prefixes of the same SI unit need no table entry.
+  my $result = eval { $_convertSI->($value, $unita, $unitb) };
+  return $result if (defined $result);
+  # Other prefixes go through the unit in the table (for example, dL through L).
+  my $ta = $_tableUnit->($unita);
+  my $tb = $_tableUnit->($unitb);
+  if (defined $ta && defined $tb && defined $CONVERSION{$ta}{$tb}) {
+    $value = $_convertSI->($value, $unita, $ta) if ($unita ne $ta);
+    $value = $CONVERSION{$ta}{$tb} ($value);
+    $value = $_convertSI->($value, $tb, $unitb) if ($unitb ne $tb);
+    return $value;
+  }
+  # A quotient converts part by part (for example, L/min to gal/h), if no part
+  # has an offset (as °C to °F does).
+  my ($topa, $bottoma) = $unita =~ m{^(.+)/([^/]+)$};
+  my ($topb, $bottomb) = $unitb =~ m{^(.+)/([^/]+)$};
+  if (defined $topa && defined $topb) {
+    my ($top, $topOffset) = eval { conversionFactors ($topa, $topb) };
+    my ($bottom, $bottomOffset) =
+      eval { conversionFactors ($bottoma, $bottomb) };
+    return $value * $top / $bottom if (
+      defined $top && defined $bottom && $topOffset == 0 && $bottomOffset == 0
+    );
+  }
+  die "Invalid starting unit $unita" unless ($_isUnit->($unita));
+  die "Invalid ending unit $unitb" unless ($_isUnit->($unitb));
+  die "Cannot convert $unita to $unitb";
+}
+
+sub convertSI {
+  my ($value, $unita, $unitb) = @_;
+  return $_convertSI->(
+    $value,
+    $_normalizeUnit->($unita),
+    $_normalizeUnit->($unitb)
+  );
+}
+
+sub conversionFactors {
+  my ($unita, $unitb) = @_;
+  my $offset = convert (0, $unita, $unitb);
+  return (convert (1, $unita, $unitb), 0) if ($offset == 0);
+  # The scale is measured over a large step, so that rounding in the offset
+  # doesn't spoil it: over a step of 1, °C to °F gives 1.7999999999999972.
+  my $step = 1e6;
+  return ((convert ($step, $unita, $unitb) - $offset) / $step, $offset);
+}
+
+## Private methods
+
+# Replace the lookalike characters in a unit with the ones used here.
+$_normalizeUnit = sub {
+  my ($unit) = @_;
+  $unit =~ s/([$LOOKALIKE])/$LOOKALIKES{$1}/g;
+  # A u in place of the μ prefix (for example, uL), in each part of a quotient.
+  my @parts = split m{/}, $unit, -1;
+  for my $part (@parts) {
+    next unless ($part =~ /^u(.+)/);
+    my $micro = "μ$1";
+    $part = $micro if (!$_isUnit->($part) && $_isUnit->($micro));
+  }
+  return join '/', @parts;
+};
+
+# Split an SI unit into its prefix, unit and power (for example, c, m and 3
+# from cm³).
+$_splitSI = sub {
+  my ($si) = @_;
+  my ($prefix, $unit, $exp) = $si =~ $SIUNIT or return;
+  # Tonnes only take the larger prefixes, so ft, pt and qt aren't tonnes.
+  return if ($unit eq TONNE && $SIPREFIX{$prefix} < 1);
+  # The power, as a number (for example, -3 from ⁻³).
+  $exp =~ tr/⁻⁰¹²³⁴⁵⁶⁷⁸⁹/-0123456789/;
+  $exp = 1 if ($exp eq '');
+  return ($prefix, $unit, $exp);
+};
+
+# Whether a unit is in the table, or is an SI unit.
+$_isUnit = sub {
+  my ($unit) = @_;
+  return 1 if (defined $CONVERSION{$unit});
+  if (my ($top, $bottom) = $unit =~ m{^(.+)/([^/]+)$}) {
+    return $_isUnit->($top) && $_isUnit->($bottom);
+  }
+  my (undef, $si) = $_splitSI->($unit);
+  return defined $si;
+};
+
+# Convert between prefixes of the same SI unit, given normalized units.
+$_convertSI = sub {
+  my ($value, $unita, $unitb) = @_;
+  my ($pa, $ua, $ea) = $_splitSI->($unita);
+  my ($pb, $ub, $eb) = $_splitSI->($unitb);
+  die "Invalid SI unit $unita" unless (defined $ua);
+  die "Invalid SI unit $unitb" unless (defined $ub);
+  # Only the prefixes can be converted here, not one unit or power into another.
+  die "Cannot convert $unita to $unitb" unless ($ua eq $ub && $ea == $eb);
+  # The ratio of the prefixes, raised to the power of the unit (for example,
+  # 100 ** 3 from m³ to cm³), applied to the value.
+  my $ratio = 10 ** (log10 ($SIPREFIX{$pa}) - log10 ($SIPREFIX{$pb}));
+  return $value * $ratio ** $ea;
+};
+
+# The unit in the table that a unit is, or is a prefix of (for example, L for
+# dL, or m³ for dm³).
+$_tableUnit = sub {
+  my ($unit) = @_;
+  return $unit if (defined $CONVERSION{$unit});
+  my ($prefix) = $_splitSI->($unit);
+  return unless (defined $prefix);
+  my $base = substr $unit, length $prefix;
+  return $base if (defined $CONVERSION{$base});
+  return;
+};
+
+# Time conversions.
+
+$_minute2second = sub { shift () * 60 };
+$_second2minute = sub { shift () / 60 };
+
+$_hour2second = sub { shift () * 3600 };
+$_second2hour = sub { shift () / 3600 };
+
+$_day2second = sub { shift () * 86400 };
+$_second2day = sub { shift () / 86400 };
+
+$_week2second = sub { shift () * 604800 };
+$_second2week = sub { shift () / 604800 };
+
+# A Julian year, 365.25 days.
+$_year2second = sub { shift () * 31557600 };
+$_second2year = sub { shift () / 31557600 };
+
+# Temperature conversions.
+
+$_rankine2kelvin = sub { shift () / 1.8 };
+$_kelvin2rankine = sub { shift () * 1.8 };
+
+$_celsius2kelvin = sub { shift () + 273.15 };
+$_kelvin2celsius = sub { shift () - 273.15 };
+
+$_fahrenheit2rankine = sub { shift () + 459.67 };
+$_rankine2fahrenheit = sub { shift () - 459.67 };
+
+$_celsius2fahrenheit = sub { shift () * 1.8 + 32 };
+$_fahrenheit2celsius = sub { (shift () - 32) / 1.8 };
+
+# Length conversions.
+
+$_inch2metre = sub { shift () * 0.0254 };
+$_metre2inch = sub { shift () / 0.0254 };
+
+$_inch2foot = sub { shift () / 12 };
+$_foot2inch = sub { shift () * 12 };
+
+$_inch2yard = sub { shift () / 36 };
+$_yard2inch = sub { shift () * 36 };
+
+$_inch2mile = sub { shift () / 63360 };
+$_mile2inch = sub { shift () * 63360 };
+
+# Area conversions.
+
+$_squaremetre2squareinch = sub { shift () / 0.0254 ** 2 };
+$_squareinch2squaremetre = sub { shift () * 0.0254 ** 2 };
+
+$_hectare2squaremetre = sub { shift () * 10000 };
+$_squaremetre2hectare = sub { shift () / 10000 };
+
+$_squaremile2squareinch = sub { shift () * 4014489600 };
+$_squareinch2squaremile = sub { shift () / 4014489600 };
+
+# 43560 ft².
+$_acre2squareinch = sub { shift () * 6272640 };
+$_squareinch2acre = sub { shift () / 6272640 };
+
+$_squareyard2squareinch = sub { shift () * 1296 };
+$_squareinch2squareyard = sub { shift () / 1296 };
+
+$_squarefoot2squareinch = sub { shift () * 144 };
+$_squareinch2squarefoot = sub { shift () / 144 };
+
+# Volume conversions.
+
+$_cubicmetre2cubicinch = sub { shift () / 0.0254 ** 3 };
+$_cubicinch2cubicmetre = sub { shift () * 0.0254 ** 3 };
+
+$_cubicyard2cubicinch = sub { shift () * 46656 };
+$_cubicinch2cubicyard = sub { shift () / 46656 };
+
+$_cubicfoot2cubicinch = sub { shift () * 1728 };
+$_cubicinch2cubicfoot = sub { shift () / 1728 };
+
+$_gallon2cubicinch = sub { shift () * 231 };
+$_cubicinch2gallon = sub { shift () / 231 };
+
+$_quart2cubicinch = sub { shift () * 57.75 };
+$_cubicinch2quart = sub { shift () / 57.75 };
+
+$_pint2cubicinch = sub { shift () * 28.875 };
+$_cubicinch2pint = sub { shift () / 28.875 };
+
+$_cup2cubicinch = sub { shift () * 14.4375 };
+$_cubicinch2cup = sub { shift () / 14.4375 };
+
+$_fluidounce2cubicinch = sub { shift () * 1.8046875 };
+$_cubicinch2fluidounce = sub { shift () / 1.8046875 };
+
+$_tablespoon2cubicinch = sub { shift () * 0.90234375 };
+$_cubicinch2tablespoon = sub { shift () / 0.90234375 };
+
+$_teaspoon2cubicinch = sub { shift () * 0.30078125 };
+$_cubicinch2teaspoon = sub { shift () / 0.30078125 };
+
+# Mass (weight) conversions.
+
+$_ounce2gram = sub { shift () * 28.349523125 };
+$_gram2ounce = sub { shift () / 28.349523125 };
+
+$_pound2ounce = sub { shift () * 16 };
+$_ounce2pound = sub { shift () / 16 };
+
+$_ton2ounce = sub { shift () * 32000 };
+$_ounce2ton = sub { shift () / 32000 };
+
+# Illuminance conversions.
+
+# A lumen per square foot, and a square foot is 0.09290304 m².
+$_footcandle2lux = sub { shift () / 0.09290304 };
+$_lux2footcandle = sub { shift () * 0.09290304 };
+
+# Pressure conversions.
+
+$_bar2pascal = sub { shift () * 100000 };
+$_pascal2bar = sub { shift () / 100000 };
+
+$_atmosphere2pascal = sub { shift () * 101325 };
+$_pascal2atmosphere = sub { shift () / 101325 };
+
+# A pound-force per square inch: 0.45359237 kg × 9.80665 m/s² / (0.0254 m)².
+$_psi2pascal = sub { shift () * 6894.757293168361 };
+$_pascal2psi = sub { shift () / 6894.757293168361 };
+
+# Conventional mercury (13595.1 kg/m³) and water (1000 kg/m³) columns.
+$_inchmercury2pascal = sub { shift () * 3386.388640341 };
+$_pascal2inchmercury = sub { shift () / 3386.388640341 };
+
+$_millimetremercury2pascal = sub { shift () * 133.322387415 };
+$_pascal2millimetremercury = sub { shift () / 133.322387415 };
+
+$_inchwater2pascal = sub { shift () * 249.08891 };
+$_pascal2inchwater = sub { shift () / 249.08891 };
+
+$_centimetrewater2pascal = sub { shift () * 98.0665 };
+$_pascal2centimetrewater = sub { shift () / 98.0665 };
+
+# Power conversions.
+
+# 550 ft·lbf/s.
+$_horsepower2watt = sub { shift () * 745.69987158227022 };
+$_watt2horsepower = sub { shift () / 745.69987158227022 };
+
+$_btuperhour2watt = sub { shift () * 1055.05585262 / 3600 };
+$_watt2btuperhour = sub { shift () * 3600 / 1055.05585262 };
+
+# Energy conversions.
+
+$_watthour2joule = sub { shift () * 3600 };
+$_joule2watthour = sub { shift () / 3600 };
+
+$_calorie2joule = sub { shift () * 4.184 };
+$_joule2calorie = sub { shift () / 4.184 };
+
+$_btu2joule = sub { shift () * 1055.05585262 };
+$_joule2btu = sub { shift () / 1055.05585262 };
+
+# Ratio conversions.
+
+$_percent2partspermillion = sub { shift () * 10000 };
+$_partspermillion2percent = sub { shift () / 10000 };
+
+$_partsperthousand2partspermillion = sub { shift () * 1000 };
+$_partspermillion2partsperthousand = sub { shift () / 1000 };
+
+## Conversion table.
+
+%CONVERSION = (
   # Time
   &SECOND => {
     &MINUTE      => sub { $_second2minute->(@_) },
@@ -1344,307 +1651,5 @@ my %CONVERSION = (
     &PARTSPERTHOUSAND => sub { $_partspermillion2partsperthousand->(@_) }
   }
 );
-
-# Characters that Unicode has more than one of, and the ones used here.
-my %LOOKALIKES = (
-  "\x{00B5}" => 'μ',
-  "\x{212A}" => 'K',
-  "\x{2103}" => '°C',
-  "\x{2109}" => '°F'
-);
-my $LOOKALIKE = join '', keys %LOOKALIKES;
-
-## Public methods.
-
-sub convert {
-  my ($value, $unita, $unitb) = @_;
-  $unita = $_normalizeUnit->($unita);
-  $unitb = $_normalizeUnit->($unitb);
-  return $value if ($unita eq $unitb);
-  return $CONVERSION{$unita}{$unitb} ($value)
-    if (defined $CONVERSION{$unita} && defined $CONVERSION{$unita}{$unitb});
-  # Prefixes of the same SI unit need no table entry.
-  my $result = eval { $_convertSI->($value, $unita, $unitb) };
-  return $result if (defined $result);
-  # Other prefixes go through the unit in the table (for example, dL through L).
-  my $ta = $_tableUnit->($unita);
-  my $tb = $_tableUnit->($unitb);
-  if (defined $ta && defined $tb && defined $CONVERSION{$ta}{$tb}) {
-    $value = $_convertSI->($value, $unita, $ta) if ($unita ne $ta);
-    $value = $CONVERSION{$ta}{$tb} ($value);
-    $value = $_convertSI->($value, $tb, $unitb) if ($unitb ne $tb);
-    return $value;
-  }
-  # A quotient converts part by part (for example, L/min to gal/h), if no part
-  # has an offset (as °C to °F does).
-  my ($topa, $bottoma) = $unita =~ m{^(.+)/([^/]+)$};
-  my ($topb, $bottomb) = $unitb =~ m{^(.+)/([^/]+)$};
-  if (defined $topa && defined $topb) {
-    my ($top, $topOffset) = eval { conversionFactors ($topa, $topb) };
-    my ($bottom, $bottomOffset) =
-      eval { conversionFactors ($bottoma, $bottomb) };
-    return $value * $top / $bottom if (
-      defined $top && defined $bottom && $topOffset == 0 && $bottomOffset == 0
-    );
-  }
-  die "Invalid starting unit $unita" unless ($_isUnit->($unita));
-  die "Invalid ending unit $unitb" unless ($_isUnit->($unitb));
-  die "Cannot convert $unita to $unitb";
-}
-
-sub convertSI {
-  my ($value, $unita, $unitb) = @_;
-  return $_convertSI->(
-    $value,
-    $_normalizeUnit->($unita),
-    $_normalizeUnit->($unitb)
-  );
-}
-
-sub conversionFactors {
-  my ($unita, $unitb) = @_;
-  my $offset = convert (0, $unita, $unitb);
-  return (convert (1, $unita, $unitb), 0) if ($offset == 0);
-  # The scale is measured over a large step, so that rounding in the offset
-  # doesn't spoil it: over a step of 1, °C to °F gives 1.7999999999999972.
-  my $step = 1e6;
-  return ((convert ($step, $unita, $unitb) - $offset) / $step, $offset);
-}
-
-## Private methods
-
-# Replace the lookalike characters in a unit with the ones used here.
-$_normalizeUnit = sub {
-  my ($unit) = @_;
-  $unit =~ s/([$LOOKALIKE])/$LOOKALIKES{$1}/g;
-  # A u in place of the μ prefix (for example, uL), in each part of a quotient.
-  my @parts = split m{/}, $unit, -1;
-  for my $part (@parts) {
-    next unless ($part =~ /^u(.+)/);
-    my $micro = "μ$1";
-    $part = $micro if (!$_isUnit->($part) && $_isUnit->($micro));
-  }
-  return join '/', @parts;
-};
-
-# Split an SI unit into its prefix, unit and power (for example, c, m and 3
-# from cm³).
-$_splitSI = sub {
-  my ($si) = @_;
-  my ($prefix, $unit, $exp) = $si =~ $SIUNIT or return;
-  # Tonnes only take the larger prefixes, so ft, pt and qt aren't tonnes.
-  return if ($unit eq TONNE && $SIPREFIX{$prefix} < 1);
-  # The power, as a number (for example, -3 from ⁻³).
-  $exp =~ tr/⁻⁰¹²³⁴⁵⁶⁷⁸⁹/-0123456789/;
-  $exp = 1 if ($exp eq '');
-  return ($prefix, $unit, $exp);
-};
-
-# Whether a unit is in the table, or is an SI unit.
-$_isUnit = sub {
-  my ($unit) = @_;
-  return 1 if (defined $CONVERSION{$unit});
-  if (my ($top, $bottom) = $unit =~ m{^(.+)/([^/]+)$}) {
-    return $_isUnit->($top) && $_isUnit->($bottom);
-  }
-  my (undef, $si) = $_splitSI->($unit);
-  return defined $si;
-};
-
-# Convert between prefixes of the same SI unit, given normalized units.
-$_convertSI = sub {
-  my ($value, $unita, $unitb) = @_;
-  my ($pa, $ua, $ea) = $_splitSI->($unita);
-  my ($pb, $ub, $eb) = $_splitSI->($unitb);
-  die "Invalid SI unit $unita" unless (defined $ua);
-  die "Invalid SI unit $unitb" unless (defined $ub);
-  # Only the prefixes can be converted here, not one unit or power into another.
-  die "Cannot convert $unita to $unitb" unless ($ua eq $ub && $ea == $eb);
-  # The ratio of the prefixes, raised to the power of the unit (for example,
-  # 100 ** 3 from m³ to cm³), applied to the value.
-  my $ratio = 10 ** (log10 ($SIPREFIX{$pa}) - log10 ($SIPREFIX{$pb}));
-  return $value * $ratio ** $ea;
-};
-
-# The unit in the table that a unit is, or is a prefix of (for example, L for
-# dL, or m³ for dm³).
-$_tableUnit = sub {
-  my ($unit) = @_;
-  return $unit if (defined $CONVERSION{$unit});
-  my ($prefix) = $_splitSI->($unit);
-  return unless (defined $prefix);
-  my $base = substr $unit, length $prefix;
-  return $base if (defined $CONVERSION{$base});
-  return;
-};
-
-# Time conversions.
-
-$_minute2second = sub { shift () * 60 };
-$_second2minute = sub { shift () / 60 };
-
-$_hour2second = sub { shift () * 3600 };
-$_second2hour = sub { shift () / 3600 };
-
-$_day2second = sub { shift () * 86400 };
-$_second2day = sub { shift () / 86400 };
-
-$_week2second = sub { shift () * 604800 };
-$_second2week = sub { shift () / 604800 };
-
-# A Julian year, 365.25 days.
-$_year2second = sub { shift () * 31557600 };
-$_second2year = sub { shift () / 31557600 };
-
-# Temperature conversions.
-
-$_rankine2kelvin = sub { shift () / 1.8 };
-$_kelvin2rankine = sub { shift () * 1.8 };
-
-$_celsius2kelvin = sub { shift () + 273.15 };
-$_kelvin2celsius = sub { shift () - 273.15 };
-
-$_fahrenheit2rankine = sub { shift () + 459.67 };
-$_rankine2fahrenheit = sub { shift () - 459.67 };
-
-$_celsius2fahrenheit = sub { shift () * 1.8 + 32 };
-$_fahrenheit2celsius = sub { (shift () - 32) / 1.8 };
-
-# Length conversions.
-
-$_inch2metre = sub { shift () * 0.0254 };
-$_metre2inch = sub { shift () / 0.0254 };
-
-$_inch2foot = sub { shift () / 12 };
-$_foot2inch = sub { shift () * 12 };
-
-$_inch2yard = sub { shift () / 36 };
-$_yard2inch = sub { shift () * 36 };
-
-$_inch2mile = sub { shift () / 63360 };
-$_mile2inch = sub { shift () * 63360 };
-
-# Area conversions.
-
-$_squaremetre2squareinch = sub { shift () / 0.0254 ** 2 };
-$_squareinch2squaremetre = sub { shift () * 0.0254 ** 2 };
-
-$_hectare2squaremetre = sub { shift () * 10000 };
-$_squaremetre2hectare = sub { shift () / 10000 };
-
-$_squaremile2squareinch = sub { shift () * 4014489600 };
-$_squareinch2squaremile = sub { shift () / 4014489600 };
-
-# 43560 ft².
-$_acre2squareinch = sub { shift () * 6272640 };
-$_squareinch2acre = sub { shift () / 6272640 };
-
-$_squareyard2squareinch = sub { shift () * 1296 };
-$_squareinch2squareyard = sub { shift () / 1296 };
-
-$_squarefoot2squareinch = sub { shift () * 144 };
-$_squareinch2squarefoot = sub { shift () / 144 };
-
-# Volume conversions.
-
-$_cubicmetre2cubicinch = sub { shift () / 0.0254 ** 3 };
-$_cubicinch2cubicmetre = sub { shift () * 0.0254 ** 3 };
-
-$_cubicyard2cubicinch = sub { shift () * 46656 };
-$_cubicinch2cubicyard = sub { shift () / 46656 };
-
-$_cubicfoot2cubicinch = sub { shift () * 1728 };
-$_cubicinch2cubicfoot = sub { shift () / 1728 };
-
-$_gallon2cubicinch = sub { shift () * 231 };
-$_cubicinch2gallon = sub { shift () / 231 };
-
-$_quart2cubicinch = sub { shift () * 57.75 };
-$_cubicinch2quart = sub { shift () / 57.75 };
-
-$_pint2cubicinch = sub { shift () * 28.875 };
-$_cubicinch2pint = sub { shift () / 28.875 };
-
-$_cup2cubicinch = sub { shift () * 14.4375 };
-$_cubicinch2cup = sub { shift () / 14.4375 };
-
-$_fluidounce2cubicinch = sub { shift () * 1.8046875 };
-$_cubicinch2fluidounce = sub { shift () / 1.8046875 };
-
-$_tablespoon2cubicinch = sub { shift () * 0.90234375 };
-$_cubicinch2tablespoon = sub { shift () / 0.90234375 };
-
-$_teaspoon2cubicinch = sub { shift () * 0.30078125 };
-$_cubicinch2teaspoon = sub { shift () / 0.30078125 };
-
-# Mass (weight) conversions.
-
-$_ounce2gram = sub { shift () * 28.349523125 };
-$_gram2ounce = sub { shift () / 28.349523125 };
-
-$_pound2ounce = sub { shift () * 16 };
-$_ounce2pound = sub { shift () / 16 };
-
-$_ton2ounce = sub { shift () * 32000 };
-$_ounce2ton = sub { shift () / 32000 };
-
-# Illuminance conversions.
-
-# A lumen per square foot, and a square foot is 0.09290304 m².
-$_footcandle2lux = sub { shift () / 0.09290304 };
-$_lux2footcandle = sub { shift () * 0.09290304 };
-
-# Pressure conversions.
-
-$_bar2pascal = sub { shift () * 100000 };
-$_pascal2bar = sub { shift () / 100000 };
-
-$_atmosphere2pascal = sub { shift () * 101325 };
-$_pascal2atmosphere = sub { shift () / 101325 };
-
-# A pound-force per square inch: 0.45359237 kg × 9.80665 m/s² / (0.0254 m)².
-$_psi2pascal = sub { shift () * 6894.757293168361 };
-$_pascal2psi = sub { shift () / 6894.757293168361 };
-
-# Conventional mercury (13595.1 kg/m³) and water (1000 kg/m³) columns.
-$_inchmercury2pascal = sub { shift () * 3386.388640341 };
-$_pascal2inchmercury = sub { shift () / 3386.388640341 };
-
-$_millimetremercury2pascal = sub { shift () * 133.322387415 };
-$_pascal2millimetremercury = sub { shift () / 133.322387415 };
-
-$_inchwater2pascal = sub { shift () * 249.08891 };
-$_pascal2inchwater = sub { shift () / 249.08891 };
-
-$_centimetrewater2pascal = sub { shift () * 98.0665 };
-$_pascal2centimetrewater = sub { shift () / 98.0665 };
-
-# Power conversions.
-
-# 550 ft·lbf/s.
-$_horsepower2watt = sub { shift () * 745.69987158227022 };
-$_watt2horsepower = sub { shift () / 745.69987158227022 };
-
-$_btuperhour2watt = sub { shift () * 1055.05585262 / 3600 };
-$_watt2btuperhour = sub { shift () * 3600 / 1055.05585262 };
-
-# Energy conversions.
-
-$_watthour2joule = sub { shift () * 3600 };
-$_joule2watthour = sub { shift () / 3600 };
-
-$_calorie2joule = sub { shift () * 4.184 };
-$_joule2calorie = sub { shift () / 4.184 };
-
-$_btu2joule = sub { shift () * 1055.05585262 };
-$_joule2btu = sub { shift () / 1055.05585262 };
-
-# Ratio conversions.
-
-$_percent2partspermillion = sub { shift () * 10000 };
-$_partspermillion2percent = sub { shift () / 10000 };
-
-$_partsperthousand2partspermillion = sub { shift () * 1000 };
-$_partspermillion2partsperthousand = sub { shift () / 1000 };
 
 1;
