@@ -234,7 +234,7 @@ subtest 'dosing' => sub {
     calibration => 0, dosed => 0
   });
   request ($operator, $token, 'Pump', 'pause')->status_is (409)
-    ->json_is ('/error' => 'The pump has no dose to pause');
+    ->json_is ('/error' => 'pH down has no dose to pause');
 
   request ($operator, $token, 'Pump', 'dispense', mode => 'volume',
     volume => 4)->status_is (200)->json_has ('/result');
@@ -248,13 +248,13 @@ subtest 'dosing' => sub {
 
   request ($operator, $token, 'Pump', 'dispense', mode => 'volume',
     volume => 6)->status_is (400)->json_is ('/error' =>
-    "The pump can't dispense 6 mL: its limit is 5 mL a dose");
+    "pH down can't dispense 6 mL: its limit is 5 mL a dose");
   request ($operator, $token, 'Pump', 'dispense', mode => 'rate',
     rate => 1, minutes => 10)->status_is (400)->json_is ('/error' =>
-    "The pump can't dispense 10 mL: its limit is 5 mL a dose");
+    "pH down can't dispense 10 mL: its limit is 5 mL a dose");
   request ($operator, $token, 'Pump', 'dispense', mode => 'volume',
     volume => 'lots')->status_is (400)->json_is ('/error' =>
-    "The pump can't dispense 'lots': not a number");
+    "pH down can't dispense 'lots': not a number");
   request ($operator, $token, 'Pump', 'dispense', mode => 'volume',
     volume => 1)->status_is (502)->json_is ('/error' => 'Syntax error',
     'a pump that fails');
@@ -262,7 +262,7 @@ subtest 'dosing' => sub {
     volume => 5)->status_is (200);
   request ($operator, $token, 'Pump', 'dispense', mode => 'volume',
     volume => 5)->status_is (400)->json_is ('/error' =>
-    "The pump can't dispense 5 mL: it has dispensed 17 mL in the last " .
+    "pH down can't dispense 5 mL: it has dispensed 17 mL in the last " .
     '24 hours, and its limit is 20 mL');
 
   request ($operator, $token, 'Pump', 'dispense', mode => 'volume')
@@ -293,25 +293,25 @@ subtest 'dosing' => sub {
   is_deeply (control_log (), [
     "jason\tdose\tPump: refused: the page had expired",
     "jason\tdose\tPump: refused: the page had expired",
-    "jason\tdose\tPump pause: The pump has no dose to pause",
+    "jason\tdose\tPump pause: pH down has no dose to pause",
     "jason\tdose\tPump Dispense 4: dispensing",
     "jason\tdose\tPump Dispense 2 10: dispensing",
     "jason\tdose\tPump DispenseConstant 0.5 10: dispensing",
-    "jason\tdose\tPump Dispense 6: The pump can't dispense 6 mL: its " .
+    "jason\tdose\tPump Dispense 6: pH down can't dispense 6 mL: its " .
       'limit is 5 mL a dose',
-    "jason\tdose\tPump DispenseConstant 1 10: The pump can't dispense " .
+    "jason\tdose\tPump DispenseConstant 1 10: pH down can't dispense " .
       '10 mL: its limit is 5 mL a dose',
-    "jason\tdose\tPump Dispense lots: The pump can't dispense 'lots': " .
+    "jason\tdose\tPump Dispense lots: pH down can't dispense 'lots': " .
       'not a number',
     "jason\tdose\tPump Dispense 1: Syntax error",
     "jason\tdose\tPump Dispense 5: dispensing",
-    "jason\tdose\tPump Dispense 5: The pump can't dispense 5 mL: it has " .
+    "jason\tdose\tPump Dispense 5: pH down can't dispense 5 mL: it has " .
       'dispensed 17 mL in the last 24 hours, and its limit is 20 mL',
     "jason\tdose\tFree Dispense 500: dispensing",
     "jason\tdose\tPump: paused",
     "jason\tdose\tPump: carried on",
     "jason\tdose\tPump: stopped",
-    "jason\tdose\tPump pause: The pump has no dose to pause"
+    "jason\tdose\tPump pause: pH down has no dose to pause"
   ], 'the control log');
 };
 
@@ -320,11 +320,11 @@ subtest 'checking a dose' => sub {
     'a dose that reaches the day limit');
   ok (!eval { $manager->checkDose ('Pump', 'Dispense', 4) },
     'a dose past the day limit');
-  is ($@, "The pump can't dispense 4 mL: it has dispensed 17 mL in the " .
+  is ($@, "pH down can't dispense 4 mL: it has dispensed 17 mL in the " .
     "last 24 hours, and its limit is 20 mL\n", 'is refused as a dose would be');
   ok (!eval { $manager->checkDose ('Pump', 'Dispense', 6) },
     'a dose past the dose limit');
-  is ($@, "The pump can't dispense 6 mL: its limit is 5 mL a dose\n",
+  is ($@, "pH down can't dispense 6 mL: its limit is 5 mL a dose\n",
     'is refused');
   is ($manager->dosed ('Pump'), 17, 'nothing is dosed or recorded');
   ok (eval { $manager->checkDose ('Free', 'Dispense', 500); 1 },

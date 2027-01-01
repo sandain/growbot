@@ -1377,7 +1377,7 @@ sub backupCalibration {
   my $self = shift;
   my ($device, $user, $change) = @_;
   return Mojo::Promise->new->reject (
-    "The device can't export its calibration"
+    $self->name ($device) . " can't export its calibration"
   ) unless ($self->canBackupCalibration ($device));
   return $self->command ($device, 'CalibrationExport')->then (sub {
     my @calibration = @_;
@@ -1441,7 +1441,7 @@ sub restoreCalibration {
   my $self = shift;
   my ($device, $name) = @_;
   return Mojo::Promise->new->reject (
-    "The device can't import a calibration"
+    $self->name ($device) . " can't import a calibration"
   ) unless ($self->canBackupCalibration ($device));
   my $backup = eval { $self->$_readBackup ($device, $name) };
   return Mojo::Promise->new->reject ($@ =~ s/\n\z//r) unless (defined $backup);
@@ -1571,8 +1571,9 @@ $_deviceCalibrate = sub {
     return lc $args[0] eq lc $point->{Arg};
   };
   my $status = $calibrate->{Status} // 1;
-  die "The device has no calibration status\n" unless ($status || @args);
-  die "The device has no calibration point " . join (' ', @args) . "\n"
+  my $name = $self->name ($device);
+  die "$name has no calibration status\n" unless ($status || @args);
+  die "$name has no calibration point " . join (' ', @args) . "\n"
     unless (($status && (!@args || (@args == 1 && lc $args[0] eq 'clear'))) ||
       grep { $isPoint->($_) } @{$calibrate->{Points}});
   return $driver->calibration (@args);
@@ -2331,7 +2332,8 @@ $_request = sub {
   my $promise = Mojo::Promise->new;
   return $promise->reject ("There is no device $device")
     unless (exists $self->{config}{Devices}{$device});
-  return $promise->reject ('The device is not running')
+  my $name = $self->name ($device);
+  return $promise->reject ("$name is not running")
     unless ($self->{ready}{$device});
   # Last, so that nothing it records is left unsent.
   if (defined $before) {
@@ -2342,11 +2344,12 @@ $_request = sub {
   my $id = $self->{lastId};
   my $timer = Mojo::IOLoop->timer ($timeout => sub {
     delete $self->{pending}{$id};
-    $promise->reject ("The device did not answer $what within " .
+    $promise->reject ("$name did not answer $what within " .
       "$timeout seconds; it may still run");
   });
   $self->{pending}{$id} = {
-    device => $device, command => $what, promise => $promise, timer => $timer
+    device => $device, name => $name, command => $what, promise => $promise,
+    timer => $timer
   };
   $self->{streams}{$device}->write (encodeMessage ({ %{$message}, id => $id }));
   return $promise;
@@ -2365,22 +2368,23 @@ $_doseVolume = sub {
     ($command eq 'DispenseConstant' && @args == 2)
   );
   my $limits = $self->{config}{Devices}{$device}{Limits} // {};
+  my $name = $self->name ($device);
   # A dose without an end has no volume, so it can't be checked against a
   # limit, nor recorded.
   if (grep { defined $_ && /\A-?\*\z/ } @args) {
-    die "The pump can't dispense without an end, as its limits can't " .
+    die "$name can't dispense without an end, as its limits can't " .
       "be checked\n" if (%{$limits});
     return;
   }
-  die "The pump can't dispense '" . join (' ', map { $_ // '' } @args) .
+  die "$name can't dispense '" . join (' ', map { $_ // '' } @args) .
     "': not a number\n"
     if (grep { !defined $_ || ref $_ || !looks_like_number ($_) } @args);
   # A rate is in mL a minute.
   my $volume = abs (
     $command eq 'DispenseConstant' ? $args[0] * $args[1] : $args[0]
   );
-  die sprintf "The pump can't dispense %g mL: its limit is %g mL a dose\n",
-    $volume, $limits->{Dose}
+  die sprintf "%s can't dispense %g mL: its limit is %g mL a dose\n",
+    $name, $volume, $limits->{Dose}
     if (defined $limits->{Dose} && $volume > $limits->{Dose});
   return $volume;
 };
@@ -2394,8 +2398,9 @@ $_checkDayLimit = sub {
   my $day = ($self->{config}{Devices}{$device}{Limits} // {})->{Day};
   # Within a millionth of a mL, so that adding up fractions can't refuse the
   # dose that reaches the limit exactly.
-  die sprintf "The pump can't dispense %g mL: it has dispensed %g mL in the " .
-    "last 24 hours, and its limit is %g mL\n", $volume, $dosed, $day
+  die sprintf "%s can't dispense %g mL: it has dispensed %g mL in the last " .
+    "24 hours, and its limit is %g mL\n",
+    $self->name ($device), $volume, $dosed, $day
     if (defined $day && $dosed + $volume > $day + 1e-6);
 };
 
@@ -2492,8 +2497,8 @@ $_deviceStopped = sub {
     next unless ($self->{pending}{$id}{device} eq $device);
     my $pending = delete $self->{pending}{$id};
     Mojo::IOLoop->remove ($pending->{timer});
-    $pending->{promise}->reject ('The device stopped before it answered ' .
-      "$pending->{command}; it may have run");
+    $pending->{promise}->reject ("$pending->{name} stopped before it " .
+      "answered $pending->{command}; it may have run");
   }
 };
 
@@ -2628,7 +2633,7 @@ $_spawnDeviceProcess = sub {
         }
         my $command = $message->{command} // '';
         my $result = eval {
-          die "The device has no action '$command'\n"
+          die $self->name ($device) . " has no action '$command'\n"
             unless (exists $config->{Actions}{$command});
           my $args = $message->{args} // [];
           die "The arguments of $command are not a list\n"
@@ -2785,12 +2790,13 @@ $_calibrationFolder = sub {
 $_readBackup = sub {
   my $self = shift;
   my ($device, $name) = @_;
-  die "There is no backup $name\n" unless (
+  my $of = 'of ' . $self->name ($device);
+  die "There is no backup $name $of\n" unless (
     defined $name && $name =~ /\A\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d(?:-\d+)?\z/
   );
   my $file = $self->$_calibrationFolder ($device) . "/$name.json";
   open my $fh, '<:raw', $file
-    or die "There is no backup $name\n";
+    or die "There is no backup $name $of\n";
   my $json = do { local $/; <$fh> };
   $fh->close;
   my $backup = eval { decode_json ($json) };
@@ -2801,7 +2807,7 @@ $_readBackup = sub {
   $ok &&= !grep {
     !defined $backup->{$_} || ref $backup->{$_}
   } qw (Time User Change);
-  die "Backup $name is not a calibration\n" unless ($ok);
+  die "Backup $name $of is not a calibration\n" unless ($ok);
   return $backup;
 };
 

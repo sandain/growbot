@@ -153,7 +153,8 @@ sub start {
   my $user = $self->acting_user;
   my $session = $self->$_session ($device);
   return $self->json_error (409,
-    "The device is being calibrated by $session->{user}"
+    $self->app->device_manager->name ($device) .
+      " is being calibrated by $session->{user}"
   ) if (defined $session && $session->{user} ne $user);
   $self->render_later;
   $self->$_extend ($device)->then (sub {
@@ -187,7 +188,8 @@ sub step {
   else {
     my ($found) = grep { $_->{Arg} eq $point } @{$calibrate->{Points}};
     return $self->json_error (400,
-      "The device has no calibration point '$point'"
+      $self->app->device_manager->name ($device) .
+        " has no calibration point '$point'"
     ) unless (defined $found);
     @args = ($point);
     # The driver checks the value itself.
@@ -231,12 +233,13 @@ sub restore {
   my $device = $self->stash ('name');
   return unless ($self->check_form_token ('calibrate', $device));
   my $dm = $self->app->device_manager;
+  my $name = $dm->name ($device);
   return $self->json_error (400,
-    "The device can't export its calibration, so it can't be restored"
+    "$name can't export its calibration, so it can't be restored"
   ) unless ($dm->canBackupCalibration ($device));
   return unless ($self->$_hasSession ($device));
   my $backup = $self->param ('backup') // '';
-  return $self->json_error (404, "There is no backup $backup")
+  return $self->json_error (404, "There is no backup $backup of $name")
     unless (grep { $_->{name} eq $backup } $dm->calibrationBackups ($device));
   my $user = $self->acting_user;
   my ($logged, @result);
@@ -334,9 +337,10 @@ $_hasSession = sub {
   my ($device) = @_;
   my $session = $self->$_session ($device);
   return 1 if (defined $session && $session->{user} eq $self->acting_user);
+  my $name = $self->app->device_manager->name ($device);
   $self->json_error (409, defined $session
-    ? "The device is being calibrated by $session->{user}"
-    : 'Start the calibration first');
+    ? "$name is being calibrated by $session->{user}"
+    : "Start calibrating $name first");
   return 0;
 };
 

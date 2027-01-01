@@ -230,7 +230,8 @@ subtest 'a calibration' => sub {
   my $otherToken = token ($other, 'pH');
 
   request ($operator, $token, 'pH', 'step', point => 'mid', value => 7)
-    ->status_is (409)->json_is ('/error' => 'Start the calibration first');
+    ->status_is (409)
+    ->json_is ('/error' => 'Start calibrating Reservoir pH first');
   $operator->post_ok ('/device/pH/calibrate/start')->status_is (403)
     ->json_is ('/error' => 'The page had expired. Please reload it.');
   request ($operator, 'forged', 'pH', 'start')->status_is (403);
@@ -238,7 +239,7 @@ subtest 'a calibration' => sub {
   request ($operator, $token, 'pH', 'start')->status_is (200)
     ->json_is ('/status' => '2');
   request ($other, $otherToken, 'pH', 'start')->status_is (409)
-    ->json_is ('/error' => 'The device is being calibrated by jason');
+    ->json_is ('/error' => 'Reservoir pH is being calibrated by jason');
   request ($other, $otherToken, 'pH', 'reading')->status_is (409);
   request ($operator, $token, 'pH', 'start')->status_is (200,
     'an operator may start their own session again');
@@ -257,7 +258,7 @@ subtest 'a calibration' => sub {
     ->status_is (400)->json_is ('/error' => 'The low point needs a value');
   request ($operator, $token, 'pH', 'step', point => 'dry')
     ->status_is (400)
-    ->json_is ('/error' => "The device has no calibration point 'dry'");
+    ->json_is ('/error' => "Reservoir pH has no calibration point 'dry'");
   request ($operator, $token, 'pH', 'step', point => 'clear')
     ->status_is (200)->json_is ('/result' => [0])->json_is ('/status' => '2');
 
@@ -338,7 +339,7 @@ subtest 'backups' => sub {
     ['high 10', 'mid 7.00'], 'newest first');
 
   request ($operator, $token, 'pH', 'restore')->status_is (404)
-    ->json_is ('/error' => 'There is no backup ');
+    ->json_is ('/error' => 'There is no backup  of Reservoir pH');
   request ($operator, $token, 'pH', 'restore', backup => '../../users')
     ->status_is (404, 'a name that would leave the folder');
   request ($operator, $token, 'pH', 'restore', backup => $first)
@@ -361,7 +362,7 @@ subtest 'backups' => sub {
   request ($operator, $token, 'pH', 'restore', backup => '2020-01-02T00-00-00')
     ->status_is (404, 'a file that is not a backup');
   like ("@warnings",
-    qr/Device pH: Backup 2020-01-02T00-00-00 is not a calibration/,
+    qr/Device pH: Backup \S+ of Reservoir pH is not a calibration/,
     'is left out, with a warning');
   request ($operator, $token, 'pH', 'finish')->status_is (200);
   request ($operator, $token, 'pH', 'restore', backup => $first)
@@ -382,7 +383,7 @@ subtest 'backups' => sub {
     ->json_is ('/backups' => []);
   request ($operator, $token, 'Light', 'restore', backup => $first)
     ->status_is (400)->json_is ('/error' =>
-      "The device can't export its calibration, so it can't be restored");
+      "Light can't export its calibration, so it can't be restored");
   request ($operator, $token, 'Light', 'finish')->status_is (200);
 
   my @outcomes;
@@ -391,8 +392,8 @@ subtest 'backups' => sub {
     $manager->restoreCalibration ('pH', '../calibration/2020-01-01T00-00-00')
   )->then (sub { @outcomes = map { $_->{reason}[0] } @_ })->wait;
   is_deeply (\@outcomes, [
-    "The device can't export its calibration",
-    'There is no backup ../calibration/2020-01-01T00-00-00'
+    "Light can't export its calibration",
+    'There is no backup ../calibration/2020-01-01T00-00-00 of Reservoir pH'
   ], 'the device manager checks them too, and the name of a backup');
   my @names;
   Mojo::Promise->all (map {

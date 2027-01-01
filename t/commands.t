@@ -173,7 +173,7 @@ subtest 'calibration points' => sub {
   }
   foreach my $args (['mdi', 7], ['mid'], [7], ['mid', 7, 8], ['clear', 7]) {
     is_deeply (command ('pH', 'Calibrate', @{$args}), { id => 17, error =>
-      "The device has no calibration point @{$args}" }, "refused: @{$args}");
+      "pH has no calibration point @{$args}" }, "refused: @{$args}");
   }
 };
 
@@ -265,7 +265,7 @@ subtest 'errors' => sub {
   foreach my $name (qw (FactoryReset _sendCommand Dispense calibration measure
       Type), '', 'a b') {
     is_deeply (command ('pH', $name, 'x'),
-      { id => 17, error => "The device has no action '$name'" },
+      { id => 17, error => "pH has no action '$name'" },
       "not one of the actions: '$name'");
   }
   is_deeply (command ('pH', 'Measure', 'x'),
@@ -369,11 +369,11 @@ subtest 'the command method' => sub {
   is_deeply ([outcomes ($manager->command ('Tank', 'Calibrate'))],
     ['There is no device Tank'], 'an unknown device');
   is_deeply ([outcomes ($manager->command ('pH', 'Calibrate'))],
-    ['The device is not running'], 'before the devices are started');
+    ['pH is not running'], 'before the devices are started');
   $manager->start;
   my $early = $manager->command ('Pump', 'Dispense', 5);
   untilReady ($manager, qw (pH Pump Slow));
-  is_deeply ([outcomes ($early)], ['The device is not running'],
+  is_deeply ([outcomes ($early)], ['Pump is not running'],
     'while the device is starting');
 
   is_deeply ([outcomes (
@@ -383,7 +383,7 @@ subtest 'the command method' => sub {
     $manager->command ('pH', 'Calibrate', mdi => 7.00),
     $manager->command ('Pump', 'Dispense')
   )], [
-    ['0'], ['1'], [1], 'The device has no calibration point mdi 7', ['', '0']
+    ['0'], ['1'], [1], 'pH has no calibration point mdi 7', ['', '0']
   ], 'each command gets its own answer, and the early dose was not kept');
   is_deeply ($manager->{pending}, {}, 'none is left waiting');
 
@@ -391,7 +391,7 @@ subtest 'the command method' => sub {
     my $actions = $manager->{config}{Devices}{Slow}{Actions};
     local $actions->{DispensePauseStatus}{ReplyTimeout} = 1;
     is_deeply ([outcomes ($manager->command ('Slow', 'DispensePauseStatus'))],
-      ['The device did not answer DispensePauseStatus within 1 ' .
+      ['Slow did not answer DispensePauseStatus within 1 ' .
         'seconds; it may still run'],
       'a command that takes too long');
     is_deeply ($manager->{pending}, {}, 'is not left waiting');
@@ -407,22 +407,22 @@ subtest 'the command method' => sub {
     qw (DispensePauseStatus Calibrate);
   Mojo::IOLoop->timer (0.5 => sub { kill 'KILL', $pid });
   is_deeply ([outcomes (@lost)], [
-    'The device stopped before it answered DispensePauseStatus; ' .
+    'Slow stopped before it answered DispensePauseStatus; ' .
       'it may have run',
-    'The device stopped before it answered Calibrate; it may have run'
+    'Slow stopped before it answered Calibrate; it may have run'
   ], 'a device that stops');
   is_deeply ([outcomes ($manager->command ('Slow', 'DispensePauseStatus'))],
-    ['The device is not running'], 'and is not running yet');
+    ['Slow is not running'], 'and is not running yet');
   is_deeply ([outcomes ($other, $manager->command ('pH', 'Calibrate'))],
     [['0'], ['2']], 'the other devices still answer');
 
   my $last = $manager->command ('pH', 'Calibrate');
   $manager->close;
   is_deeply ([outcomes ($last)],
-    ['The device stopped before it answered Calibrate; it may have run'],
+    ['pH stopped before it answered Calibrate; it may have run'],
     'closing the manager rejects the commands left');
   is_deeply ([outcomes ($manager->command ('pH', 'Calibrate'))],
-    ['The device is not running'], 'and refuses new ones');
+    ['pH is not running'], 'and refuses new ones');
 };
 
 subtest 'dose limits' => sub {
@@ -462,9 +462,12 @@ subtest 'dose limits' => sub {
   untilReady ($manager, qw (Pump Free Small Daily));
   # A dose that is sent answers with a list; one that is refused, its error.
   my $sent = sub { map { ref $_ ? 'sent' : $_ } outcomes (@_) };
-  my $noEnd = "The pump can't dispense without an end, as its limits can't " .
-    'be checked';
-  my $dose = "The pump can't dispense 30 mL: its limit is 25 mL a dose";
+  my $noEnd = sub {
+    "$_[0] can't dispense without an end, as its limits can't be " .
+      'checked'
+  };
+
+  my $dose = "Pump can't dispense 30 mL: its limit is 25 mL a dose";
   is_deeply ([$sent->(
     $manager->command ('Pump', 'Dispense', 30),
     $manager->command ('Pump', 'Dispense', -30),
@@ -481,14 +484,14 @@ subtest 'dose limits' => sub {
     $manager->command ('Daily', 'Dispense', '-*')
   )], [
     $dose, $dose, $dose, $dose,
-    $noEnd, $noEnd, $noEnd,
-    "The pump can't dispense '5ml': not a number",
-    "The pump can't dispense '5ml': not a number",
-    "The pump can't dispense 6 mL: its limit is 5 mL a dose",
-    $noEnd,
-    "The pump can't dispense 11 mL: it has dispensed 0 mL in the last " .
+    $noEnd->('Pump'), $noEnd->('Pump'), $noEnd->('Pump'),
+    "Pump can't dispense '5ml': not a number",
+    "Free can't dispense '5ml': not a number",
+    "Small can't dispense 6 mL: its limit is 5 mL a dose",
+    $noEnd->('Small'),
+    "Daily can't dispense 11 mL: it has dispensed 0 mL in the last " .
       '24 hours, and its limit is 10 mL',
-    $noEnd
+    $noEnd->('Daily')
   ], 'doses that are refused');
   my @reasons;
   Mojo::Promise->all_settled (
@@ -497,8 +500,8 @@ subtest 'dose limits' => sub {
     $manager->command ('Tank', 'Dispense', 5)
   )->then (sub { @reasons = map { $_->{reason} } @_ })->wait;
   is_deeply (\@reasons, [
-    ["The pump can't dispense 6 mL: its limit is 5 mL a dose", 'refused'],
-    ["The pump can't dispense '5ml': not a number", 'refused'],
+    ["Small can't dispense 6 mL: its limit is 5 mL a dose", 'refused'],
+    ["Small can't dispense '5ml': not a number", 'refused'],
     ['There is no device Tank']
   ], 'a refused dose says so, after its reason');
   is_deeply ([$sent->(
@@ -510,7 +513,7 @@ subtest 'dose limits' => sub {
     $manager->command ('Pump', 'Dispense', 5)
   )], [
     'sent', 'sent', 'sent', 'sent',
-    "The pump can't dispense 10 mL: it has dispensed 95 mL in the last " .
+    "Pump can't dispense 10 mL: it has dispensed 95 mL in the last " .
       '24 hours, and its limit is 100 mL',
     'sent'
   ], "doses within the limits, up to the day's");
@@ -528,7 +531,7 @@ subtest 'dose limits' => sub {
     $manager->command ('Daily', 'Dispense', 1)
   )], [
     'sent', 'sent', 'sent', 'sent',
-    "The pump can't dispense 1 mL: it has dispensed 10 mL in the last " .
+    "Daily can't dispense 1 mL: it has dispensed 10 mL in the last " .
       '24 hours, and its limit is 10 mL'
   ], 'a pump with one limit is checked against only that one');
   is_deeply ([map { outcomes ($manager->command ($_, 'Dispense')) }
@@ -557,7 +560,7 @@ subtest 'dose limits' => sub {
   $manager->start;
   untilReady ($manager, qw (Pump));
   is_deeply ([outcomes ($manager->command ('Pump', 'Dispense', 1))],
-    ["The pump can't dispense 1 mL: it has dispensed 100 mL in the last " .
+    ["Pump can't dispense 1 mL: it has dispensed 100 mL in the last " .
       '24 hours, and its limit is 100 mL'],
     'the record outlasts the device manager');
   $manager->close;
@@ -576,7 +579,7 @@ subtest 'device processes that exit' => sub {
   my $pid = $manager->{pids}{pH};
   kill 'KILL', $pid;
   is_deeply ([outcomes ($manager->command ('pH', 'Calibrate'))],
-    ['The device stopped before it answered Calibrate; it may have run'],
+    ['pH stopped before it answered Calibrate; it may have run'],
     'a killed process stops answering');
   untilReady ($manager, 'pH');
   isnt ($manager->{pids}{pH}, $pid, 'and is replaced by another');
@@ -688,12 +691,12 @@ subtest 'the points of other devices' => sub {
     $manager->command ('Oxygen', 'Calibrate', 'zero', 5),
     $manager->command ('Oxygen', 'Calibrate', 0)
   )], [
-    [1], [0], 'The device has no calibration point 25',
-    [1], [1], [1], 'The device has no calibration point dry 5',
-    [1], 'The device has no calibration status',
-    'The device has no calibration point clear',
-    [1], [1], 'The device has no calibration point zero 5',
-    'The device has no calibration point 0'
+    [1], [0], 'Water has no calibration point 25',
+    [1], [1], [1], 'EC has no calibration point dry 5',
+    [1], 'Light has no calibration status',
+    'Light has no calibration point clear',
+    [1], [1], 'Oxygen has no calibration point zero 5',
+    'Oxygen has no calibration point 0'
   ], 'each device takes its own points');
   $manager->close;
   is_deeply (\@warnings, [], 'no warnings');
