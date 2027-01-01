@@ -94,8 +94,10 @@
   // A number, if the text is one, so that it is saved as a number. Other text
   // is saved as it is, and the check says what is wrong with it.
   function number (text) {
-    return /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test (text)
-      ? Number (text) : text;
+    if (/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test (text)) {
+      return Number (text);
+    }
+    return text;
   }
 
   function element (tag, properties, ...children) {
@@ -136,16 +138,27 @@
       element ('h2', { className: 'h4', textContent: 'General' }));
     SETTINGS.forEach (function ([word, text, kind]) {
       const value = savedSettings[word];
-      const field = kind === 'yesno'
-        ? choiceField (word, value, [[true, 'Yes'], [false, 'No']],
-          ' (not supported)')
-        : kind === 'zone' ? choiceField (word, value,
-          data.timeZones.map (function (zone) { return [zone, zone]; }), '')
-        : input ('form-control d-inline-block w-auto config-general',
-          value === null ? undefined
-            : Array.isArray (value) ? value.join (', ') : value,
-          defaults[word] === undefined ? undefined
-            : settingValue (word, defaults[word]));
+      let field;
+      if (kind === 'yesno') {
+        field = choiceField (word, value, [[true, 'Yes'], [false, 'No']],
+          ' (not supported)');
+      }
+      else if (kind === 'zone') {
+        field = choiceField (word, value,
+          data.timeZones.map (function (zone) { return [zone, zone]; }), '');
+      }
+      else {
+        let shown;
+        if (value !== null) {
+          shown = Array.isArray (value) ? value.join (', ') : value;
+        }
+        let placeholder;
+        if (defaults[word] !== undefined) {
+          placeholder = settingValue (word, defaults[word]);
+        }
+        field = input ('form-control d-inline-block w-auto config-general',
+          shown, placeholder);
+      }
       field.dataset.setting = word;
       field.drawn = field.value;
       body.append (element ('label', { className: 'me-2 mb-2' }, text + ' ',
@@ -338,12 +351,16 @@
       });
       body.append (optionFields);
 
-      const dashboard = Array.isArray (entry.Dashboard)
-        ? entry.Dashboard : type.Dashboard;
+      let dashboard = type.Dashboard;
+      if (Array.isArray (entry.Dashboard)) {
+        dashboard = entry.Dashboard;
+      }
       const names = Object.keys (type.Measurements).sort ();
       if (names.length) {
-        const measurements = isObject (entry.Measurements)
-          ? entry.Measurements : {};
+        let measurements = {};
+        if (isObject (entry.Measurements)) {
+          measurements = entry.Measurements;
+        }
         const head = element ('tr', {},
           element ('th', { textContent: 'Measurement' }),
           element ('th', { textContent: 'On the dashboard' }),
@@ -545,9 +562,11 @@
             if (text === '') {
               delete given[word];
             }
+            else if (TEXT_SETTINGS.includes (word)) {
+              given[word] = text;
+            }
             else {
-              given[word] = TEXT_SETTINGS.includes (word)
-                ? text : number (text);
+              given[word] = number (text);
             }
           });
           if (Object.keys (given).length) {
@@ -899,8 +918,10 @@
   // isn't a list: null if there is none.
   function rules () {
     const result = Array.from (ruleList.children, collectRule);
-    return result.length || Array.isArray (savedSettings.Rules)
-      ? result : savedSettings.Rules;
+    if (result.length || Array.isArray (savedSettings.Rules)) {
+      return result;
+    }
+    return savedSettings.Rules;
   }
 
   // A response of a rule in words.
@@ -908,11 +929,14 @@
     if (!isObject (response)) {
       return String (response);
     }
-    const action = response.Action === 'EmailAdmin'
-      ? 'email the administrator'
-      : response.Action === 'Dispense'
-        ? 'dose ' + response.Value + ' mL from ' + deviceName (response.Device)
-        : String (response.Action);
+    let action = String (response.Action);
+    if (response.Action === 'EmailAdmin') {
+      action = 'email the administrator';
+    }
+    else if (response.Action === 'Dispense') {
+      action = 'dose ' + response.Value + ' mL from ' +
+        deviceName (response.Device);
+    }
     return action + ' (delay ' + response.Delay + ' s)';
   }
 
@@ -930,8 +954,10 @@
   // A rule as text to compare: the same whatever the order of its settings.
   function ruleKey (rule) {
     return JSON.stringify (rule, function (key, value) {
-      return isObject (value)
-        ? Object.fromEntries (Object.entries (value).sort ()) : value;
+      if (isObject (value)) {
+        return Object.fromEntries (Object.entries (value).sort ());
+      }
+      return value;
     });
   }
 
@@ -1028,13 +1054,24 @@
       }), sentSettings);
       const effect =
         changes (check, ['starts', 'restarts', 'stops and removes']);
-      if (!window.confirm ((check.logout ? check.logout + '. ' : '') +
-          (set.length ? 'Saving sets ' + set.join ('; ') + '. ' : '') +
-          (check.settings.includes ('DataFolder')
-            ? 'Saving moves the data to the new folder. ' : '') +
-          ruleChanges (sentSettings.Rules) +
-          (effect ? 'Saving ' + effect + '.'
-          : 'Saving starts, restarts, and stops no device.') + ' Save?')) {
+      let question = '';
+      if (check.logout) {
+        question += check.logout + '. ';
+      }
+      if (set.length) {
+        question += 'Saving sets ' + set.join ('; ') + '. ';
+      }
+      if (check.settings.includes ('DataFolder')) {
+        question += 'Saving moves the data to the new folder. ';
+      }
+      question += ruleChanges (sentSettings.Rules);
+      if (effect) {
+        question += 'Saving ' + effect + '.';
+      }
+      else {
+        question += 'Saving starts, restarts, and stops no device.';
+      }
+      if (!window.confirm (question + ' Save?')) {
         return;
       }
       const done = await sendRequest ('/configure/save', token, fields);
@@ -1044,12 +1081,21 @@
       draw ();
       drawMenu ();
       const did = changes (done, ['started', 'restarted', 'stopped']);
-      savedLine.textContent = 'Saved.' + (done.settings.length
-        ? ' It set ' + done.settings.map (settingText).join (', ') + '.' : '') +
-        (did ? ' It ' + did + '.' : '') +
-        (done.settings.includes ('Listen')
-          ? ' Restart the service to listen on the new addresses.' : '') +
-        (check.logout ? ' You are now logged out.' : '');
+      let result = 'Saved.';
+      if (done.settings.length) {
+        result += ' It set ' + done.settings.map (settingText).join (', ') +
+          '.';
+      }
+      if (did) {
+        result += ' It ' + did + '.';
+      }
+      if (done.settings.includes ('Listen')) {
+        result += ' Restart the service to listen on the new addresses.';
+      }
+      if (check.logout) {
+        result += ' You are now logged out.';
+      }
+      savedLine.textContent = result;
     }
     catch (error) {
       showProblems (error, error.answer && error.answer.warnings);
