@@ -250,7 +250,7 @@ sub setUser {
   }
   else {
     die "The password must be at least $MINIMUM_PASSWORD_LENGTH characters\n"
-      unless (defined $password && length $password >= $MINIMUM_PASSWORD_LENGTH);
+      unless (length ($password // '') >= $MINIMUM_PASSWORD_LENGTH);
     $hash = $_crypt->($password, $YESCRYPT . $_salt->());
     die "Unable to hash the password: this system's crypt has no yescrypt\n"
       unless (defined $hash);
