@@ -238,8 +238,15 @@ subtest 'pictures need a login' => sub {
     ->element_exists_not ('img')
     ->content_unlike (qr/Last picture/);
   $t->get_ok ($url)->status_is (401)->content_is ("Log in to see this.\n");
+  $t->get_ok ('/')->status_is (200)
+    ->element_exists ('#device-Tent')
+    ->element_exists ('.card a[href="/login"]')
+    ->element_exists_not ('.card img');
 
   login ($t, 'jason', $password)->status_is (302);
+  $t->get_ok ('/')->status_is (200)
+    ->text_is ('.card h6.card-subtitle:not(:has(a))' => '2026-12-11 12:00:00')
+    ->element_exists (qq{.card img[src="$url"]});
   $t->get_ok ('/device/Tent')->status_is (200)
     ->content_like (qr{<h3>Last picture: 2026-12-11 12:00:00</h3>})
     ->element_exists (qq{img[src="$url"]});
@@ -255,6 +262,9 @@ subtest 'pictures need a login' => sub {
     ->content_like (qr{<h3>No picture yet</h3>})
     ->element_exists_not ('img');
   $t->get_ok ($url)->status_is (404, 'no picture yet');
+  $t->get_ok ('/')->status_is (200)
+    ->content_like (qr/No picture yet/)
+    ->element_exists_not ('.card img');
 };
 
 subtest 'a refused page never runs' => sub {

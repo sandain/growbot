@@ -428,10 +428,17 @@ subtest 'a device without measurements' => sub {
     '/device/Tent/history'
   );
   $t->get_ok ('/device/Tent/current/temperature')->status_is (404);
+  $t->get_ok ('/');
+  is ($t->tx->res->dom->find ('.card')->size, 1, 'one card, for the picture');
   # A changed device is restarted when the configuration is saved.
   is_deeply ($t->app->device_manager->reload,
     { added => [], changed => [], removed => [] },
     'its pages leave its configuration as it was');
+  $t = client (Tent => {
+    Type => 'V4L2', Options => ['/dev/video0', 'MJPG', 1920, 1080, 60, ''],
+    Dashboard => []
+  });
+  $t->get_ok ('/')->element_exists_not ('.card', 'its picture can be taken off');
 };
 
 done_testing;

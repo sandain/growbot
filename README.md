@@ -356,8 +356,9 @@ The controls are set in order. Turn off an automatic mode before setting its
 manual value. For example, `focus_automatic_continuous=0,focus_absolute=10`
 fixes the focus of a camera that doesn't move.
 
-The pictures are saved as `<data folder>/<camera>/<time>.jpg`. The camera's
-page shows the newest one.
+The pictures are saved as `<data folder>/<camera>/<time>.jpg`. The newest one
+is on the camera's page and on the dashboard. To take it off the dashboard,
+add `"Dashboard": []` to the camera.
 
 ## Rules
 `Rules`, beside `Devices` in `config.json`, lists what to do when a reading

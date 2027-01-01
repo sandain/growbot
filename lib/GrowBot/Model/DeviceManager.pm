@@ -69,7 +69,8 @@ changes the devices, as { type => { Options, Measurements, Dashboard,
 Dispense, FlowMeterTypes } }: the words of the options the type's driver
 takes, in order; its measurement types, with their default C<Name>, C<Unit>,
 C<Format>, C<Minimum>, and C<Maximum>; the measurement types on the
-dashboard by default; 1 if it can dispense, and so may have C<Limits>, or 0;
+dashboard by default, or C<picture> for a camera;
+1 if it can dispense, and so may have C<Limits>, or 0;
 and for a type with a flow meter, which may have C<FlowMeterType> or
 C<KValues>, the types that C<FlowMeterType> may be, or undef for another
 type. The words of the options are C<bus> and C<address> for an I2C device,
@@ -1108,7 +1109,7 @@ my %SUPPORTED_DEVICES = (
         "ReplyTimeout" => 30
       }
     },
-    "Dashboard" => [],
+    "Dashboard" => [ "picture" ],
     "DefaultActions" => [ "Capture" ]
   }
 );

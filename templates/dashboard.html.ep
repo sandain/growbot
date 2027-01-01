@@ -8,11 +8,12 @@
       %   my $d = from_json device ($device);
       %   # Only the types in the latest measurement, so an output turned off
       %   # on the device isn't shown.
-      %   my @types = grep { exists $d->{measurements}{$_} } sort @{$d->{dashboard} // []};
+      %   my $measurements = $d->{measurements} // {};
+      %   my @types = grep { exists $measurements->{$_} } sort @{$d->{dashboard} // []};
       %   # Before the first reading, one card says so.
-      %   my $none = !%{$d->{measurements} // {}} && @{$d->{dashboard} // []};
+      %   my $none = defined $d->{measurements} && !%{$measurements} && @{$d->{dashboard} // []};
       %   foreach my $type ($none ? (undef) : @types) {
-      %     my $m = defined $type ? $d->{measurements}{$type} : {};
+      %     my $m = defined $type ? $measurements->{$type} : {};
         <div class="col-lg-4 portfolio-item">
           <div class="card h-100">
             <div class="card-body">
@@ -37,6 +38,29 @@
               <p class="text-center"><%= "$m->{measure} $m->{unit}" %></p>
               % } else {
               <p class="text-center text-muted">No reading yet</p>
+              % }
+            </div>
+          </div>
+        </div>
+      %   }
+      %   if (defined camera ($device) && grep { $_ eq 'picture' } @{$d->{dashboard}}) {
+        <div class="col-lg-4 portfolio-item">
+          <div class="card h-100">
+            <div class="card-body">
+              <h5 class="card-title text-center" id="device-<%= $device %>">
+                <a href="/device/<%= $device %>"><%= $d->{name} %></a>
+              </h5>
+              % if (!defined current_user) {
+              <p class="text-center text-muted"><a href="/login">Log in</a> to see the picture.</p>
+              % } elsif (defined (my $time = picture_time ($device))) {
+              <h6 class="card-subtitle text-center text-muted"><%= $time %></h6>
+              <a href="/device/<%= $device %>/picture.jpg">
+                <figure class="figure w-100">
+                  <img class="img-fluid" src="/device/<%= $device %>/picture.jpg" alt="The last picture">
+                </figure>
+              </a>
+              % } else {
+              <p class="text-center text-muted">No picture yet</p>
               % }
             </div>
           </div>
