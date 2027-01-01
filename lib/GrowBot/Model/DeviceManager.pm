@@ -62,6 +62,10 @@ Takes a device, and returns 1 if its process is running and ready for
 commands, or 0: a device that isn't configured, hasn't started yet, or
 failed to start.
 
+=item C<name>
+
+Takes a device, and returns its name, or undef if there is no such device.
+
 =item C<usedKeys>
 
 Returns the keys that a new device can't have: those of the devices, and those
@@ -1289,6 +1293,12 @@ sub running {
   my $self = shift;
   my ($device) = @_;
   return $self->{ready}{$device} ? 1 : 0;
+}
+
+sub name {
+  my $self = shift;
+  my ($device) = @_;
+  return ($self->{config}{Devices}{$device} // {})->{Name};
 }
 
 sub usedKeys {

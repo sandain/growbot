@@ -272,6 +272,9 @@ subtest 'devices' => sub {
   is ($tank->{Driver}, 'AtlasScientific', 'the defaults for the type');
   is ($tank->{Name}, 'Réservoir', 'the name, read as UTF-8');
   is ($air->{Name}, 'Air RTD', 'the name defaults to the key');
+  is ($manager->name ('Tank RTD'), $tank->{Name}, 'the name of a device');
+  is ($manager->name ('Nothing'), undef, 'or of none');
+  ok (!exists $manager->{config}{Devices}{Nothing}, 'which is not added');
   is_deeply ($tank->{Options}, ['/dev/i2c-1', '0x66'], 'the options');
   is_deeply (
     [@{$tank->{Actions}{Measure}{Type}{temperature}}{qw (Minimum Maximum)}],

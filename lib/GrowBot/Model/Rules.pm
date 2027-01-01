@@ -133,7 +133,6 @@ my $_respond;
 my $_email;
 my $_describe;
 my $_describeResponse;
-my $_name;
 my $_formatValue;
 my $_log;
 
@@ -341,7 +340,7 @@ $_email = sub {
 $_describe = sub {
   my $self = shift;
   my ($rule, $called) = @_;
-  $called //= $self->$_name ($rule->{Device});
+  $called //= $self->{manager}->name ($rule->{Device});
   my $settings = $self->{manager}->measurementSettings (
     $rule->{Device}, $rule->{Measurement}
   );
@@ -356,15 +355,8 @@ $_describeResponse = sub {
   my $self = shift;
   my ($response, $called) = @_;
   return 'email to the admin' unless ($response->{Action} eq 'Dispense');
-  $called //= $self->$_name ($response->{Device});
+  $called //= $self->{manager}->name ($response->{Device});
   return "Dispense $response->{Value} mL from $called";
-};
-
-# The name of a device.
-$_name = sub {
-  my $self = shift;
-  my ($device) = @_;
-  return $self->{manager}{config}{Devices}{$device}{Name};
 };
 
 # A value of the measurement a rule watches, in its format and display unit.
