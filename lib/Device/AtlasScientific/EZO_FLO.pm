@@ -50,7 +50,8 @@ sub flowMeterType {
   my $self = shift;
   my ($type) = @_;
   if (defined $type) {
-    die "Invalid flow meter type $type" unless (grep { $_ eq $type } @FLOW_METER_TYPES);
+    die "Invalid flow meter type $type"
+      unless (grep { $_ eq $type } @FLOW_METER_TYPES);
     $self->_sendCommand ("Set," . $type);
     # Give the device a moment to respond.
     usleep 300000;
@@ -61,7 +62,8 @@ sub flowMeterType {
     # Give the device a moment to respond.
     usleep 300000;
     (my $s, $type) = split /,/, $self->_getResponse;
-    die "Invalid response from device" unless (uc $s eq "?SET" and defined $type);
+    die "Invalid response from device"
+      unless (uc $s eq "?SET" and defined $type);
     # The reply is a type, 0 for no flow meter, or custom for K values.  The
     # UART datasheet shows an inch mark after the type, so drop it.
     $type =~ s/"\z//;
@@ -124,14 +126,16 @@ sub kValues {
   # Give the device a moment to respond.
   usleep 300000;
   my ($k, $count) = split /,/, $self->_getResponse;
-  die "Invalid response from device" unless (uc $k eq "?K" and $count =~ /^\d+\z/);
+  die "Invalid response from device"
+    unless (uc $k eq "?K" and $count =~ /^\d+\z/);
   my @values;
   for my $n (1 .. $count) {
     $self->_sendCommand ("K," . $n);
     # Give the device a moment to respond.
     usleep 300000;
     my ($kn, @value) = split /,/, $self->_getResponse;
-    die "Invalid response from device" unless (uc $kn eq "?$n:K" and @value == 2);
+    die "Invalid response from device"
+      unless (uc $kn eq "?$n:K" and @value == 2);
     push @values, \@value;
   }
   return @values;
@@ -161,7 +165,8 @@ sub measure {
     } if ($options[$i] eq 'TV');
     if ($options[$i] eq 'FR') {
       $self->flowRateUnit unless (defined $self->{flowRateUnit});
-      my $timeUnit = $TIME_UNITS{$self->{flowRateUnit}} // $self->{flowRateUnit};
+      my $timeUnit = $TIME_UNITS{$self->{flowRateUnit}} //
+        $self->{flowRateUnit};
       $measure->{flow_rate} = {
         value => $response[$i],
         unit  => $volume . "/" . $timeUnit,
@@ -220,7 +225,8 @@ sub timeBase {
     # Give the device a moment to respond.
     usleep 300000;
     (my $vp, $unit) = split /,/, $self->_getResponse;
-    die "Invalid response from device" unless (uc $vp eq "?VP" and defined $unit);
+    die "Invalid response from device"
+      unless (uc $vp eq "?VP" and defined $unit);
   }
   return lc $unit;
 }

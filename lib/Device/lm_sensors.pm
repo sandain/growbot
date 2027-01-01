@@ -119,11 +119,13 @@ my $_run;
 
 sub new {
   my $class = shift;
-  die "Usage: $class->new (chip, device, value, type, unit, min, max)" unless (@_ == 7);
+  die "Usage: $class->new (chip, device, value, type, unit, min, max)"
+    unless (@_ == 7);
   my ($chip, $device, $value, $type, $unit, $min, $max) = @_;
   # Make sure we can find the lm-sensors program, in the PATH or where it is
   # usually installed.
-  my ($bin) = grep { -f $_ && -x $_ } map { "$_/sensors" } split /:/, $ENV{PATH} // '';
+  my ($bin) = grep { -f $_ && -x $_ }
+    map { "$_/sensors" } split /:/, $ENV{PATH} // '';
   $bin //= $DEFAULT_BIN;
   die "Error: Unable to find lm-sensors" unless (-x $bin);
   # Bless ourselves with our class.
@@ -140,7 +142,8 @@ sub new {
   # Make sure lm-sensors is recent enough.  It reports its version as
   # "sensors version 3.6.0 with libsensors version 3.6.0".
   my ($version) = $self->$_run ('-v') =~ /^sensors version (\d+(?:\.\d+)*)/;
-  die "Error: Unable to find the version of lm-sensors" unless (defined $version);
+  die "Error: Unable to find the version of lm-sensors"
+    unless (defined $version);
   die "Error: lm-sensors version $version is too old, $MIN_VERSION is required."
     unless (version->parse ($version) >= version->parse ($MIN_VERSION));
   return $self;
@@ -189,7 +192,8 @@ $_run = sub {
     or die "Error: Unable to run lm-sensors: $!";
   my $output = do { local $/; <$fh> };
   CORE::close ($fh);
-  die sprintf "Error: lm-sensors %s exited with status %d", join (' ', @args), $? >> 8
+  die sprintf "Error: lm-sensors %s exited with status %d",
+    join (' ', @args), $? >> 8
     if ($?);
   return $output // '';
 };

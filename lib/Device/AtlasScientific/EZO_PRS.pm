@@ -72,7 +72,8 @@ sub decimalPlaces {
   my $self = shift;
   my ($places) = @_;
   if (defined $places) {
-    die "Invalid number of decimal places $places" unless ($places =~ /^[0-3]\z/);
+    die "Invalid number of decimal places $places"
+      unless ($places =~ /^[0-3]\z/);
     $self->_sendCommand ("Dec," . $places);
     # Give the device a moment to respond.
     usleep 900000;

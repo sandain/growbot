@@ -1028,7 +1028,8 @@ sub _calibrationExport {
   # Give the device a moment to respond.
   usleep 300000;
   my ($e, $count, $length) = split /,/, $self->_getResponse;
-  die "Invalid response from device" unless (uc $e eq "?EXPORT" and defined $length);
+  die "Invalid response from device"
+    unless (uc $e eq "?EXPORT" and defined $length);
   # The strings hold up to 12 characters each, but the devices count one
   # string too many when the length is a multiple of 12, so read strings
   # until the device is done rather than counting them.
