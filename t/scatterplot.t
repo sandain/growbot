@@ -22,8 +22,12 @@ binmode Test::More->builder->$_, ':encoding(UTF-8)'
   foreach (qw (output failure_output todo_output));
 
 my $data = tempdir (CLEANUP => 1);
-my $start = DateTime->new (year => 2026, month => 11, day => 1, time_zone => 'UTC');
-my $end = DateTime->new (year => 2026, month => 12, day => 2, time_zone => 'UTC');
+my $start = DateTime->new (
+  year => 2026, month => 11, day => 1, time_zone => 'UTC'
+);
+my $end = DateTime->new (
+  year => 2026, month => 12, day => 2, time_zone => 'UTC'
+);
 
 # A day file as growbot writes it, with readings given as [hour, value, unit].
 sub day {

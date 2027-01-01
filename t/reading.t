@@ -110,7 +110,8 @@ subtest 'errors' => sub {
 };
 
 subtest 'reported types' => sub {
-  is_deeply ([$manager->reportedTypes ('Weather')], [], 'none before a reading');
+  is_deeply ([$manager->reportedTypes ('Weather')], [],
+    'none before a reading');
   reading ('Weather', 'temperature', "2026-12-11T12:00:00Z\t15.0\t°C");
   reading ('Weather', 'pressure', "2026-12-11T05:00:00-07:00\t1010.0\thPa");
   is_deeply ([$manager->reportedTypes ('Weather')], ['pressure', 'temperature'],

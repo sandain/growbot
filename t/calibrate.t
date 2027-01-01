@@ -312,8 +312,9 @@ subtest 'backups' => sub {
   local $SIG{__WARN__} = sub { push @warnings, @_ };
   my $operator = login (client (), 'jason');
   my $token = token ($operator, 'pH');
-  is ($operator->tx->res->dom->at ('#calibration-backups')->attr ('data-backups'),
-    '[]', 'the page lists the backups, none yet');
+  my $backups = $operator->tx->res->dom->at ('#calibration-backups');
+  is ($backups->attr ('data-backups'), '[]',
+    'the page lists the backups, none yet');
   $operator->get_ok ('/device/Light/calibrate')
     ->element_exists_not ('#calibration-backups')
     ->content_like (qr/a change can't be undone/,
@@ -410,7 +411,8 @@ subtest 'backups' => sub {
     "jason\tcalibrate\tpH restore 2020-01-01T00-00-00: restored",
     "jason\tcalibrate\tpH: finished",
     "jason\tcalibrate\tEC: started",
-    "jason\tcalibrate\tEC dry: Unable to back up the calibration, so it wasn't changed: Syntax error",
+    "jason\tcalibrate\tEC dry: Unable to back up the calibration, so it " .
+      "wasn't changed: Syntax error",
     "jason\tcalibrate\tEC: started",
     "jason\tcalibrate\tEC: finished",
     "jason\tcalibrate\tLight: started",

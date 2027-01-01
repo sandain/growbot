@@ -65,7 +65,8 @@ subtest 'opening a device' => sub {
     'the address as a hexadecimal string');
 
   eval { sensor (id => 0x55) };
-  like ($@, qr/Unrecognized device ID 0x55 at address 0x77/, 'an unknown chip id');
+  like ($@, qr/Unrecognized device ID 0x55 at address 0x77/,
+    'an unknown chip id');
   Device::I2C->clear;
   eval { Device::Bosch280->new ($BUS, 0x76) };
   like ($@, qr/Unable to access device at 0x76/, 'no device at the address');
@@ -170,7 +171,8 @@ subtest 'skipped measurements' => sub {
   ok (defined $measure->{humidity}{value}, 'humidity is measured');
   $driver->controls ({ temperature => BOSCH280_OVERSAMPLING_OFF });
   $measure = $driver->measure;
-  ok (!grep ({ defined $measure->{$_}{value} } qw (temperature pressure humidity)),
+  my @types = qw (temperature pressure humidity);
+  ok (!grep ({ defined $measure->{$_}{value} } @types),
     'nothing can be compensated without the temperature');
 };
 
@@ -189,7 +191,8 @@ subtest 'controls and config' => sub {
   is ($fake->register (FakeBosch280::REG_CTRL_MEAS), 0xA4, 'and written');
 
   $driver->config ({ filter => BOSCH280_FILTER_X16 });
-  is ($fake->register (FakeBosch280::REG_CONFIG), 0x10, 'the config is written');
+  is ($fake->register (FakeBosch280::REG_CONFIG), 0x10,
+    'the config is written');
 
   # The device also accepts other codes for forced mode, x16 and filter 16.
   $fake->register (FakeBosch280::REG_CTRL_MEAS, 0xFE);

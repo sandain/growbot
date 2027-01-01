@@ -134,7 +134,8 @@ sub writeByteData {
   push @{$self->{writes}}, [$register, $value];
   if ($register == REG_RESET) {
     if ($value == CMD_RESET) {
-      $self->{registers}{$_} = 0 foreach (REG_CTRL_HUM, REG_CTRL_MEAS, REG_CONFIG);
+      $self->{registers}{$_} = 0
+        foreach (REG_CTRL_HUM, REG_CTRL_MEAS, REG_CONFIG);
     }
     return 0;
   }

@@ -184,7 +184,8 @@ subtest 'EZO-O2' => sub {
 subtest 'EZO-HUM' => sub {
   # The datasheet shows this reply starting with "?,O" instead of "?O".
   my ($driver) = ezo (
-    model => 'HUM', replies => { 'O,?' => '?,O,HUM,T,Dew', R => '45.2,22.1,9.8' }
+    model => 'HUM',
+    replies => { 'O,?' => '?,O,HUM,T,Dew', R => '45.2,22.1,9.8' }
   );
   is_deeply ($driver->measure, {
     humidity => reading ('45.2', '%', 0, 100),
@@ -214,7 +215,8 @@ subtest 'EZO-PRS' => sub {
     'the device is not asked for the unit then');
   $fake->clear_commands;
   is ($driver->pressureUnit ('inH₂O'), 'inH₂O', 'setting the unit');
-  is_deeply ([$fake->commands], ['U,inH2O'], 'sends the unit as the device names it');
+  is_deeply ([$fake->commands], ['U,inH2O'],
+    'sends the unit as the device names it');
 };
 
 subtest 'EZO-FLO' => sub {

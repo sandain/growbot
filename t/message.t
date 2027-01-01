@@ -47,7 +47,8 @@ subtest 'encode' => sub {
 subtest 'messages in pieces' => sub {
   my $bytes = join '', map { encodeMessage ($_) } ($command, $reply, $event);
   my ($messages) = decode ($bytes);
-  is_deeply ($messages, [$command, $reply, $event], 'several at once, in order');
+  is_deeply ($messages, [$command, $reply, $event],
+    'several at once, in order');
   # One byte at a time, which also splits the degree sign.
   my $buffer = '';
   my @received;

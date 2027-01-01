@@ -28,7 +28,8 @@ open my \$log, '>>', '$log' or die \$!;
 print \$log join ("\\t", \@ARGV), "\\n";
 close \$log;
 if ("\@ARGV" eq '-v') {
-  print "sensors version \$ENV{FAKE_SENSORS_VERSION} with libsensors version 3.6.0\\n"
+  print "sensors version \$ENV{FAKE_SENSORS_VERSION} " .
+    "with libsensors version 3.6.0\\n"
     if (length \$ENV{FAKE_SENSORS_VERSION});
   exit 0;
 }
@@ -61,7 +62,8 @@ sub clear_calls {
 subtest 'opening a device' => sub {
   my $driver = Device::lm_sensors->new (@CPU);
   isa_ok ($driver, 'Device::lm_sensors');
-  is ($driver->{bin}, "$bin/sensors", 'the sensors program in the PATH is used');
+  is ($driver->{bin}, "$bin/sensors",
+    'the sensors program in the PATH is used');
   {
     local $ENV{FAKE_SENSORS_VERSION} = '3.10.0';
     ok (eval { Device::lm_sensors->new (@CPU) },
@@ -93,7 +95,9 @@ subtest 'measuring' => sub {
   local $ENV{FAKE_SENSORS_OUTPUT} = $OUTPUT;
   clear_calls;
   is_deeply ($driver->measure, {
-    temperature => { value => 48.686, unit => '°C', minimum => 0, maximum => 85 }
+    temperature => {
+      value => 48.686, unit => '°C', minimum => 0, maximum => 85
+    }
   }, 'a reading');
   is_deeply ([calls], [['cpu_thermal-virtual-0', '-A', '-j']],
     'the chip is read as JSON, without adapter names');

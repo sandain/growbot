@@ -407,9 +407,10 @@ subtest 'held at the dose limit' => sub {
   is (decode ('MIME-Header', $header{Subject}),
     'Test GrowBot: Koi pond ph below ErrorMinimum 5.50: held',
     'about the hold');
-  is (decode ('UTF-8', $text), "Koi pond ph below ErrorMinimum 5.50: Dispense " .
-    "2 mL from pH down was refused: $refusal.\nThe rule is held: it neither " .
-    "doses nor emails until the dose is within the pump's limits.\n",
+  is (decode ('UTF-8', $text),
+    "Koi pond ph below ErrorMinimum 5.50: Dispense " .
+      "2 mL from pH down was refused: $refusal.\nThe rule is held: it " .
+      "neither doses nor emails until the dose is within the pump's limits.\n",
     'with the reason');
 };
 

@@ -629,8 +629,10 @@ subtest 'measurement events' => sub {
   Mojo::IOLoop->start;
   is_deeply ([outcomes ($manager->command ('Water', 'Calibrate'))], [['1']],
     'a device answers commands between its measurements');
-  is_deeply ([outcomes ($manager->command ('Water', 'HistoryPlot'),
-    $manager->command ('Water', 'GaugePlot'))], [[], []], 'the plots are drawn');
+  is_deeply ([outcomes (
+    $manager->command ('Water', 'HistoryPlot'),
+    $manager->command ('Water', 'GaugePlot')
+  )], [[], []], 'the plots are drawn');
   $manager->close;
   my %first = map { $_ => $events{$_}[0] } keys %events;
   my %time = map { $_ => delete $first{$_}{time} } keys %first;
@@ -646,7 +648,8 @@ subtest 'measurement events' => sub {
     foreach (values %time);
   # The unit, °C, is written in UTF-8.
   my ($day) = glob "$dir/data/Water/temperature-*.txt";
-  like (path ($day)->slurp ('UTF-8'), qr/\t20\.1\t°C\n/, 'the day file is UTF-8');
+  like (path ($day)->slurp ('UTF-8'), qr/\t20\.1\t°C\n/,
+    'the day file is UTF-8');
   foreach my $plot (qw (history gauge)) {
     like (path ("$dir/data/Water/temperature-$plot.svg")->slurp ('UTF-8'),
       qr/°C/, "the $plot plot is UTF-8");

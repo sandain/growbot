@@ -49,14 +49,16 @@ sub client {
 # A measurement file as growbot writes it.
 sub reading {
   my ($device, $type, $line) = @_;
-  $data->child ($device)->make_path->child ("$type.txt")->spew ("$line\n", 'UTF-8');
+  my $folder = $data->child ($device)->make_path;
+  $folder->child ("$type.txt")->spew ("$line\n", 'UTF-8');
 }
 
 # A plot file, with a title to find it by.
 sub plot {
   my ($device, $file) = @_;
   $data->child ($device)->make_path->child ($file)->spew (
-    qq{<svg xmlns="http://www.w3.org/2000/svg"><title>$device $file °</title></svg>\n},
+    qq{<svg xmlns="http://www.w3.org/2000/svg">} .
+      "<title>$device $file °</title></svg>\n",
     'UTF-8'
   );
 }
@@ -291,7 +293,10 @@ subtest 'readings in the display unit' => sub {
   my $log = $units->app->log;
   $log->level ('warn');
   $log->unsubscribe ('message');
-  $log->on (message => sub { my ($log, $level, @lines) = @_; push @logged, @lines });
+  $log->on (message => sub {
+    my ($log, $level, @lines) = @_;
+    push @logged, @lines;
+  });
   $units->get_ok ('/device/Warm')->status_is (200)
     ->content_like (qr{<h3>Temperature: 70\.7 °F</h3>},
       '21.5 °C in °F, in the format for the type');
@@ -311,9 +316,9 @@ subtest 'readings in the display unit' => sub {
   $units->get_ok ('/device/Damp')->status_is (200)
     ->content_like (qr{<h3>Humidity: No reading yet</h3>},
       'a reading that cannot be converted is not shown');
-  is_deeply (\@logged,
-    ["Unable to show Damp humidity: Unable to convert Damp humidity from 'lx' to '%'\n"],
-    'and is logged');
+  my $unable = 'Unable to show Damp humidity: ' .
+    "Unable to convert Damp humidity from 'lx' to '%'\n";
+  is_deeply (\@logged, [$unable], 'and is logged');
 
   # The readings as JSON and text.
   @logged = ();
@@ -340,11 +345,10 @@ subtest 'readings in the display unit' => sub {
     ->content_is (join ('', map { "$_\n" }
       "$warm[1]\t68\t°F", "$warm[2]\t\t°F", "$warm[3]\t68.0\t°F"
     ), 'a reading already in °F as it was written');
-  my $skipped = "Skipped 1 temperature readings of Warm that can't be shown in °F.\n";
-  is_deeply (\@logged, [
-    "Unable to show Damp humidity: Unable to convert Damp humidity from 'lx' to '%'\n",
-    $skipped, $skipped
-  ], 'what cannot be shown is logged');
+  my $skipped = 'Skipped 1 temperature readings of Warm ' .
+    "that can't be shown in °F.\n";
+  is_deeply (\@logged, [$unable, $skipped, $skipped],
+    'what cannot be shown is logged');
   is_deeply (\@warnings, [], 'no warnings');
 };
 
@@ -406,8 +410,8 @@ subtest 'only the types in the latest measurement' => sub {
     ->element_exists_not ('a[href="/device/Shed/history/pressure"]')
     ->element_exists_not ('a[href="/device/Shed/history/humidity"]');
   is ($shed->tx->res->dom->find ('.card')->size, 1, 'one card');
-  foreach my $page (qw (/device/Shed /device/Shed/current /device/Shed/history)) {
-    $shed->get_ok ($page)->status_is (200)
+  foreach my $page ('', '/current', '/history') {
+    $shed->get_ok ("/device/Shed$page")->status_is (200)
       ->content_like (qr{<h3>Temperature: 15\.0 °C</h3>})
       ->content_unlike (qr{Pressure|Humidity|No reading yet});
   }
@@ -461,7 +465,8 @@ subtest 'a device without measurements' => sub {
     Type => 'V4L2', Options => ['/dev/video0', 'MJPG', 1920, 1080, 60, ''],
     Dashboard => []
   });
-  $t->get_ok ('/')->element_exists_not ('.card', 'its picture can be taken off');
+  $t->get_ok ('/')->element_exists_not ('.card',
+    'its picture can be taken off');
 };
 
 done_testing;
