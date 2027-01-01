@@ -9,8 +9,9 @@
   if (!page) {
     return;
   }
-  const device = page.dataset.device;
-  const base = '/device/' + encodeURIComponent (device) + '/dose/';
+  const name = page.dataset.name;
+  const base = '/device/' + encodeURIComponent (page.dataset.device) +
+    '/dose/';
   const token = page.dataset.token;
   // The pump's limit for 24 hours, or empty if it has none.
   const day = page.dataset.day;
@@ -92,7 +93,7 @@
   // it.
   function dose () {
     const mode = modeSelect.value;
-    const from = ' from ' + device + '?';
+    const from = ' from ' + name + '?';
     if (mode === 'volume') {
       return [{ mode: mode, volume: amountInput.value },
         'Dispense ' + amountInput.value + ' mL' + from];
@@ -146,7 +147,7 @@
   });
 
   clearButton.addEventListener ('click', function () {
-    if (window.confirm ('Clear the calibration of ' + device + '?')) {
+    if (window.confirm ('Clear the calibration of ' + name + '?')) {
       act ('calibrate', { clear: 1 });
     }
   });

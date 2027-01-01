@@ -127,6 +127,7 @@ subtest 'dashboard' => sub {
 subtest 'device page' => sub {
   $t->get_ok ('/device/Tank')->status_is (200)
     ->text_is (h1 => 'Reservoir')
+    ->text_is (title => 'Reservoir')
     ->content_like (qr{<h2>Driver: AtlasScientific</h2>})
     ->content_like (qr{<h2>Type: EZO_RTD</h2>})
     ->content_like (qr{<h3>Temperature: 21\.5 °C</h3>})
@@ -139,11 +140,16 @@ subtest 'device page' => sub {
     ->content_like (qr{<h3>Temperature: 19\.3 °C</h3>},
       '19.26 rounded, not cut off');
   $t->get_ok ('/device/Tank/current')->status_is (200)
+    ->text_is (title => 'Reservoir')
     ->element_exists ('img[src="/device/Tank/current/temperature.svg"]');
   $t->get_ok ('/device/Tank/history')->status_is (200)
+    ->text_is (title => 'Reservoir')
     ->element_exists ('img[src="/device/Tank/history/temperature.svg"]');
   $t->get_ok ('/device/Tank/history/temperature')->status_is (200)
+    ->text_is (title => 'Reservoir - Temperature')
     ->content_like (qr{<h3>Temperature: 21\.5 °C</h3>});
+  $t->get_ok ('/device/Tank/current/temperature')->status_is (200)
+    ->text_is (title => 'Reservoir - Temperature');
 };
 
 subtest 'device JSON' => sub {

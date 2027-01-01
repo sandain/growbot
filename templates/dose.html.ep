@@ -1,12 +1,12 @@
 % layout 'default';
-% title "Dose $name";
-% content_for description => sprintf "Dose from pump %s", $name;
 % my $device = gb_config->{Devices}{$name};
+% title "Dose $device->{Name}";
+% content_for description => sprintf "Dose from pump %s", $device->{Name};
 % my $limits = $device->{Limits} // {};
     <h1>Dose <%= $device->{Name} %></h1>
     <h2>Type: <%= $device->{Type} %></h2>
     % # The page's script sends the requests, with the form token.
-    <div id="dosing" data-device="<%= $name %>" data-token="<%= csrf_token %>" data-day="<%= $limits->{Day} // '' %>">
+    <div id="dosing" data-device="<%= $name %>" data-name="<%= $device->{Name} %>" data-token="<%= csrf_token %>" data-day="<%= $limits->{Day} // '' %>">
       <p id="dosing-error" class="text-danger"></p>
       <noscript><p class="text-danger">Dosing needs JavaScript.</p></noscript>
       <h2>Limits</h2>

@@ -65,7 +65,8 @@ $home->child ('config.json')->spew (encode_json ({
   DataFolder => "$data",
   RequireHTTPS => Mojo::JSON::false,
   Devices => {
-    pH    => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x63] },
+    pH    => { Type => 'EZO_PH', Name => 'Reservoir pH',
+      Options => ['/dev/i2c-1', 0x63] },
     EC    => { Type => 'EZO_EC', Options => ['/dev/i2c-1', 0x64] },
     Light => { Type => 'EZO_RGB', Options => ['/dev/i2c-1', 0x6c] },
     Pump  => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x67] }
@@ -183,7 +184,9 @@ subtest 'who may calibrate' => sub {
 subtest 'the page' => sub {
   my $operator = login (client (), 'jason');
   $operator->get_ok ('/device/pH/calibrate')->status_is (200)
-    ->text_is (h1 => 'Calibrate pH')
+    ->text_is (h1 => 'Calibrate Reservoir pH')
+    ->text_is (title => 'Calibrate Reservoir pH')
+    ->element_exists ('#calibration[data-name="Reservoir pH"]')
     ->element_exists ('script[src="/assets/request.js"]')
     ->element_exists ('script[src="/assets/calibrate.js"]')
     ->element_exists ('#calibration-clear')

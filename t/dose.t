@@ -83,7 +83,8 @@ $home->child ('config.json')->spew (encode_json ({
   RequireHTTPS => Mojo::JSON::false,
   Devices => {
     pH   => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x63] },
-    Pump => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x67],
+    Pump => { Type => 'EZO_PMP', Name => 'pH down',
+      Options => ['/dev/i2c-1', 0x67],
       Limits => { Dose => 5, Day => 20 } },
     Free => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x69] }
   }
@@ -197,7 +198,9 @@ subtest 'who may dose' => sub {
 subtest 'the page' => sub {
   my $operator = login (client (), 'jason');
   $operator->get_ok ('/device/Pump/dose')->status_is (200)
-    ->text_is (h1 => 'Dose Pump')
+    ->text_is (h1 => 'Dose pH down')
+    ->text_is (title => 'Dose pH down')
+    ->element_exists ('#dosing[data-name="pH down"]')
     ->element_exists ('script[src="/assets/request.js"]')
     ->element_exists ('script[src="/assets/dose.js"]')
     ->element_exists ('#dosing[data-day="20"]',

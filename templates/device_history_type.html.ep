@@ -2,8 +2,8 @@
 % use Mojo::JSON qw (from_json);
 % my $device = from_json device ($name, $type);
 % my $m = $device->{measurements}{$type};
-% title sprintf "%s - %s", $name, $m->{type};
-% content_for description => sprintf "%s data from device %s", $m->{type}, $name;
+% title sprintf "%s - %s", $device->{name}, $m->{type};
+% content_for description => sprintf "%s data from device %s", $m->{type}, $device->{name};
     <h1><%= $device->{name} %></h1>
     <h2>Driver: <%= $device->{driver} %></h2>
     <h2>Type: <%= $device->{type} %></h2>

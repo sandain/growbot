@@ -1,8 +1,8 @@
 % layout 'default';
-% title $name;
-% content_for description => sprintf "Data from device %s", $name;
 % use Mojo::JSON qw (from_json);
 % my $device = from_json device ($name);
+% title $device->{name};
+% content_for description => sprintf "Data from device %s", $device->{name};
     <h1><%= $device->{name} %></h1>
     <h2>Driver: <%= $device->{driver} %></h2>
     <h2>Type: <%= $device->{type} %></h2>

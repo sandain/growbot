@@ -247,7 +247,7 @@
 
   if (clearButton) {
     clearButton.addEventListener ('click', async function () {
-      if (!window.confirm ('Clear the calibration of ' + page.dataset.device +
+      if (!window.confirm ('Clear the calibration of ' + page.dataset.name +
           '?')) {
         return;
       }

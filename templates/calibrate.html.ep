@@ -1,13 +1,13 @@
 % layout 'default';
-% title "Calibrate $name";
-% content_for description => sprintf "Calibrate device %s", $name;
 % my $device = gb_config->{Devices}{$name};
+% title "Calibrate $device->{Name}";
+% content_for description => sprintf "Calibrate device %s", $device->{Name};
 % my $modes = $calibrate->{Modes};
 % use Mojo::JSON qw (to_json);
     <h1>Calibrate <%= $device->{Name} %></h1>
     <h2>Type: <%= $device->{Type} %></h2>
     % # The page's script sends the requests, with the form token.
-    <div id="calibration" data-device="<%= $name %>" data-token="<%= csrf_token %>">
+    <div id="calibration" data-device="<%= $name %>" data-name="<%= $device->{Name} %>" data-token="<%= csrf_token %>">
       <p id="calibration-status"></p>
       <p id="calibration-error" class="text-danger"></p>
       <noscript><p class="text-danger">Calibrating needs JavaScript.</p></noscript>
