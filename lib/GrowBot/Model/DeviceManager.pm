@@ -1525,7 +1525,9 @@ sub reportedTypes {
   my %epoch;
   foreach my $type (keys %{$types}) {
     my ($time) = $self->$_latestLine ($device, $type) or next;
-    my $epoch = eval { DateTime::Format::ISO8601->parse_datetime ($time)->epoch };
+    my $epoch = eval {
+      DateTime::Format::ISO8601->parse_datetime ($time)->epoch
+    };
     $epoch{$type} = $epoch if (defined $epoch);
   }
   return () unless (%epoch);
@@ -1795,7 +1797,8 @@ $_deviceHistoryPlot = sub {
     );
     my $file = sprintf "%s/%s-history", $folder, $type;
     # Write the svg data to a temporary file.
-    open my $fh, '>:encoding(UTF-8)', $file . ".tmp" or warn "Can't output sensor data: $!\n";
+    open my $fh, '>:encoding(UTF-8)', $file . ".tmp"
+      or warn "Can't output sensor data: $!\n";
     print $fh $painter->paint;
     $fh->close;
     # Rename the temporary file.
@@ -1860,7 +1863,8 @@ $_deviceGaugePlot = sub {
     );
     my $file = sprintf "%s/%s-gauge", $folder, $type;
     # Write the svg data to a temporary file.
-    open my $fh, '>:encoding(UTF-8)', $file . ".tmp" or warn "Can't output sensor data: $!\n";
+    open my $fh, '>:encoding(UTF-8)', $file . ".tmp"
+      or warn "Can't output sensor data: $!\n";
     print $fh $painter->paint;
     $fh->close;
     # Rename the temporary file.
@@ -2016,8 +2020,8 @@ $_loadDeviceConfig = sub {
       elsif ($key eq 'Format') {
         # One conversion for the value; %% is a percent sign.
         (my $conversions = $value // '') =~ s/%%//g;
-        if (!ref $value &&
-            $conversions =~ /\A[^%]*%[-+ 0#]*\d*(?:\.\d+)?[diufFeEgGs][^%]*\z/) {
+        my $conversion = qr/%[-+ 0#]*\d*(?:\.\d+)?[diufFeEgGs]/;
+        if (!ref $value && $conversions =~ /\A[^%]*$conversion[^%]*\z/) {
           $settings->{Format} = $value;
         }
         else {
@@ -2648,7 +2652,9 @@ $_spawnDeviceProcess = sub {
         $result = Mojo::Promise->new->ioloop ($loop)->reject ($@)
           unless (defined $result);
         $result->then (
-          sub { $stream->write (encodeMessage ({ id => $id, result => [@_] })) },
+          sub {
+            $stream->write (encodeMessage ({ id => $id, result => [@_] }));
+          },
           sub {
             my ($error) = @_;
             # The place in the driver's code means nothing to the sender.
@@ -2768,7 +2774,8 @@ $_spawnDeviceProcess = sub {
 $_latestLine = sub {
   my $self = shift;
   my ($device, $type) = @_;
-  my $file = sprintf "%s/%s/%s.txt", $self->{settings}->dataFolder, $device, $type;
+  my $file = sprintf "%s/%s/%s.txt",
+    $self->{settings}->dataFolder, $device, $type;
   # There is no file until the first reading.
   open my $fh, '<:encoding(UTF-8)', $file or return;
   my $line = <$fh>;
