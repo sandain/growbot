@@ -71,6 +71,8 @@ subtest 'opening a camera' => sub {
   isa_ok ($camera, 'Device::V4L2');
   eval { Device::V4L2->new (@CAMERA[0 .. 3]) };
   like ($@, qr/^Usage:/, 'too few arguments');
+  eval { Device::V4L2->new ('/dev/video0', 'YUYV', 640, 480, 45) };
+  like ($@, qr/Unsupported pixel format YUYV/, 'another pixel format');
 };
 
 subtest 'capturing an image' => sub {

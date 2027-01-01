@@ -42,7 +42,8 @@ Device::V4L2 is a driver for cameras supported by V4L2.
 Returns a new Device::V4L2 object. Requires the camera's device, pixel format,
 width, and height, and the number of frames to drop before the one to keep. A
 camera's first frames are too bright or too dark, until its automatic exposure
-settles. How many that takes depends on the camera and the light.
+settles. How many that takes depends on the camera and the light. The pixel
+format has to be C<MJPG>, which most USB cameras support.
 
 =item C<close>
 
@@ -121,6 +122,8 @@ sub new {
   die "Usage: $class->new (device, pixel_format, width, height, skip_frames)"
     unless (@_ == 5);
   my ($device, $pixel_format, $width, $height, $skip_frames) = @_;
+  die "Error: Unsupported pixel format $pixel_format, MJPG is required"
+    unless ($pixel_format eq 'MJPG');
   # Make sure we can find the v4l2-ctl program.
   my $v4l2_ctl_bin = `which v4l2-ctl || echo $DEFAULT_V4L2_CTL_BIN`;
   $v4l2_ctl_bin =~ s/[\r\n]+//g;
