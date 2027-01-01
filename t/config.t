@@ -43,7 +43,8 @@ sub load {
   my ($file) = @_;
   my @warnings;
   local $SIG{__WARN__} = sub { push @warnings, @_ };
-  my $manager = GrowBot::Model::DeviceManager->new (GrowBot::Config->new ($file));
+  my $settings = GrowBot::Config->new ($file);
+  my $manager = GrowBot::Model::DeviceManager->new ($settings);
   return ($manager, @warnings);
 }
 
@@ -65,7 +66,8 @@ subtest 'defaults' => sub {
   is (settings ($manager)->adminEmail, undef, 'no admin email');
   is (settings ($manager)->timeZone, 'UTC', 'the time zone');
   is (settings ($manager)->dataFolder, getcwd . '/data', 'the data folder');
-  is_deeply ([settings ($manager)->listen], ['http://*:8080'], 'the listen address');
+  is_deeply ([settings ($manager)->listen], ['http://*:8080'],
+    'the listen address');
   is_deeply ([settings ($manager)->trustedProxies], [], 'no trusted proxies');
   is (settings ($manager)->requireHTTPS, 1, 'logging in needs HTTPS');
   is (settings ($manager)->automaticResponses, 1, 'the rules respond');
@@ -89,7 +91,8 @@ subtest 'the GrowBot config' => sub {
   is_deeply (device ($manager, 'pH_1')->{Options}, ['/dev/i2c-1', '0x63'],
     'the driver options');
   is_deeply (device ($manager, 'CPU')->{Options},
-    ['cpu_thermal-virtual-0', 'temp1', 'temp1_input', 'temperature', '°C', 0, 100],
+    ['cpu_thermal-virtual-0', 'temp1', 'temp1_input', 'temperature', '°C',
+      0, 100],
     'the lm-sensors options, read as UTF-8');
 
   my $ph = device ($manager, 'pH_1')->{Actions}{Measure}{Type}{ph};
@@ -106,8 +109,8 @@ subtest 'the GrowBot config' => sub {
     [0, 50, 30], 'the temperature limits');
   is_deeply ([@{$air->{pressure}}{qw (Minimum Maximum)}], [300, 1100],
     'a measurement without limits keeps the defaults');
-  is_deeply (device ($manager, 'BME280')->{Dashboard}, [qw (humidity temperature)],
-    'the dashboard');
+  is_deeply (device ($manager, 'BME280')->{Dashboard},
+    [qw (humidity temperature)], 'the dashboard');
 
   is_deeply ($manager->measurementSettings ('pH_1', 'ph'), $ph,
     'the settings of a measurement');
@@ -198,7 +201,9 @@ subtest 'settings' => sub {
   }
 
   # TrustedProxies: the addresses given, or a warning and none.
-  $refused = ["TrustedProxies is not an address or a list of addresses, ignored\n"];
+  $refused = [
+    "TrustedProxies is not an address or a list of addresses, ignored\n"
+  ];
   @cases = (
     [ 'one address', '192.168.1.10', ['192.168.1.10'], [] ],
     [ 'a list', ['192.168.1.10', '10.0.0.0/8', '::1', 'fd00::/8'],
@@ -213,7 +218,8 @@ subtest 'settings' => sub {
   foreach my $case (@cases) {
     my ($name, $proxies, $expected, $warnings) = @{$case};
     my ($manager, @warnings) = manager ({ TrustedProxies => $proxies });
-    is_deeply ([settings ($manager)->trustedProxies], $expected, "TrustedProxies: $name");
+    is_deeply ([settings ($manager)->trustedProxies], $expected,
+      "TrustedProxies: $name");
     is_deeply (\@warnings, $warnings, "TrustedProxies: $name: the warnings");
   }
 
@@ -254,7 +260,8 @@ subtest 'devices' => sub {
   my ($manager, @warnings) = manager ({
     Devices => {
       'Tank RTD' => {
-        Type => 'EZO_RTD', Name => 'Réservoir', Options => ['/dev/i2c-1', '0x66'],
+        Type => 'EZO_RTD', Name => 'Réservoir',
+        Options => ['/dev/i2c-1', '0x66'],
         Measurements => { temperature => { Minimum => 15, Maximum => 30 } }
       },
       'Air RTD' => { Type => 'EZO_RTD', Options => ['/dev/i2c-1', '0x68'] },
@@ -565,12 +572,16 @@ subtest 'flow meters' => sub {
 
 subtest 'rules' => sub {
   my $devices = {
-    Tank => { Type => 'EZO_PH', Measurements => { ph => { WarningMinimum => 5.8 } } },
+    Tank => {
+      Type => 'EZO_PH', Measurements => { ph => { WarningMinimum => 5.8 } }
+    },
     Air  => { Type => 'BME280' },
     Pump => { Type => 'EZO_PMP' }
   };
   my $email = { Action => 'EmailAdmin', Delay => 60 };
-  my $dose = { Action => 'Dispense', Device => 'Pump', Value => 10, Delay => 60 };
+  my $dose = {
+    Action => 'Dispense', Device => 'Pump', Value => 10, Delay => 60
+  };
   my %low = (Device => 'Tank', Measurement => 'ph', Limit => 'WarningMinimum');
   # A rule watching the low pH warning, with the given changes.
   my $rule = sub { return { %low, Responses => [$email], @_ } };
@@ -590,8 +601,12 @@ subtest 'rules' => sub {
       [ $rule->() ],
       [ "Rule 1 response 1: Delay is not a number of 0 or more, ignored\n" ] ],
     [ 'a rule on the range of the plot',
-      [ $rule->(Device => 'Air', Measurement => 'humidity', Limit => 'Maximum') ],
-      [ $rule->(Device => 'Air', Measurement => 'humidity', Limit => 'Maximum') ],
+      [ $rule->(
+        Device => 'Air', Measurement => 'humidity', Limit => 'Maximum'
+      ) ],
+      [ $rule->(
+        Device => 'Air', Measurement => 'humidity', Limit => 'Maximum'
+      ) ],
       [] ],
     [ 'an unknown setting',
       [ $rule->(ValuePot => 5.5) ],
@@ -606,8 +621,12 @@ subtest 'rules' => sub {
       [],
       [ "Rule 1: device Tank has no measurement 'humidity', ignored\n" ] ],
     [ 'a rule on a pump total',
-      [ $rule->(Device => 'Pump', Measurement => 'total_volume', Limit => 'Maximum') ],
-      [ $rule->(Device => 'Pump', Measurement => 'total_volume', Limit => 'Maximum') ],
+      [ $rule->(
+        Device => 'Pump', Measurement => 'total_volume', Limit => 'Maximum'
+      ) ],
+      [ $rule->(
+        Device => 'Pump', Measurement => 'total_volume', Limit => 'Maximum'
+      ) ],
       [] ],
     [ 'a limit that does not exist',
       [ $rule->(Limit => 'Lowest') ],
@@ -620,7 +639,8 @@ subtest 'rules' => sub {
     [ 'no responses',
       [ $rule->(Responses => []), $rule->(Responses => $email) ],
       [],
-      [ "Rule 1: no responses, ignored\n", "Rule 2: no responses, ignored\n" ] ],
+      [ "Rule 1: no responses, ignored\n",
+        "Rule 2: no responses, ignored\n" ] ],
     [ 'bad responses',
       [ $rule->(Responses => [
         'EmailAdmin',
@@ -652,7 +672,9 @@ subtest 'rules' => sub {
   );
   foreach my $case (@cases) {
     my ($name, $rules, $expected, $warnings) = @{$case};
-    my ($manager, @warnings) = manager ({ Devices => $devices, Rules => $rules });
+    my ($manager, @warnings) = manager ({
+      Devices => $devices, Rules => $rules
+    });
     is_deeply ($manager->{config}{Rules}, $expected, $name);
     is_deeply (\@warnings, $warnings, "$name: the warnings");
   }
@@ -710,7 +732,8 @@ subtest 'separate managers' => sub {
     AppName => 'First', Devices => { 'First RTD' => { Type => 'EZO_RTD' } }
   });
   my ($second) = manager ({});
-  is (settings ($second)->name, 'GrowBot', 'a later manager has the default name');
+  is (settings ($second)->name, 'GrowBot',
+    'a later manager has the default name');
   ok (!grep ({ $_ eq 'First RTD' } $second->devices),
     "and not the earlier manager's devices");
 };
