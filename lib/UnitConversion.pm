@@ -1185,177 +1185,43 @@ my %CONVERSION = (
     &TABLESPOON      => sub { $_cubicinch2tablespoon->($_teaspoon2cubicinch->(@_)) }
   },
   # Mass
-  # Equivalent units, used in place of each other: Mg = t, Gg = kt, Tg = Mt, Pg = Gt.
-  &GIGATONNE => {
-    &KILOGRAM        => sub { convertSI (@_, PETAGRAM, KILOGRAM) },
-    &GRAM            => sub { convertSI (@_, PETAGRAM, GRAM) },
-    &CENTIGRAM       => sub { convertSI (@_, PETAGRAM, CENTIGRAM) },
-    &MILLIGRAM       => sub { convertSI (@_, PETAGRAM, MILLIGRAM) },
-    &MICROGRAM       => sub { convertSI (@_, PETAGRAM, MICROGRAM) },
-    &NANOGRAM        => sub { convertSI (@_, PETAGRAM, NANOGRAM) },
-    &PICOGRAM        => sub { convertSI (@_, PETAGRAM, PICOGRAM) },
-    &TON             => sub { $_ounce2ton->($_gram2ounce->(convertSI (@_, PETAGRAM, GRAM))) },
-    &POUND           => sub { $_ounce2pound->($_gram2ounce->(convertSI (@_, PETAGRAM, GRAM))) },
-    &OUNCE           => sub { $_gram2ounce->(convertSI (@_, PETAGRAM, GRAM)) }
-  },
-  &MEGATONNE => {
-    &KILOGRAM        => sub { convertSI (@_, TERAGRAM, KILOGRAM) },
-    &GRAM            => sub { convertSI (@_, TERAGRAM, GRAM) },
-    &CENTIGRAM       => sub { convertSI (@_, TERAGRAM, CENTIGRAM) },
-    &MILLIGRAM       => sub { convertSI (@_, TERAGRAM, MILLIGRAM) },
-    &MICROGRAM       => sub { convertSI (@_, TERAGRAM, MICROGRAM) },
-    &NANOGRAM        => sub { convertSI (@_, TERAGRAM, NANOGRAM) },
-    &PICOGRAM        => sub { convertSI (@_, TERAGRAM, PICOGRAM) },
-    &TON             => sub { $_ounce2ton->($_gram2ounce->(convertSI (@_, TERAGRAM, GRAM))) },
-    &POUND           => sub { $_ounce2pound->($_gram2ounce->(convertSI (@_, TERAGRAM, GRAM))) },
-    &OUNCE           => sub { $_gram2ounce->(convertSI (@_, TERAGRAM, GRAM)) }
-  },
-  &KILOTONNE => {
-    &KILOGRAM        => sub { convertSI (@_, GIGAGRAM, KILOGRAM) },
-    &GRAM            => sub { convertSI (@_, GIGAGRAM, GRAM) },
-    &CENTIGRAM       => sub { convertSI (@_, GIGAGRAM, CENTIGRAM) },
-    &MILLIGRAM       => sub { convertSI (@_, GIGAGRAM, MILLIGRAM) },
-    &MICROGRAM       => sub { convertSI (@_, GIGAGRAM, MICROGRAM) },
-    &NANOGRAM        => sub { convertSI (@_, GIGAGRAM, NANOGRAM) },
-    &PICOGRAM        => sub { convertSI (@_, GIGAGRAM, PICOGRAM) },
-    &TON             => sub { $_ounce2ton->($_gram2ounce->(convertSI (@_, GIGAGRAM, GRAM))) },
-    &POUND           => sub { $_ounce2pound->($_gram2ounce->(convertSI (@_, GIGAGRAM, GRAM))) },
-    &OUNCE           => sub { $_gram2ounce->(convertSI (@_, GIGAGRAM, GRAM)) }
-  },
+  # Equivalent units, used in place of each other: Mg = t.
   &TONNE => {
-    &KILOGRAM        => sub { convertSI (@_, MEGAGRAM, KILOGRAM) },
     &GRAM            => sub { convertSI (@_, MEGAGRAM, GRAM) },
-    &CENTIGRAM       => sub { convertSI (@_, MEGAGRAM, CENTIGRAM) },
-    &MILLIGRAM       => sub { convertSI (@_, MEGAGRAM, MILLIGRAM) },
-    &MICROGRAM       => sub { convertSI (@_, MEGAGRAM, MICROGRAM) },
-    &NANOGRAM        => sub { convertSI (@_, MEGAGRAM, NANOGRAM) },
-    &PICOGRAM        => sub { convertSI (@_, MEGAGRAM, PICOGRAM) },
     &TON             => sub { $_ounce2ton->($_gram2ounce->(convertSI (@_, MEGAGRAM, GRAM))) },
     &POUND           => sub { $_ounce2pound->($_gram2ounce->(convertSI (@_, MEGAGRAM, GRAM))) },
     &OUNCE           => sub { $_gram2ounce->(convertSI (@_, MEGAGRAM, GRAM)) }
   },
-  &KILOGRAM => {
-    &GIGATONNE       => sub { convertSI (@_, KILOGRAM, PETAGRAM) },
-    &MEGATONNE       => sub { convertSI (@_, KILOGRAM, TERAGRAM) },
-    &KILOTONNE       => sub { convertSI (@_, KILOGRAM, GIGAGRAM) },
-    &TONNE           => sub { convertSI (@_, KILOGRAM, MEGAGRAM) },
-    &TON             => sub { $_ounce2ton->($_gram2ounce->(convertSI (@_, KILOGRAM, GRAM))) },
-    &POUND           => sub { $_ounce2pound->($_gram2ounce->(convertSI (@_, KILOGRAM, GRAM))) },
-    &OUNCE           => sub { $_gram2ounce->(convertSI (@_, KILOGRAM, GRAM)) }
-  },
   &GRAM => {
-    &GIGATONNE       => sub { convertSI (@_, GRAM, PETAGRAM) },
-    &MEGATONNE       => sub { convertSI (@_, GRAM, TERAGRAM) },
-    &KILOTONNE       => sub { convertSI (@_, GRAM, GIGAGRAM) },
     &TONNE           => sub { convertSI (@_, GRAM, MEGAGRAM) },
     &TON             => sub { $_ounce2ton->($_gram2ounce->(@_)) },
     &POUND           => sub { $_ounce2pound->($_gram2ounce->(@_)) },
     &OUNCE           => sub { $_gram2ounce->(@_) }
   },
-  &CENTIGRAM => {
-    &GIGATONNE       => sub { convertSI (@_, CENTIGRAM, PETAGRAM) },
-    &MEGATONNE       => sub { convertSI (@_, CENTIGRAM, TERAGRAM) },
-    &KILOTONNE       => sub { convertSI (@_, CENTIGRAM, GIGAGRAM) },
-    &TONNE           => sub { convertSI (@_, CENTIGRAM, MEGAGRAM) },
-    &TON             => sub { $_ounce2ton->($_gram2ounce->(convertSI (@_, CENTIGRAM, GRAM))) },
-    &POUND           => sub { $_ounce2pound->($_gram2ounce->(convertSI (@_, CENTIGRAM, GRAM))) },
-    &OUNCE           => sub { $_gram2ounce->(convertSI (@_, CENTIGRAM, GRAM)) }
-  },
-  &MILLIGRAM => {
-    &GIGATONNE       => sub { convertSI (@_, MILLIGRAM, PETAGRAM) },
-    &MEGATONNE       => sub { convertSI (@_, MILLIGRAM, TERAGRAM) },
-    &KILOTONNE       => sub { convertSI (@_, MILLIGRAM, GIGAGRAM) },
-    &TONNE           => sub { convertSI (@_, MILLIGRAM, MEGAGRAM) },
-    &TON             => sub { $_ounce2ton->($_gram2ounce->(convertSI (@_, MILLIGRAM, GRAM))) },
-    &POUND           => sub { $_ounce2pound->($_gram2ounce->(convertSI (@_, MILLIGRAM, GRAM))) },
-    &OUNCE           => sub { $_gram2ounce->(convertSI (@_, MILLIGRAM, GRAM)) }
-  },
-  &MICROGRAM => {
-    &GIGATONNE       => sub { convertSI (@_, MICROGRAM, PETAGRAM) },
-    &MEGATONNE       => sub { convertSI (@_, MICROGRAM, TERAGRAM) },
-    &KILOTONNE       => sub { convertSI (@_, MICROGRAM, GIGAGRAM) },
-    &TONNE           => sub { convertSI (@_, MICROGRAM, MEGAGRAM) },
-    &TON             => sub { $_ounce2ton->($_gram2ounce->(convertSI (@_, MICROGRAM, GRAM))) },
-    &POUND           => sub { $_ounce2pound->($_gram2ounce->(convertSI (@_, MICROGRAM, GRAM))) },
-    &OUNCE           => sub { $_gram2ounce->(convertSI (@_, MICROGRAM, GRAM)) }
-  },
-  &NANOGRAM => {
-    &GIGATONNE       => sub { convertSI (@_, NANOGRAM, PETAGRAM) },
-    &MEGATONNE       => sub { convertSI (@_, NANOGRAM, TERAGRAM) },
-    &KILOTONNE       => sub { convertSI (@_, NANOGRAM, GIGAGRAM) },
-    &TONNE           => sub { convertSI (@_, NANOGRAM, MEGAGRAM) },
-    &TON             => sub { $_ounce2ton->($_gram2ounce->(convertSI (@_, NANOGRAM, GRAM))) },
-    &POUND           => sub { $_ounce2pound->($_gram2ounce->(convertSI (@_, NANOGRAM, GRAM))) },
-    &OUNCE           => sub { $_gram2ounce->(convertSI (@_, NANOGRAM, GRAM)) }
-  },
-  &PICOGRAM => {
-    &GIGATONNE       => sub { convertSI (@_, PICOGRAM, PETAGRAM) },
-    &MEGATONNE       => sub { convertSI (@_, PICOGRAM, TERAGRAM) },
-    &KILOTONNE       => sub { convertSI (@_, PICOGRAM, GIGAGRAM) },
-    &TONNE           => sub { convertSI (@_, PICOGRAM, MEGAGRAM) },
-    &TON             => sub { $_ounce2ton->($_gram2ounce->(convertSI (@_, PICOGRAM, GRAM))) },
-    &POUND           => sub { $_ounce2pound->($_gram2ounce->(convertSI (@_, PICOGRAM, GRAM))) },
-    &OUNCE           => sub { $_gram2ounce->(convertSI (@_, PICOGRAM, GRAM)) }
-  },
   &TON => {
-    &GIGATONNE       => sub { convertSI ($_ounce2gram->($_ton2ounce->(@_)), GRAM, PETAGRAM) },
-    &MEGATONNE       => sub { convertSI ($_ounce2gram->($_ton2ounce->(@_)), GRAM, TERAGRAM) },
-    &KILOTONNE       => sub { convertSI ($_ounce2gram->($_ton2ounce->(@_)), GRAM, GIGAGRAM) },
     &TONNE           => sub { convertSI ($_ounce2gram->($_ton2ounce->(@_)), GRAM, MEGAGRAM) },
-    &KILOGRAM        => sub { convertSI ($_ounce2gram->($_ton2ounce->(@_)), GRAM, KILOGRAM) },
     &GRAM            => sub { $_ounce2gram->($_ton2ounce->(@_)) },
-    &CENTIGRAM       => sub { convertSI ($_ounce2gram->($_ton2ounce->(@_)), GRAM, CENTIGRAM) },
-    &MILLIGRAM       => sub { convertSI ($_ounce2gram->($_ton2ounce->(@_)), GRAM, MILLIGRAM) },
-    &MICROGRAM       => sub { convertSI ($_ounce2gram->($_ton2ounce->(@_)), GRAM, MICROGRAM) },
-    &NANOGRAM        => sub { convertSI ($_ounce2gram->($_ton2ounce->(@_)), GRAM, NANOGRAM) },
-    &PICOGRAM        => sub { convertSI ($_ounce2gram->($_ton2ounce->(@_)), GRAM, PICOGRAM) },
     &POUND           => sub { $_ounce2pound->($_ton2ounce->(@_)) },
     &OUNCE           => sub { $_ton2ounce->(@_) }
   },
   &POUND => {
-    &GIGATONNE       => sub { convertSI ($_ounce2gram->($_pound2ounce->(@_)), GRAM, PETAGRAM) },
-    &MEGATONNE       => sub { convertSI ($_ounce2gram->($_pound2ounce->(@_)), GRAM, TERAGRAM) },
-    &KILOTONNE       => sub { convertSI ($_ounce2gram->($_pound2ounce->(@_)), GRAM, GIGAGRAM) },
     &TONNE           => sub { convertSI ($_ounce2gram->($_pound2ounce->(@_)), GRAM, MEGAGRAM) },
-    &KILOGRAM        => sub { convertSI ($_ounce2gram->($_pound2ounce->(@_)), GRAM, KILOGRAM) },
     &GRAM            => sub { $_ounce2gram->($_pound2ounce->(@_)) },
-    &CENTIGRAM       => sub { convertSI ($_ounce2gram->($_pound2ounce->(@_)), GRAM, CENTIGRAM) },
-    &MILLIGRAM       => sub { convertSI ($_ounce2gram->($_pound2ounce->(@_)), GRAM, MILLIGRAM) },
-    &MICROGRAM       => sub { convertSI ($_ounce2gram->($_pound2ounce->(@_)), GRAM, MICROGRAM) },
-    &NANOGRAM        => sub { convertSI ($_ounce2gram->($_pound2ounce->(@_)), GRAM, NANOGRAM) },
-    &PICOGRAM        => sub { convertSI ($_ounce2gram->($_pound2ounce->(@_)), GRAM, PICOGRAM) },
     &TON             => sub { $_ounce2ton->($_pound2ounce->(@_)) },
     &OUNCE           => sub { $_pound2ounce->(@_) }
   },
   &OUNCE => {
-    &GIGATONNE       => sub { convertSI ($_ounce2gram->(@_), GRAM, PETAGRAM) },
-    &MEGATONNE       => sub { convertSI ($_ounce2gram->(@_), GRAM, TERAGRAM) },
-    &KILOTONNE       => sub { convertSI ($_ounce2gram->(@_), GRAM, GIGAGRAM) },
     &TONNE           => sub { convertSI ($_ounce2gram->(@_), GRAM, MEGAGRAM) },
-    &KILOGRAM        => sub { convertSI ($_ounce2gram->(@_), GRAM, KILOGRAM) },
     &GRAM            => sub { $_ounce2gram->(@_) },
-    &CENTIGRAM       => sub { convertSI ($_ounce2gram->(@_), GRAM, CENTIGRAM) },
-    &MILLIGRAM       => sub { convertSI ($_ounce2gram->(@_), GRAM, MILLIGRAM) },
-    &MICROGRAM       => sub { convertSI ($_ounce2gram->(@_), GRAM, MICROGRAM) },
-    &NANOGRAM        => sub { convertSI ($_ounce2gram->(@_), GRAM, NANOGRAM) },
-    &PICOGRAM        => sub { convertSI ($_ounce2gram->(@_), GRAM, PICOGRAM) },
     &TON             => sub { $_ounce2ton->(@_) },
     &POUND           => sub { $_ounce2pound->(@_) }
   },
   # Illuminance
-  &MILLILUX => {
-    &FOOTCANDLE => sub { $_lux2footcandle->(convertSI (@_, MILLILUX, LUX)) }
-  },
   &LUX => {
     &FOOTCANDLE => sub { $_lux2footcandle->(@_) }
   },
-  &KILOLUX => {
-    &FOOTCANDLE => sub { $_lux2footcandle->(convertSI (@_, KILOLUX, LUX)) }
-  },
   &FOOTCANDLE => {
-    &MILLILUX => sub { convertSI ($_footcandle2lux->(@_), LUX, MILLILUX) },
-    &LUX      => sub { $_footcandle2lux->(@_) },
-    &KILOLUX  => sub { convertSI ($_footcandle2lux->(@_), LUX, KILOLUX) }
+    &LUX => sub { $_footcandle2lux->(@_) }
   },
   # Pressure
   # Equivalent units, used in place of each other: hPa = mbar.
