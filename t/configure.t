@@ -79,8 +79,10 @@ my $config = {
   Devices => {
     pH    => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x63],
       Comment => 'Kept, though the page does not show it' },
-    Pump  => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x67] },
-    Mute  => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x69] },
+    Pump  => { Type => 'EZO_PMP', Name => 'Base pump',
+      Options => ['/dev/i2c-1', 0x67] },
+    Mute  => { Type => 'EZO_PMP', Name => 'Acid pump',
+      Options => ['/dev/i2c-1', 0x69] },
     Spare => { Type => 'EZO_PMP', Options => ['/dev/i2c-1', 0x70] }
   }
 };
@@ -286,27 +288,29 @@ subtest 'refused' => sub {
   ok ($dosed, 'a dose is running');
   $t->app->calibrations->{$_} = { user => 'jason', until => time + 60 }
     foreach (qw (Mute pH));
-  my $busy = 'Mute is being calibrated by jason; pH is being calibrated by ' .
-    'jason; Pump has a dose running or paused';
+  my $busy = 'Acid pump is being calibrated by jason; pH is being calibrated ' .
+    'by jason; Base pump has a dose running or paused';
   request ($admin, $token, 'save', {
     %devices,
     Mute => { %{$devices{Mute}}, Name => 'Quiet' },
     pH => { %{$devices{pH}}, Name => 'Tank' },
     Pump => { %{$devices{Pump}}, Limits => { Dose => 5 } }
-  })->status_is (409)->json_is ('/error' => $busy);
+  })->status_is (409)->json_is ('/error' => $busy, "the devices' saved names");
   # A paused dose.
   $manager->command ('Pump', 'DispensePause')->wait;
   $t->app->calibrations->{$_}{until} = time - 1 foreach (qw (Mute pH));
   request ($admin, $token, 'save', {
     %devices, Pump => { %{$devices{Pump}}, Limits => { Dose => 5 } }
-  })->status_is (409)->json_is ('/error' => 'Pump has a dose running or paused',
-    'a paused dose, without the lapsed session');
+  })->status_is (409)->json_is (
+    '/error' => 'Base pump has a dose running or paused',
+    'a paused dose, without the lapsed session'
+  );
   request ($admin, $token, 'save', { %devices, Mute => undef })
     ->status_is (400, "a device that isn't an object");
   my %withoutMute = %devices;
   delete $withoutMute{Mute};
   request ($admin, $token, 'save', \%withoutMute)->status_is (502)
-    ->json_is ('/error' => 'Unable to tell whether Mute is dosing: ' .
+    ->json_is ('/error' => 'Unable to tell whether Acid pump is dosing: ' .
       'Syntax error');
   is_deeply (saved (), $config->{Devices}, 'nothing is saved');
   is ($manager->{config}{Devices}{pH}{Name}, 'pH', 'nor applied');
@@ -314,12 +318,13 @@ subtest 'refused' => sub {
     "ana\tconfig\tDevices: refused: the page had expired",
     "ana\tconfig\tDevices: refused: Device Spare: Options is not a list of " .
       'values, ignored',
-    "ana\tconfig\tDevices: refused: $busy",
+    "ana\tconfig\tDevices: refused: Mute is being calibrated by jason; pH is " .
+      'being calibrated by jason; Pump has a dose running or paused',
     "ana\tconfig\tDevices: refused: Pump has a dose running or paused",
     "ana\tconfig\tDevices: refused: Device Mute is not an object, ignored",
     "ana\tconfig\tDevices: Unable to tell whether Mute is dosing: " .
       'Syntax error'
-  ], 'the control log');
+  ], "the control log, with the devices' keys");
 
   # Once the dose is stopped, the pump isn't busy.
   $manager->command ('Pump', 'DispenseStop')->wait;
@@ -563,7 +568,7 @@ subtest 'the time zone' => sub {
   $t->app->calibrations->{pH} = { user => 'jason', until => time + 60 };
   $answers->spew ('');
   request ($admin, $token, 'save', $devices, $denver)->status_is (409)
-    ->json_is ('/error' => 'pH is being calibrated by jason');
+    ->json_is ('/error' => 'Tank is being calibrated by jason');
   is ($zone->(), 'UTC', 'nothing is saved while a device is busy');
   delete $t->app->calibrations->{pH};
 
@@ -654,7 +659,7 @@ subtest 'the data folder' => sub {
   $t->app->calibrations->{pH} = { user => 'jason', until => time + 60 };
   request ($admin, $token, 'save', $devices, { DataFolder => "$new" })
     ->status_is (409)
-    ->json_is ('/error' => 'pH is being calibrated by jason');
+    ->json_is ('/error' => 'Tank is being calibrated by jason');
   delete $t->app->calibrations->{pH};
   ok (-e "$data/control.log" && !-e $new,
     'nothing is moved if the folder is refused or a device is busy');

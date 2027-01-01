@@ -172,10 +172,15 @@ sub save {
     });
   }
   my @changed = @{$check->{settings}};
+  my $dm = $self->app->device_manager;
   $self->render_later;
   $self->$_busy (@{$check->{removed}}, @{$check->{changed}})->then (sub {
     my @busy = @_;
-    return Mojo::Promise->reject (join ('; ', @busy), 'busy') if (@busy);
+    # The page has the devices' names, and the log their keys.
+    return Mojo::Promise->reject (
+      join ('; ', map { $dm->name ($_->[0]) . " $_->[1]" } @busy), 'busy',
+      join ('; ', map { "$_->[0] $_->[1]" } @busy)
+    ) if (@busy);
     my $changes = $self->$_apply ({
       Devices => $devices, map { $_ => $settings->{$_} } @changed
     });
@@ -188,11 +193,12 @@ sub save {
       'Devices: saved: ' . (@done ? join ('; ', @done) : 'nothing changed'));
     $self->render (json => { settings => \@changed, %{$changes} });
   })->catch (sub {
-    my ($error, $why) = @_;
+    my ($error, $why, $logged) = @_;
     $error =~ s/\n\z//;
+    $logged //= $error;
     my $refused = defined $why && $why eq 'busy';
     $self->control_log ($user, 'config',
-      'Devices: ' . ($refused ? 'refused: ' : '') . $error);
+      'Devices: ' . ($refused ? 'refused: ' : '') . $logged);
     $self->json_error (
       $refused ? 409 : defined $why && $why eq 'failed' ? 502 : 500, $error
     );
@@ -348,10 +354,10 @@ $_logsOut = sub {
     "won't count as HTTPS under the new settings";
 };
 
-# Find which of the given devices are busy, and return a promise of why each
-# is: a calibration session, or a pump with a dose running or paused. A pump
-# that isn't running can't be dosing. Rejected, with 'failed', if a pump can't
-# say.
+# Find which of the given devices are busy, and return a promise of each as
+# [device, why]: a calibration session, or a pump with a dose running or
+# paused. A pump that isn't running can't be dosing. If a pump can't say, it is
+# rejected with the error, 'failed', and the error for the log.
 $_busy = sub {
   my $self = shift;
   my @devices = @_;
@@ -362,7 +368,7 @@ $_busy = sub {
   foreach my $device (@devices) {
     my $session = $calibrations->{$device};
     if (defined $session && $session->{until} > time) {
-      push @busy, "$device is being calibrated by $session->{user}";
+      push @busy, [$device, "is being calibrated by $session->{user}"];
       next;
     }
     next unless (defined $self->dosing ($device) && $dm->running ($device));
@@ -374,12 +380,14 @@ $_busy = sub {
         return $dm->command ($device, 'DispensePauseStatus');
       })->then (sub {
         my ($paused) = @_;
-        push @busy, "$device has a dose running or paused"
+        push @busy, [$device, 'has a dose running or paused']
           if ($dispensing || $paused);
       })->catch (sub {
         my ($error) = @_;
+        my $name = $dm->name ($device);
         return Mojo::Promise->reject (
-          "Unable to tell whether $device is dosing: $error", 'failed'
+          "Unable to tell whether $name is dosing: $error", 'failed',
+          "Unable to tell whether $device is dosing: $error"
         );
       });
     });
