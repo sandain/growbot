@@ -1,3 +1,5 @@
 % use Mojo::JSON qw (to_json);
 % # The types in the latest measurement, as on the device pages.
-%== to_json ({ map { $_ => json_reading (reading ($name, $_)) } reported_types ($name) });
+% my %readings = map { $_ => json_reading (reading ($name, $_)) }
+%   reported_types ($name);
+%== to_json (\%readings);

@@ -9,9 +9,11 @@
       %   # Only the types in the latest measurement, so an output turned off
       %   # on the device isn't shown.
       %   my $measurements = $d->{measurements} // {};
-      %   my @types = grep { exists $measurements->{$_} } sort @{$d->{dashboard} // []};
+      %   my $dashboard = $d->{dashboard} // [];
+      %   my @types = grep { exists $measurements->{$_} } sort @{$dashboard};
       %   # Before the first reading, one card says so.
-      %   my $none = defined $d->{measurements} && !%{$measurements} && @{$d->{dashboard} // []};
+      %   my $none = defined $d->{measurements} && !%{$measurements} &&
+      %     @{$dashboard};
       %   foreach my $type ($none ? (undef) : @types) {
       %     my $m = defined $type ? $measurements->{$type} : {};
         <div class="col-lg-4 portfolio-item">
@@ -21,11 +23,13 @@
                 <a href="/device/<%= $device %>"><%= $d->{name} %></a>
               </h5>
               % if (defined $type) {
+              % my $history = "/device/$device/history/$type";
               <h6 class="card-subtitle text-center text-muted">
-                <a href="/device/<%= $device %>/history/<%= $type %>"><%= $m->{type} %></a>
+                <a href="<%= $history %>"><%= $m->{type} %></a>
               </h6>
               % }
-              % my $gauge = defined $type ? current ($device, $type, "svg", 20) : undef;
+              % my $gauge;
+              % $gauge = current ($device, $type, "svg", 20) if (defined $type);
               % if (defined $gauge) {
               <a href="/device/<%= $device %>/history/<%= $type %>.svg">
                 <div class="text-center">
@@ -43,7 +47,8 @@
           </div>
         </div>
       %   }
-      %   if (defined camera ($device) && grep { $_ eq 'picture' } @{$d->{dashboard}}) {
+      %   if (defined camera ($device) &&
+      %     grep { $_ eq 'picture' } @{$dashboard}) {
         <div class="col-lg-4 portfolio-item">
           <div class="card h-100">
             <div class="card-body">
@@ -51,12 +56,15 @@
                 <a href="/device/<%= $device %>"><%= $d->{name} %></a>
               </h5>
               % if (!defined current_user) {
-              <p class="text-center text-muted"><a href="/login">Log in</a> to see the picture.</p>
+              <p class="text-center text-muted">
+                <a href="/login">Log in</a> to see the picture.
+              </p>
               % } elsif (defined (my $time = picture_time ($device))) {
               <h6 class="card-subtitle text-center text-muted"><%= $time %></h6>
               <a href="/device/<%= $device %>/picture.jpg">
                 <figure class="figure w-100">
-                  <img class="img-fluid" src="/device/<%= $device %>/picture.jpg" alt="The last picture">
+                  <img class="img-fluid" alt="The last picture"
+                    src="/device/<%= $device %>/picture.jpg">
                 </figure>
               </a>
               % } else {

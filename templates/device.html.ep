@@ -14,12 +14,14 @@
     % }
     % if (defined camera ($name)) {
     %   if (!defined current_user) {
-    <p><a href="<%= url_for ('/login')->query (next => "/device/$name") %>">Log in</a> to see the pictures.</p>
+    %     my $login = url_for ('/login')->query (next => "/device/$name");
+    <p><a href="<%= $login %>">Log in</a> to see the pictures.</p>
     %   } elsif (defined (my $time = picture_time ($name))) {
     <h3>Last picture: <%= $time %></h3>
     <a href="/device/<%= $name %>/picture.jpg">
       <figure class="figure w-100">
-        <img class="img-fluid" src="/device/<%= $name %>/picture.jpg" alt="The last picture">
+        <img class="img-fluid" alt="The last picture"
+          src="/device/<%= $name %>/picture.jpg">
       </figure>
     </a>
     %   } else {

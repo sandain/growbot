@@ -3,16 +3,21 @@
 <head>
   <title><%= title %></title>
   <meta charset="utf-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"/>
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1, shrink-to-fit=no"/>
   <meta name="description" content="<%= content 'description' %>"/>
   <link rel="icon" href="/assets/favicon.svg" type="image/x-icon"/>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" integrity="sha384-1BmE4kWBq78iYhFldvKuhfTAU6auU8tT94WrHftjDbrCEXSU1oBoqyl2QvZ6jIW3" crossorigin="anonymous"/>
+  <link rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css"
+    integrity="sha384-1BmE4kWBq78iYhFldvKuhfTAU6auU8tT94WrHftjDbrCEXSU1oBoqyl2QvZ6jIW3"
+    crossorigin="anonymous"/>
   <link rel="stylesheet" href="/assets/default.css"/>
 </head>
 <body>
   <nav class="navbar navbar-expand navbar-light bg-light flex-column">
     <div class="w-100">
-      <a class="navbar-brand p-3 text-black font-weight-bold" href="#">GrowBot</a>
+      <a class="navbar-brand p-3 text-black font-weight-bold"
+        href="#">GrowBot</a>
     </div>
     <div class="w-100">
       <ul class="navbar-nav w-100">
@@ -22,10 +27,15 @@
         % # The device names only for those who may view them.
         % if (has_role 'viewer') {
         <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Devices</a>
-          <ul class="dropdown-menu" id="device-menu" aria-labelledby="navbarDropdown">
+          <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown"
+            role="button" data-bs-toggle="dropdown"
+            aria-expanded="false">Devices</a>
+          <ul class="dropdown-menu" id="device-menu"
+            aria-labelledby="navbarDropdown">
             % foreach my $device (gb_devices) {
-            <li><a class="dropdown-item" href="/device/<%= $device %>"><%= gb_config->{Devices}{$device}{Name} %></a></li>
+            %   my $name = gb_config->{Devices}{$device}{Name};
+            <li><a class="dropdown-item"
+              href="/device/<%= $device %>"><%= $name %></a></li>
             % }
           </ul>
         </li>
@@ -42,7 +52,8 @@
         % }
         % if (defined (my $user = current_user)) {
         <li class="nav-item ms-auto d-flex align-items-center">
-          <span class="navbar-text" id="current-user"><%= $user %> (<%= current_role %>)</span>
+          <span class="navbar-text"
+            id="current-user"><%= $user %> (<%= current_role %>)</span>
           <form method="post" action="/logout">
             %= csrf_field
             <button type="submit" class="btn btn-link nav-link">Log out</button>
@@ -57,6 +68,9 @@
     </div>
   </nav>
   <main class="bg-body text-dark"><%= content %>  </main>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-ka7Sk0Gln4gmtz2MlQnikT1wXgYsOg+OMhuP+IlRH9sENBO0LRn5q+8nbTov4+1p" crossorigin="anonymous"></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"
+    integrity="sha384-ka7Sk0Gln4gmtz2MlQnikT1wXgYsOg+OMhuP+IlRH9sENBO0LRn5q+8nbTov4+1p"
+    crossorigin="anonymous"></script>
 </body>
 </html>

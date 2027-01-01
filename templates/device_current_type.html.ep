@@ -3,7 +3,8 @@
 % my $device = from_json device ($name, $type);
 % my $m = $device->{measurements}{$type};
 % title sprintf "%s - %s", $device->{name}, $m->{type};
-% content_for description => sprintf "Current %s from device %s", $m->{type}, $device->{name};
+% content_for description => sprintf "Current %s from device %s",
+%   $m->{type}, $device->{name};
     <h1><%= $device->{name} %></h1>
     <h2>Driver: <%= $device->{driver} %></h2>
     <h2>Type: <%= $device->{type} %></h2>
