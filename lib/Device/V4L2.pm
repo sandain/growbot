@@ -44,14 +44,14 @@ Closes the device.
 
 =item C<capture>
 
-Capture an image from the camera.
+Capture an image from the camera. Dies if there is no image.
 
 =back
 
 =head1 DEPENDENCIES
 
-Device::V4L2 requires Perl version 5.10 or later, File::Temp, v4l-utils, and
-ImageMagick.
+Device::V4L2 requires Perl version 5.10 or later, File::Temp, IPC::Open3,
+v4l-utils, and ImageMagick.
 
 =head1 FEEDBACK
 
@@ -101,9 +101,13 @@ use warnings;
 use utf8;
 use v5.10;
 use File::Temp;
+use IPC::Open3;
 
 my $DEFAULT_V4L2_CTL_BIN = '/usr/bin/v4l2-ctl';
 my $DEFAULT_CONVERT_BIN = '/usr/bin/convert';
+
+# Private methods. Defined below.
+my $_run;
 
 sub new {
   my $class = shift;
@@ -137,20 +141,38 @@ sub close {
 sub capture {
   my $self = shift;
   my ($file_name) = @_;
-  my $v4l2_ctl_bin = $self->{v4l2_ctl_bin};
   my $convert_bin = $self->{convert_bin};
-  my $device = $self->{device};
   my $tmp = File::Temp->new (TEMPLATE => 'v4l2XXXXXX');
   my $fmt = sprintf "width=%s,height=%s,pixelformat=%s",
     $self->{width}, $self->{height}, $self->{pixel_format};
-  `$v4l2_ctl_bin \\
-    --device $device \\
-    --stream-mmap \\
-    --set-fmt-video=$fmt \\
-    --stream-to=$tmp \\
-    --stream-count=10 \\
-    2>/dev/null`;
+  my $output = $self->$_run (
+    '--device', $self->{device},
+    '--stream-mmap',
+    "--set-fmt-video=$fmt",
+    "--stream-to=$tmp",
+    '--stream-count=10'
+  );
+  # A camera that sends nothing may not count as an error to v4l2-ctl.
+  die "Error: No image from $self->{device}: $output" unless (-s "$tmp");
   `$convert_bin $tmp $file_name 2>/dev/null`;
 }
+
+## Private methods.
+
+# Run v4l2-ctl with the given arguments and return its output.  Run it without
+# a shell, so the arguments need no quoting.  Its error messages are read with
+# its output, as it also writes its progress there, which would fill the log.
+$_run = sub {
+  my $self = shift;
+  my @args = @_;
+  my $pid = open3 (my $in, my $out, undef, $self->{v4l2_ctl_bin}, @args);
+  # This package has its own close method, so name the built in one.
+  CORE::close ($in);
+  my $output = do { local $/; <$out> } // '';
+  waitpid ($pid, 0);
+  die sprintf "Error: v4l2-ctl %s exited with status %d: %s",
+    join (' ', @args), $? >> 8, $output if ($?);
+  return $output;
+};
 
 1;
