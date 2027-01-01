@@ -151,7 +151,8 @@ $_known = sub {
   my $devices = $self->gb_config->{Devices};
   return 0 unless (exists $devices->{$name});
   return 1 unless (defined $type);
-  return defined $devices->{$name}{Actions}{Measure}{Type}{$type};
+  my $measure = $devices->{$name}{Actions}{Measure} // {};
+  return defined $measure->{Type}{$type};
 };
 
 # Stash the SVG plot drawn by the given helper, current or history, when the

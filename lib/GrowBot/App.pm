@@ -563,7 +563,7 @@ $_registerHelpers = sub {
       "type"      => $config->{Devices}{$name}{Type},
       "dashboard" => $config->{Devices}{$name}{Dashboard}
     };
-    if (defined $config->{Devices}{$name}{Actions}{Measure}{Type}) {
+    if (defined $config->{Devices}{$name}{Actions}{Measure}) {
       @types = $dm->reportedTypes ($name) unless (@types);
       # Empty until the first reading.
       $data->{measurements} = {};

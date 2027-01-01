@@ -419,4 +419,19 @@ subtest 'only the types in the latest measurement' => sub {
   is_deeply (\@warnings, [], 'no warnings');
 };
 
+subtest 'a device without measurements' => sub {
+  my $t = client (Tent => {
+    Type => 'V4L2', Options => ['/dev/video0', 'MJPG', 1920, 1080, 60, '']
+  });
+  $t->get_ok ($_)->status_is (200) foreach (
+    '/', '/device/Tent', '/device/Tent.json', '/device/Tent/current',
+    '/device/Tent/history'
+  );
+  $t->get_ok ('/device/Tent/current/temperature')->status_is (404);
+  # A changed device is restarted when the configuration is saved.
+  is_deeply ($t->app->device_manager->reload,
+    { added => [], changed => [], removed => [] },
+    'its pages leave its configuration as it was');
+};
+
 done_testing;

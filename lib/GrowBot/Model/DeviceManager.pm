@@ -1471,7 +1471,8 @@ sub rules {
 sub reportedTypes {
   my $self = shift;
   my ($device) = @_;
-  my $types = $self->{config}{Devices}{$device}{Actions}{Measure}{Type} // {};
+  my $measure = $self->{config}{Devices}{$device}{Actions}{Measure} // {};
+  my $types = $measure->{Type} // {};
   # One measurement writes all of its types with the same time, so a type
   # with an older latest reading is one the device no longer reports.
   my %epoch;
