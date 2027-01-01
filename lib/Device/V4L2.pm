@@ -17,11 +17,11 @@ Device::V4L2 - Driver for cameras supported by V4L2.
   my $device = '/dev/video0';
   my $pixel_format = 'MJPG';
   my $width = 1920;
-  my $height= 1080
+  my $height = 1080;
   my $camera = Device::V4L2->new ($device, $pixel_format, $width, $height);
 
   # Capture an image from the camera.
-  my $camera->capture ('image.jpg');
+  $camera->capture ('image.jpg');
 
   # Close the device.
   $camera->close;
