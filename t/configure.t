@@ -621,7 +621,7 @@ subtest 'the rules' => sub {
   my %others = %{$devices};
   delete $others{pH};
   request ($admin, $token, 'check', \%others)
-    ->json_is ('/warnings' => ["Rule 1: no device 'pH', ignored"]);
+    ->json_is ('/warnings' => ["Rule 1: no device 'Tank', ignored"]);
   request ($admin, $token, 'check', \%others, { Rules => undef })
     ->json_is ('' => {
       warnings => [], settings => ['Rules'],

@@ -808,6 +808,44 @@ subtest 'checking devices' => sub {
     warnings => [], logged => [],
     added => [], changed => [qw (Air Spare pH)], removed => []
   }, 'unless the data folder is new');
+
+  # The rules name one device that is renamed, and one that is removed.
+  my $rule = sub {
+    my ($device, $type, $limit, $pump) = @_;
+    return {
+      Device => $device, Measurement => $type, Limit => $limit,
+      Responses => [
+        { Action => 'EmailAdmin', Delay => 60 },
+        { Action => 'Dispense', Device => $pump, Value => 1, Delay => 60 }
+      ]
+    };
+  };
+  ($manager) = manager ({ Devices => {
+    pH => { Type => 'EZO_PH' }, Base => { Type => 'EZO_PMP', Name => 'Pump' }
+  } });
+  $check = $manager->checkDevices (
+    { pH => { Type => 'EZO_PH', Name => 'Tank' } }, undef, undef, [
+      $rule->('Base', 'volume', 'Minimum', 'Base'),
+      $rule->('pH', 'lux', 'Minimum', 'Base'),
+      $rule->('pH', 'ph', 'WarningMinimum', 'Base'),
+      $rule->('pH', 'ph', 'Minimum', 'Base'),
+      $rule->('pH', 'ph', 'Minimum', 'pH')
+    ]
+  );
+  is_deeply ($check->{warnings}, [
+    "Rule 1: no device 'Pump', ignored",
+    "Rule 2: device Tank has no measurement 'lux', ignored",
+    'Rule 3: Tank ph has no WarningMinimum, ignored',
+    "Rule 4 response 2: no device 'Pump', ignored",
+    "Rule 5 response 2: device Tank can't dispense, ignored"
+  ], "the warnings about the rules have the devices' names");
+  is_deeply ($check->{logged}, [
+    "Rule 1: no device 'Base', ignored",
+    "Rule 2: device pH has no measurement 'lux', ignored",
+    'Rule 3: pH ph has no WarningMinimum, ignored',
+    "Rule 4 response 2: no device 'Base', ignored",
+    "Rule 5 response 2: device pH can't dispense, ignored"
+  ], 'and their keys for the log');
 };
 
 subtest 'saving the devices' => sub {

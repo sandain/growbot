@@ -1945,7 +1945,7 @@ $_loadConfig = sub {
     }
   }
   # The rules name devices, so they are loaded after them.
-  $config->{Rules} = $self->$_loadRules ($rules, $config->{Devices})
+  $config->{Rules} = $self->$_loadRules ($rules, $config->{Devices}, $names)
     if (defined $rules);
   return $config;
 };
@@ -2147,7 +2147,7 @@ $_loadFlowMeter = sub {
 # its responses when the reading passes that limit.
 $_loadRules = sub {
   my $self = shift;
-  my ($rules, $devices) = @_;
+  my ($rules, $devices, $names) = @_;
   unless (ref $rules eq 'ARRAY') {
     warn "Rules is not a list, ignored\n";
     return [];
@@ -2166,14 +2166,15 @@ $_loadRules = sub {
     }
     my ($device, $type, $limit) =
       map { $rule->{$_} // '' } qw (Device Measurement Limit);
+    my $called = $names->{$device} // $device;
     unless (exists $devices->{$device}) {
-      warn "$what: no device '$device', ignored\n";
+      warn "$what: no device '$called', ignored\n";
       next;
     }
     # A device type without measurements has no Measure.
     my $measure = $devices->{$device}{Actions}{Measure};
     unless ($measure && exists $measure->{Type}{$type}) {
-      warn "$what: device $device has no measurement '$type', ignored\n";
+      warn "$what: device $called has no measurement '$type', ignored\n";
       next;
     }
     unless ($RULE_LIMITS{$limit}) {
@@ -2181,15 +2182,16 @@ $_loadRules = sub {
       next;
     }
     unless (defined $measure->{Type}{$type}{$limit}) {
-      warn "$what: $device $type has no $limit, ignored\n";
+      warn "$what: $called $type has no $limit, ignored\n";
       next;
     }
     my %loaded = (Device => $device, Measurement => $type, Limit => $limit);
     my @given = ref $rule->{Responses} eq 'ARRAY' ? @{$rule->{Responses}} : ();
     my @responses;
     foreach my $i (1 .. @given) {
-      my $response =
-        $self->$_loadResponse ("$what response $i", $given[$i - 1], $devices);
+      my $response = $self->$_loadResponse (
+        "$what response $i", $given[$i - 1], $devices, $names
+      );
       push @responses, $response if (defined $response);
     }
     unless (@responses) {
@@ -2205,7 +2207,7 @@ $_loadRules = sub {
 # Check one response of a rule, and return it, or undef if it can't be used.
 $_loadResponse = sub {
   my $self = shift;
-  my ($what, $response, $devices) = @_;
+  my ($what, $response, $devices, $names) = @_;
   unless (ref $response eq 'HASH') {
     warn "$what is not an object, ignored\n";
     return;
@@ -2222,12 +2224,13 @@ $_loadResponse = sub {
   my %loaded = (Action => $action);
   if ($settings->{Device}) {
     my $device = $response->{Device} // '';
+    my $called = $names->{$device} // $device;
     unless (exists $devices->{$device}) {
-      warn "$what: no device '$device', ignored\n";
+      warn "$what: no device '$called', ignored\n";
       return;
     }
     unless (exists $devices->{$device}{Actions}{Dispense}) {
-      warn "$what: device $device can't dispense, ignored\n";
+      warn "$what: device $called can't dispense, ignored\n";
       return;
     }
     $loaded{Device} = $device;
