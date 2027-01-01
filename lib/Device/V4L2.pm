@@ -67,7 +67,7 @@ Jason M. Wood L<sandain@hotmail.com|mailto:sandain@hotmail.com>
 
 =head1 COPYRIGHT AND LICENSE
 
-  Copyright (c) 2023 Jason M. Wood
+  Copyright (c) 2023-2026 Jason M. Wood
 
   All rights reserved.
 
