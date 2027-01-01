@@ -280,7 +280,7 @@
       redrawRules ();
     });
     const nameInput = input ('form-control d-inline-block w-auto config-name',
-      entry.Name, card.key);
+      entry.Name === undefined ? card.key : entry.Name, card.key);
     body.append (element ('div', { className: 'mb-2' },
       element ('label', { className: 'me-2' }, 'Type ', typeSelect),
       element ('label', { className: 'me-2' }, 'Name ', nameInput)));
@@ -631,7 +631,8 @@
     drawCard (card);
   }
 
-  // The devices in the form, by key.
+  // The devices in the form, by key. A device without a name is named by its
+  // key.
   function devices () {
     const result = Object.create (null);
     list.querySelectorAll ('.config-device').forEach (function (card) {
@@ -641,6 +642,9 @@
       }
       if (key in result) {
         throw new Error ('Two devices have the key ' + key + '.');
+      }
+      if (!('Name' in entry)) {
+        entry.Name = key;
       }
       result[key] = entry;
     });
