@@ -227,6 +227,9 @@ subtest 'the page' => sub {
   is_deeply ($page->{types}{EZO_PH}{Dashboard}, ['ph'], 'and its dashboard');
   is_deeply ([map { $page->{types}{$_}{Capture} } qw (V4L2 EZO_PH)],
     [1, 0], 'whether a type takes pictures');
+  $admin->get_ok ('/configure')
+    ->element_exists ('#device-menu a[href="/device/pH"]',
+      'the menu that the script updates');
   $admin->get_ok ('/assets/configure.js')->status_is (200);
 };
 

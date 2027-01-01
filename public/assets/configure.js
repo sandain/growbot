@@ -924,6 +924,17 @@
       .forEach (addRule);
   }
 
+  // List the saved devices in the navigation bar's menu.
+  function drawMenu () {
+    const menu = document.getElementById ('device-menu');
+    menu.replaceChildren (...Object.keys (saved).sort ().map (function (key) {
+      return element ('li', {}, element ('a', {
+        className: 'dropdown-item', textContent: key,
+        href: '/device/' + encodeURIComponent (key)
+      }));
+    }));
+  }
+
   addButton.addEventListener ('click', function () {
     const card = deviceCard ('', {
       Type: Object.keys (types).sort ()[0]
@@ -971,6 +982,7 @@
       savedSettings = sentSettings;
       saved = sent;
       draw ();
+      drawMenu ();
       const did = changes (done, ['started', 'restarted', 'stopped']);
       savedLine.textContent = 'Saved.' + (done.settings.length
         ? ' It set ' + done.settings.map (settingText).join (', ') + '.' : '') +
