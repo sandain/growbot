@@ -1930,10 +1930,10 @@ $_loadConfig = sub {
   }
   elsif (defined $devices) {
     foreach my $device (sort keys %{$devices}) {
-      # The name is in the device's address on the web, where a dot or a slash
+      # The key is in the device's address on the web, where a dot or a slash
       # ends it, and is the name of its data folder.
       unless (length $device && $device !~ m{[./\x00-\x1f]}) {
-        warn "Device '$device': a name can't be empty, or have a dot, a " .
+        warn "Device '$device': a key can't be empty, or have a dot, a " .
           "slash, or a control character, ignored\n";
         next;
       }

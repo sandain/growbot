@@ -256,7 +256,7 @@ subtest 'checking' => sub {
     'a.b' => { Type => 'EZO_RTD' }
   })->status_is (200)->json_is ('' => {
     warnings => [
-      "Device 'a.b': a name can't be empty, or have a dot, a slash, or a " .
+      "Device 'a.b': a key can't be empty, or have a dot, a slash, or a " .
       'control character, ignored'
     ],
     settings => [], added => [], changed => ['pH'], removed => []

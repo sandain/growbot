@@ -761,16 +761,16 @@ subtest 'checking devices' => sub {
     Listed => { Type => 'EZO_RTD', Name => 'Tank', Options => '/dev/i2c-1' },
     Nested => { Type => 'EZO_RTD', Options => [['/dev/i2c-1']] }
   });
-  my $name = "a name can't be empty, or have a dot, a slash, or a control " .
+  my $why = "a key can't be empty, or have a dot, a slash, or a control " .
     "character, ignored";
   my @logged = (
-    "Device '': $name",
+    "Device '': $why",
     'Device Listed: Options is not a list of values, ignored',
     'Device Nested: Options is not a list of values, ignored',
     'Device Text is not an object, ignored',
-    "Device 'a\tb': $name",
-    "Device 'a.b': $name",
-    "Device 'a/b': $name"
+    "Device 'a\tb': $why",
+    "Device 'a.b': $why",
+    "Device 'a/b': $why"
   );
   is_deeply ($check, {
     warnings => [map { s/Listed/Tank/r } @logged],
