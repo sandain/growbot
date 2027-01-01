@@ -111,7 +111,6 @@ sub automatic {
     $self->app->settings->save ({ AutomaticResponses => $value });
     1;
   }) {
-    # Mojolicious turns a die into an exception object, with context.
     my $error = (ref $@ ? $@->message : $@) =~ s/\s+\z//r;
     $self->control_log ($user, 'config', "AutomaticResponses: $error");
     return $self->json_error (500, $error);

@@ -466,7 +466,6 @@ $_registerHelpers = sub {
     return unless (defined $dm->{config}{Devices}{$device}{Actions}{Measure}{Type}{$measurement});
     my $reading = eval { $dm->currentReading ($device, $measurement) };
     if (my $error = $@) {
-      # Mojolicious turns a die into an exception object, with context.
       $error = $error->message if (ref $error);
       $c->app->log->warn ("Unable to show $device $measurement: $error");
     }
@@ -565,11 +564,9 @@ $_registerHelpers = sub {
     };
     if (defined $config->{Devices}{$name}{Actions}{Measure}) {
       @types = $dm->reportedTypes ($name) unless (@types);
-      # Empty until the first reading.
       $data->{measurements} = {};
       foreach my $m (@types) {
         my $settings = $config->{Devices}{$name}{Actions}{Measure}{Type}{$m};
-        # The latest reading, in the display unit.
         my $reading = $c->reading ($name, $m);
         # There is no reading until the first measurement, or none that can
         # be shown, so leave the reading empty.

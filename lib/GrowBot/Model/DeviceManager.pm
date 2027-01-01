@@ -1215,7 +1215,6 @@ sub new {
     timeZone => $settings->timeZone,
     dataFolder => $settings->dataFolder
   }, $class;
-  # Load the devices and rules.
   $self->{config} = $self->$_loadConfig (
     $settings->section ('Devices'), $settings->section ('Rules')
   );
@@ -1307,7 +1306,6 @@ sub devices {
 sub command {
   my $self = shift;
   my ($device, $command, @args) = @_;
-  # Checked with exists, so that an unknown device isn't added.
   my $devices = $self->{config}{Devices};
   my $action = exists $devices->{$device}
     ? $devices->{$device}{Actions}{$command} // {}
@@ -1489,7 +1487,6 @@ sub reportedTypes {
 sub checkDose {
   my $self = shift;
   my ($device, $command, @args) = @_;
-  # Checked with exists, so that an unknown device isn't added.
   die "There is no device $device\n"
     unless (exists $self->{config}{Devices}{$device});
   my $volume = $self->$_doseVolume ($device, $command, @args);
@@ -1925,7 +1922,6 @@ $_loadDeviceConfig = sub {
   my $types = $config->{Actions}{Measure} && $config->{Actions}{Measure}{Type};
   foreach my $type (sort keys %{$d->{Measurements}}) {
     my $given = $d->{Measurements}{$type};
-    # Checked with exists, so that an unknown type isn't added.
     unless ($types && exists $types->{$type}) {
       warn "Device $device has no measurement $type, ignored\n";
       next;
@@ -2044,7 +2040,6 @@ $_loadFlowMeter = sub {
       " ignored\n";
     return;
   }
-  # The device uses one or the other.
   if (@given == 2) {
     warn "Device $device: FlowMeterType and KValues can't both be given, " .
       "both ignored\n";
