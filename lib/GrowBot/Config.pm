@@ -438,7 +438,8 @@ $_settings = sub {
   if (defined $c->{TrustedProxies}) {
     my $proxies = $c->{TrustedProxies};
     my @proxies = ref $proxies eq 'ARRAY' ? @{$proxies} : ($proxies);
-    if (!grep { ref $_ || !m{\A(?=[^/]*[.:])[0-9A-Fa-f.:]+(?:/\d{1,3})?\z} } @proxies) {
+    my $address = qr{\A(?=[^/]*[.:])[0-9A-Fa-f.:]+(?:/\d{1,3})?\z};
+    if (!grep { ref $_ || $_ !~ $address } @proxies) {
       $config->{TrustedProxies} = \@proxies;
     }
     else {

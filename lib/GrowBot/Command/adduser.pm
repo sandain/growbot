@@ -143,7 +143,8 @@ $_readPassword = sub {
   my $text = eval {
     decode ('UTF-8', $password, Encode::FB_CROAK | Encode::LEAVE_SRC)
   };
-  die "The password is not UTF-8; nothing was changed.\n" unless (defined $text);
+  die "The password is not UTF-8; nothing was changed.\n"
+    unless (defined $text);
   return $text;
 };
 

@@ -127,7 +127,8 @@ sub login {
   # A form from another site, or one from an earlier session, has no valid
   # token.
   if ($self->validation->csrf_protect->has_error ('csrf_token')) {
-    $self->control_log ($self->$_givenName, 'login', 'refused: the page had expired');
+    $self->control_log ($self->$_givenName, 'login',
+      'refused: the page had expired');
     return $self->render (
       template => 'login', next => $next, status => 403,
       error => 'The page had expired. Please try again.'
@@ -139,11 +140,14 @@ sub login {
   delete @{$failures}{
     grep { $failures->{$_}{last} + FORGET_AFTER <= $now } keys %{$failures}
   };
-  my $wait = exists $failures->{$address} ? $failures->{$address}{until} - $now : 0;
+  my $wait = 0;
+  $wait = $failures->{$address}{until} - $now
+    if (exists $failures->{$address});
   if ($wait > 0) {
     my $minutes = int (($wait + 59) / 60);
     $self->res->headers->header ('Retry-After' => $wait);
-    $self->control_log ($self->$_givenName, 'login', 'refused: too many failed logins');
+    $self->control_log ($self->$_givenName, 'login',
+      'refused: too many failed logins');
     return $self->render (
       template => 'login', next => $next, status => 429,
       error => sprintf ('Too many failed logins. Please try again in %d %s.',
@@ -180,7 +184,8 @@ sub login {
 sub logout {
   my $self = shift;
   if ($self->validation->csrf_protect->has_error ('csrf_token')) {
-    $self->control_log ($self->acting_user, 'logout', 'refused: the page had expired');
+    $self->control_log ($self->acting_user, 'logout',
+      'refused: the page had expired');
     return $self->render (
       text => "The page had expired. Please try again.\n", format => 'txt',
       status => 403
