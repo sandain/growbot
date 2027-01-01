@@ -173,7 +173,7 @@ subtest 'calibration points' => sub {
   }
   foreach my $args (['mdi', 7], ['mid'], [7], ['mid', 7, 8], ['clear', 7]) {
     is_deeply (command ('pH', 'Calibrate', @{$args}), { id => 17, error =>
-      "Device pH has no calibration point @{$args}" }, "refused: @{$args}");
+      "The device has no calibration point @{$args}" }, "refused: @{$args}");
   }
 };
 
@@ -265,7 +265,7 @@ subtest 'errors' => sub {
   foreach my $name (qw (FactoryReset _sendCommand Dispense calibration measure
       Type), '', 'a b') {
     is_deeply (command ('pH', $name, 'x'),
-      { id => 17, error => "Device pH has no action '$name'" },
+      { id => 17, error => "The device has no action '$name'" },
       "not one of the actions: '$name'");
   }
   is_deeply (command ('pH', 'Measure', 'x'),
@@ -369,11 +369,11 @@ subtest 'the command method' => sub {
   is_deeply ([outcomes ($manager->command ('Tank', 'Calibrate'))],
     ['There is no device Tank'], 'an unknown device');
   is_deeply ([outcomes ($manager->command ('pH', 'Calibrate'))],
-    ['Device pH is not running'], 'before the devices are started');
+    ['The device is not running'], 'before the devices are started');
   $manager->start;
   my $early = $manager->command ('Pump', 'Dispense', 5);
   untilReady ($manager, qw (pH Pump Slow));
-  is_deeply ([outcomes ($early)], ['Device Pump is not running'],
+  is_deeply ([outcomes ($early)], ['The device is not running'],
     'while the device is starting');
 
   is_deeply ([outcomes (
@@ -383,7 +383,7 @@ subtest 'the command method' => sub {
     $manager->command ('pH', 'Calibrate', mdi => 7.00),
     $manager->command ('Pump', 'Dispense')
   )], [
-    ['0'], ['1'], [1], 'Device pH has no calibration point mdi 7', ['', '0']
+    ['0'], ['1'], [1], 'The device has no calibration point mdi 7', ['', '0']
   ], 'each command gets its own answer, and the early dose was not kept');
   is_deeply ($manager->{pending}, {}, 'none is left waiting');
 
@@ -391,7 +391,7 @@ subtest 'the command method' => sub {
     my $actions = $manager->{config}{Devices}{Slow}{Actions};
     local $actions->{DispensePauseStatus}{ReplyTimeout} = 1;
     is_deeply ([outcomes ($manager->command ('Slow', 'DispensePauseStatus'))],
-      ['Device Slow did not answer DispensePauseStatus within 1 ' .
+      ['The device did not answer DispensePauseStatus within 1 ' .
         'seconds; it may still run'],
       'a command that takes too long');
     is_deeply ($manager->{pending}, {}, 'is not left waiting');
@@ -407,22 +407,22 @@ subtest 'the command method' => sub {
     qw (DispensePauseStatus Calibrate);
   Mojo::IOLoop->timer (0.5 => sub { kill 'KILL', $pid });
   is_deeply ([outcomes (@lost)], [
-    'Device Slow stopped before it answered DispensePauseStatus; ' .
+    'The device stopped before it answered DispensePauseStatus; ' .
       'it may have run',
-    'Device Slow stopped before it answered Calibrate; it may have run'
+    'The device stopped before it answered Calibrate; it may have run'
   ], 'a device that stops');
   is_deeply ([outcomes ($manager->command ('Slow', 'DispensePauseStatus'))],
-    ['Device Slow is not running'], 'and is not running yet');
+    ['The device is not running'], 'and is not running yet');
   is_deeply ([outcomes ($other, $manager->command ('pH', 'Calibrate'))],
     [['0'], ['2']], 'the other devices still answer');
 
   my $last = $manager->command ('pH', 'Calibrate');
   $manager->close;
   is_deeply ([outcomes ($last)],
-    ['Device pH stopped before it answered Calibrate; it may have run'],
+    ['The device stopped before it answered Calibrate; it may have run'],
     'closing the manager rejects the commands left');
   is_deeply ([outcomes ($manager->command ('pH', 'Calibrate'))],
-    ['Device pH is not running'], 'and refuses new ones');
+    ['The device is not running'], 'and refuses new ones');
 };
 
 subtest 'dose limits' => sub {
@@ -576,7 +576,7 @@ subtest 'device processes that exit' => sub {
   my $pid = $manager->{pids}{pH};
   kill 'KILL', $pid;
   is_deeply ([outcomes ($manager->command ('pH', 'Calibrate'))],
-    ['Device pH stopped before it answered Calibrate; it may have run'],
+    ['The device stopped before it answered Calibrate; it may have run'],
     'a killed process stops answering');
   untilReady ($manager, 'pH');
   isnt ($manager->{pids}{pH}, $pid, 'and is replaced by another');
@@ -688,12 +688,12 @@ subtest 'the points of other devices' => sub {
     $manager->command ('Oxygen', 'Calibrate', 'zero', 5),
     $manager->command ('Oxygen', 'Calibrate', 0)
   )], [
-    [1], [0], 'Device Water has no calibration point 25',
-    [1], [1], [1], 'Device EC has no calibration point dry 5',
-    [1], 'Device Light has no calibration status',
-    'Device Light has no calibration point clear',
-    [1], [1], 'Device Oxygen has no calibration point zero 5',
-    'Device Oxygen has no calibration point 0'
+    [1], [0], 'The device has no calibration point 25',
+    [1], [1], [1], 'The device has no calibration point dry 5',
+    [1], 'The device has no calibration status',
+    'The device has no calibration point clear',
+    [1], [1], 'The device has no calibration point zero 5',
+    'The device has no calibration point 0'
   ], 'each device takes its own points');
   $manager->close;
   is_deeply (\@warnings, [], 'no warnings');

@@ -153,7 +153,7 @@ sub start {
   my $user = $self->acting_user;
   my $session = $self->$_session ($device);
   return $self->json_error (409,
-    "$device is being calibrated by $session->{user}"
+    "The device is being calibrated by $session->{user}"
   ) if (defined $session && $session->{user} ne $user);
   $self->render_later;
   $self->$_extend ($device)->then (sub {
@@ -186,8 +186,9 @@ sub step {
   }
   else {
     my ($found) = grep { $_->{Arg} eq $point } @{$calibrate->{Points}};
-    return $self->json_error (400, "$device has no calibration point '$point'")
-      unless (defined $found);
+    return $self->json_error (400,
+      "The device has no calibration point '$point'"
+    ) unless (defined $found);
     @args = ($point);
     # The driver checks the value itself.
     if (exists $found->{Value}) {
@@ -231,11 +232,11 @@ sub restore {
   return unless ($self->check_form_token ('calibrate', $device));
   my $dm = $self->app->device_manager;
   return $self->json_error (400,
-    "$device can't export its calibration, so it can't be restored"
+    "The device can't export its calibration, so it can't be restored"
   ) unless ($dm->canBackupCalibration ($device));
   return unless ($self->$_hasSession ($device));
   my $backup = $self->param ('backup') // '';
-  return $self->json_error (404, "There is no backup $backup of $device")
+  return $self->json_error (404, "There is no backup $backup")
     unless (grep { $_->{name} eq $backup } $dm->calibrationBackups ($device));
   my $user = $self->acting_user;
   my ($logged, @result);
@@ -334,8 +335,8 @@ $_hasSession = sub {
   my $session = $self->$_session ($device);
   return 1 if (defined $session && $session->{user} eq $self->acting_user);
   $self->json_error (409, defined $session
-    ? "$device is being calibrated by $session->{user}"
-    : "Start calibrating $device first");
+    ? "The device is being calibrated by $session->{user}"
+    : 'Start the calibration first');
   return 0;
 };
 

@@ -215,7 +215,7 @@ sub pause {
     my ($paused) = @_;
     # The pump answers a pause without a dose with an error that doesn't
     # say why.
-    return Mojo::Promise->reject ("$device has no dose to pause", 'idle')
+    return Mojo::Promise->reject ('The pump has no dose to pause', 'idle')
       unless ($dispensing || $paused);
     return $dm->command ($device, 'DispensePause');
   })->then (sub {

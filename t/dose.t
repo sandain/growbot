@@ -234,7 +234,7 @@ subtest 'dosing' => sub {
     calibration => 0, dosed => 0
   });
   request ($operator, $token, 'Pump', 'pause')->status_is (409)
-    ->json_is ('/error' => 'Pump has no dose to pause');
+    ->json_is ('/error' => 'The pump has no dose to pause');
 
   request ($operator, $token, 'Pump', 'dispense', mode => 'volume',
     volume => 4)->status_is (200)->json_has ('/result');
@@ -293,7 +293,7 @@ subtest 'dosing' => sub {
   is_deeply (control_log (), [
     "jason\tdose\tPump: refused: the page had expired",
     "jason\tdose\tPump: refused: the page had expired",
-    "jason\tdose\tPump pause: Pump has no dose to pause",
+    "jason\tdose\tPump pause: The pump has no dose to pause",
     "jason\tdose\tPump Dispense 4: dispensing",
     "jason\tdose\tPump Dispense 2 10: dispensing",
     "jason\tdose\tPump DispenseConstant 0.5 10: dispensing",
@@ -311,7 +311,7 @@ subtest 'dosing' => sub {
     "jason\tdose\tPump: paused",
     "jason\tdose\tPump: carried on",
     "jason\tdose\tPump: stopped",
-    "jason\tdose\tPump pause: Pump has no dose to pause"
+    "jason\tdose\tPump pause: The pump has no dose to pause"
   ], 'the control log');
 };
 

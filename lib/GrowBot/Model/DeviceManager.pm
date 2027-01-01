@@ -1367,7 +1367,7 @@ sub backupCalibration {
   my $self = shift;
   my ($device, $user, $change) = @_;
   return Mojo::Promise->new->reject (
-    "Device $device can't export its calibration"
+    "The device can't export its calibration"
   ) unless ($self->canBackupCalibration ($device));
   return $self->command ($device, 'CalibrationExport')->then (sub {
     my @calibration = @_;
@@ -1408,7 +1408,7 @@ sub calibrationBackups {
   foreach my $name (@names) {
     my $backup = eval { $self->$_readBackup ($device, $name) };
     unless (defined $backup) {
-      warn $@;
+      warn "Device $device: $@";
       next;
     }
     # The names follow the clock, which goes back an hour in the autumn.
@@ -1431,7 +1431,7 @@ sub restoreCalibration {
   my $self = shift;
   my ($device, $name) = @_;
   return Mojo::Promise->new->reject (
-    "Device $device can't import a calibration"
+    "The device can't import a calibration"
   ) unless ($self->canBackupCalibration ($device));
   my $backup = eval { $self->$_readBackup ($device, $name) };
   return Mojo::Promise->new->reject ($@ =~ s/\n\z//r) unless (defined $backup);
@@ -1561,8 +1561,8 @@ $_deviceCalibrate = sub {
     return lc $args[0] eq lc $point->{Arg};
   };
   my $status = $calibrate->{Status} // 1;
-  die "Device $device has no calibration status\n" unless ($status || @args);
-  die "Device $device has no calibration point " . join (' ', @args) . "\n"
+  die "The device has no calibration status\n" unless ($status || @args);
+  die "The device has no calibration point " . join (' ', @args) . "\n"
     unless (($status && (!@args || (@args == 1 && lc $args[0] eq 'clear'))) ||
       grep { $isPoint->($_) } @{$calibrate->{Points}});
   return $driver->calibration (@args);
@@ -2321,7 +2321,7 @@ $_request = sub {
   my $promise = Mojo::Promise->new;
   return $promise->reject ("There is no device $device")
     unless (exists $self->{config}{Devices}{$device});
-  return $promise->reject ("Device $device is not running")
+  return $promise->reject ('The device is not running')
     unless ($self->{ready}{$device});
   # Last, so that nothing it records is left unsent.
   if (defined $before) {
@@ -2332,7 +2332,7 @@ $_request = sub {
   my $id = $self->{lastId};
   my $timer = Mojo::IOLoop->timer ($timeout => sub {
     delete $self->{pending}{$id};
-    $promise->reject ("Device $device did not answer $what within " .
+    $promise->reject ("The device did not answer $what within " .
       "$timeout seconds; it may still run");
   });
   $self->{pending}{$id} = {
@@ -2482,7 +2482,7 @@ $_deviceStopped = sub {
     next unless ($self->{pending}{$id}{device} eq $device);
     my $pending = delete $self->{pending}{$id};
     Mojo::IOLoop->remove ($pending->{timer});
-    $pending->{promise}->reject ("Device $device stopped before it answered " .
+    $pending->{promise}->reject ('The device stopped before it answered ' .
       "$pending->{command}; it may have run");
   }
 };
@@ -2618,7 +2618,7 @@ $_spawnDeviceProcess = sub {
         }
         my $command = $message->{command} // '';
         my $result = eval {
-          die "Device $device has no action '$command'\n"
+          die "The device has no action '$command'\n"
             unless (exists $config->{Actions}{$command});
           my $args = $message->{args} // [];
           die "The arguments of $command are not a list\n"
@@ -2775,12 +2775,12 @@ $_calibrationFolder = sub {
 $_readBackup = sub {
   my $self = shift;
   my ($device, $name) = @_;
-  die "There is no backup $name of device $device\n" unless (
+  die "There is no backup $name\n" unless (
     defined $name && $name =~ /\A\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d(?:-\d+)?\z/
   );
   my $file = $self->$_calibrationFolder ($device) . "/$name.json";
   open my $fh, '<:raw', $file
-    or die "There is no backup $name of device $device\n";
+    or die "There is no backup $name\n";
   my $json = do { local $/; <$fh> };
   $fh->close;
   my $backup = eval { decode_json ($json) };
@@ -2791,7 +2791,7 @@ $_readBackup = sub {
   $ok &&= !grep {
     !defined $backup->{$_} || ref $backup->{$_}
   } qw (Time User Change);
-  die "Backup $name of device $device is not a calibration\n" unless ($ok);
+  die "Backup $name is not a calibration\n" unless ($ok);
   return $backup;
 };
 

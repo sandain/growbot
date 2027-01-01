@@ -164,7 +164,7 @@ subtest 'reloading' => sub {
   ok (!exists $manager->{pids}{Removed}, 'the removed device has no process');
   is ($manager->running ('Changed'), 0, 'the changed device restarts');
   $untilReady->(qw (Same Changed Added));
-  like ($stopped, qr/^Device Changed stopped before it answered Unknown/,
+  like ($stopped, qr/^The device stopped before it answered Unknown/,
     "the changed device's unanswered command is rejected");
   is_deeply ([map { $manager->running ($_) } qw (Same Changed Added Removed)],
     [1, 1, 1, 0], 'and runs, as does the added device');
