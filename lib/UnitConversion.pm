@@ -875,34 +875,6 @@ my $_partspermillion2partsperthousand;
 
 my %CONVERSION = (
   # Time
-  &PICOSECOND => {
-    &MINUTE      => sub { $_second2minute->(convertSI (@_, PICOSECOND, SECOND)) },
-    &HOUR        => sub { $_second2hour->(convertSI (@_, PICOSECOND, SECOND)) },
-    &DAY         => sub { $_second2day->(convertSI (@_, PICOSECOND, SECOND)) },
-    &WEEK        => sub { $_second2week->(convertSI (@_, PICOSECOND, SECOND)) },
-    &YEAR        => sub { $_second2year->(convertSI (@_, PICOSECOND, SECOND)) }
-  },
-  &NANOSECOND => {
-    &MINUTE      => sub { $_second2minute->(convertSI (@_, NANOSECOND, SECOND)) },
-    &HOUR        => sub { $_second2hour->(convertSI (@_, NANOSECOND, SECOND)) },
-    &DAY         => sub { $_second2day->(convertSI (@_, NANOSECOND, SECOND)) },
-    &WEEK        => sub { $_second2week->(convertSI (@_, NANOSECOND, SECOND)) },
-    &YEAR        => sub { $_second2year->(convertSI (@_, NANOSECOND, SECOND)) }
-  },
-  &MICROSECOND => {
-    &MINUTE      => sub { $_second2minute->(convertSI (@_, MICROSECOND, SECOND)) },
-    &HOUR        => sub { $_second2hour->(convertSI (@_, MICROSECOND, SECOND)) },
-    &DAY         => sub { $_second2day->(convertSI (@_, MICROSECOND, SECOND)) },
-    &WEEK        => sub { $_second2week->(convertSI (@_, MICROSECOND, SECOND)) },
-    &YEAR        => sub { $_second2year->(convertSI (@_, MICROSECOND, SECOND)) }
-  },
-  &MILLISECOND => {
-    &MINUTE      => sub { $_second2minute->(convertSI (@_, MILLISECOND, SECOND)) },
-    &HOUR        => sub { $_second2hour->(convertSI (@_, MILLISECOND, SECOND)) },
-    &DAY         => sub { $_second2day->(convertSI (@_, MILLISECOND, SECOND)) },
-    &WEEK        => sub { $_second2week->(convertSI (@_, MILLISECOND, SECOND)) },
-    &YEAR        => sub { $_second2year->(convertSI (@_, MILLISECOND, SECOND)) }
-  },
   &SECOND => {
     &MINUTE      => sub { $_second2minute->(@_) },
     &HOUR        => sub { $_second2hour->(@_) },
@@ -911,10 +883,6 @@ my %CONVERSION = (
     &YEAR        => sub { $_second2year->(@_) }
   },
   &MINUTE => {
-    &PICOSECOND  => sub { convertSI ($_minute2second->(@_), SECOND, PICOSECOND) },
-    &NANOSECOND  => sub { convertSI ($_minute2second->(@_), SECOND, NANOSECOND) },
-    &MICROSECOND => sub { convertSI ($_minute2second->(@_), SECOND, MICROSECOND) },
-    &MILLISECOND => sub { convertSI ($_minute2second->(@_), SECOND, MILLISECOND) },
     &SECOND      => sub { $_minute2second->(@_) },
     &HOUR        => sub { $_second2hour->($_minute2second->(@_)) },
     &DAY         => sub { $_second2day->($_minute2second->(@_)) },
@@ -922,10 +890,6 @@ my %CONVERSION = (
     &YEAR        => sub { $_second2year->($_minute2second->(@_)) }
   },
   &HOUR => {
-    &PICOSECOND  => sub { convertSI ($_hour2second->(@_), SECOND, PICOSECOND) },
-    &NANOSECOND  => sub { convertSI ($_hour2second->(@_), SECOND, NANOSECOND) },
-    &MICROSECOND => sub { convertSI ($_hour2second->(@_), SECOND, MICROSECOND) },
-    &MILLISECOND => sub { convertSI ($_hour2second->(@_), SECOND, MILLISECOND) },
     &SECOND      => sub { $_hour2second->(@_) },
     &MINUTE      => sub { $_second2minute->($_hour2second->(@_)) },
     &DAY         => sub { $_second2day->($_hour2second->(@_)) },
@@ -933,10 +897,6 @@ my %CONVERSION = (
     &YEAR        => sub { $_second2year->($_hour2second->(@_)) }
   },
   &DAY => {
-    &PICOSECOND  => sub { convertSI ($_day2second->(@_), SECOND, PICOSECOND) },
-    &NANOSECOND  => sub { convertSI ($_day2second->(@_), SECOND, NANOSECOND) },
-    &MICROSECOND => sub { convertSI ($_day2second->(@_), SECOND, MICROSECOND) },
-    &MILLISECOND => sub { convertSI ($_day2second->(@_), SECOND, MILLISECOND) },
     &SECOND      => sub { $_day2second->(@_) },
     &MINUTE      => sub { $_second2minute->($_day2second->(@_)) },
     &HOUR        => sub { $_second2hour->($_day2second->(@_)) },
@@ -944,10 +904,6 @@ my %CONVERSION = (
     &YEAR        => sub { $_second2year->($_day2second->(@_)) }
   },
   &WEEK => {
-    &PICOSECOND  => sub { convertSI ($_week2second->(@_), SECOND, PICOSECOND) },
-    &NANOSECOND  => sub { convertSI ($_week2second->(@_), SECOND, NANOSECOND) },
-    &MICROSECOND => sub { convertSI ($_week2second->(@_), SECOND, MICROSECOND) },
-    &MILLISECOND => sub { convertSI ($_week2second->(@_), SECOND, MILLISECOND) },
     &SECOND      => sub { $_week2second->(@_) },
     &MINUTE      => sub { $_second2minute->($_week2second->(@_)) },
     &HOUR        => sub { $_second2hour->($_week2second->(@_)) },
@@ -955,10 +911,6 @@ my %CONVERSION = (
     &YEAR        => sub { $_second2year->($_week2second->(@_)) }
   },
   &YEAR => {
-    &PICOSECOND  => sub { convertSI ($_year2second->(@_), SECOND, PICOSECOND) },
-    &NANOSECOND  => sub { convertSI ($_year2second->(@_), SECOND, NANOSECOND) },
-    &MICROSECOND => sub { convertSI ($_year2second->(@_), SECOND, MICROSECOND) },
-    &MILLISECOND => sub { convertSI ($_year2second->(@_), SECOND, MILLISECOND) },
     &SECOND      => sub { $_year2second->(@_) },
     &MINUTE      => sub { $_second2minute->($_year2second->(@_)) },
     &HOUR        => sub { $_second2hour->($_year2second->(@_)) },
@@ -987,110 +939,39 @@ my %CONVERSION = (
     &KELVIN     => sub { $_rankine2kelvin->(@_) }
   },
   # Distance
-  &PICOMETRE => {
-    &INCH       => sub { $_metre2inch->(convertSI (@_, PICOMETRE, METRE)) },
-    &FOOT       => sub { $_inch2foot->($_metre2inch->(convertSI (@_, PICOMETRE, METRE))) },
-    &YARD       => sub { $_inch2yard->($_metre2inch->(convertSI (@_, PICOMETRE, METRE))) },
-    &MILE       => sub { $_inch2mile->($_metre2inch->(convertSI (@_, PICOMETRE, METRE))) }
-  },
-  &NANOMETRE => {
-    &INCH       => sub { $_metre2inch->(convertSI (@_, NANOMETRE, METRE)) },
-    &FOOT       => sub { $_inch2foot->($_metre2inch->(convertSI (@_, NANOMETRE, METRE))) },
-    &YARD       => sub { $_inch2yard->($_metre2inch->(convertSI (@_, NANOMETRE, METRE))) },
-    &MILE       => sub { $_inch2mile->($_metre2inch->(convertSI (@_, NANOMETRE, METRE))) },
-  },
-  &MICROMETRE => {
-    &INCH       => sub { $_metre2inch->(convertSI (@_, MICROMETRE, METRE)) },
-    &FOOT       => sub { $_inch2foot->($_metre2inch->(convertSI (@_, MICROMETRE, METRE))) },
-    &YARD       => sub { $_inch2yard->($_metre2inch->(convertSI (@_, MICROMETRE, METRE))) },
-    &MILE       => sub { $_inch2mile->($_metre2inch->(convertSI (@_, MICROMETRE, METRE))) },
-  },
-  &MILLIMETRE => {
-    &INCH       => sub { $_metre2inch->(convertSI (@_, MILLIMETRE, METRE)) },
-    &FOOT       => sub { $_inch2foot->($_metre2inch->(convertSI (@_, MILLIMETRE, METRE))) },
-    &YARD       => sub { $_inch2yard->($_metre2inch->(convertSI (@_, MILLIMETRE, METRE))) },
-    &MILE       => sub { $_inch2mile->($_metre2inch->(convertSI (@_, MILLIMETRE, METRE))) },
-  },
-  &CENTIMETRE => {
-    &INCH       => sub { $_metre2inch->(convertSI (@_, CENTIMETRE, METRE)) },
-    &FOOT       => sub { $_inch2foot->($_metre2inch->(convertSI (@_, CENTIMETRE, METRE))) },
-    &YARD       => sub { $_inch2yard->($_metre2inch->(convertSI (@_, CENTIMETRE, METRE))) },
-    &MILE       => sub { $_inch2mile->($_metre2inch->(convertSI (@_, CENTIMETRE, METRE))) }
-  },
   &METRE => {
     &INCH       => sub { $_metre2inch->(@_) },
     &FOOT       => sub { $_inch2foot->($_metre2inch->(@_)) },
     &YARD       => sub { $_inch2yard->($_metre2inch->(@_)) },
     &MILE       => sub { $_inch2mile->($_metre2inch->(@_)) }
   },
-  &KILOMETRE => {
-    &INCH       => sub { $_metre2inch->(convertSI (@_, KILOMETRE, METRE)) },
-    &FOOT       => sub { $_inch2foot->($_metre2inch->(convertSI (@_, KILOMETRE, METRE))) },
-    &YARD       => sub { $_inch2yard->($_metre2inch->(convertSI (@_, KILOMETRE, METRE))) },
-    &MILE       => sub { $_inch2mile->($_metre2inch->(convertSI (@_, KILOMETRE, METRE))) }
-  },
   &INCH => {
-    &PICOMETRE  => sub { convertSI ($_inch2metre->(@_), METRE, PICOMETRE) },
-    &NANOMETRE  => sub { convertSI ($_inch2metre->(@_), METRE, NANOMETRE) },
-    &MICROMETRE => sub { convertSI ($_inch2metre->(@_), METRE, MICROMETRE) },
-    &MILLIMETRE => sub { convertSI ($_inch2metre->(@_), METRE, MILLIMETRE) },
-    &CENTIMETRE => sub { convertSI ($_inch2metre->(@_), METRE, CENTIMETRE) },
     &METRE      => sub { $_inch2metre->(@_) },
-    &KILOMETRE  => sub { convertSI ($_inch2metre->(@_), METRE, KILOMETRE) },
     &FOOT       => sub { $_inch2foot->(@_) },
     &YARD       => sub { $_inch2yard->(@_) },
     &MILE       => sub { $_inch2mile->(@_) }
   },
   &FOOT => {
-    &PICOMETRE  => sub { convertSI ($_inch2metre->($_foot2inch->(@_)), METRE, PICOMETRE) },
-    &NANOMETRE  => sub { convertSI ($_inch2metre->($_foot2inch->(@_)), METRE, NANOMETRE) },
-    &MICROMETRE => sub { convertSI ($_inch2metre->($_foot2inch->(@_)), METRE, MICROMETRE) },
-    &MILLIMETRE => sub { convertSI ($_inch2metre->($_foot2inch->(@_)), METRE, MILLIMETRE) },
-    &CENTIMETRE => sub { convertSI ($_inch2metre->($_foot2inch->(@_)), METRE, CENTIMETRE) },
     &METRE      => sub { $_inch2metre->($_foot2inch->(@_)) },
-    &KILOMETRE  => sub { convertSI ($_inch2metre->($_foot2inch->(@_)), METRE, KILOMETRE) },
     &INCH       => sub { $_foot2inch->(@_) },
     &YARD       => sub { $_inch2yard->($_foot2inch->(@_)) },
     &MILE       => sub { $_inch2mile->($_foot2inch->(@_)) }
   },
   &YARD => {
-    &PICOMETRE  => sub { convertSI ($_inch2metre->($_yard2inch->(@_)), METRE, PICOMETRE) },
-    &NANOMETRE  => sub { convertSI ($_inch2metre->($_yard2inch->(@_)), METRE, NANOMETRE) },
-    &MICROMETRE => sub { convertSI ($_inch2metre->($_yard2inch->(@_)), METRE, MICROMETRE) },
-    &MILLIMETRE => sub { convertSI ($_inch2metre->($_yard2inch->(@_)), METRE, MILLIMETRE) },
-    &CENTIMETRE => sub { convertSI ($_inch2metre->($_yard2inch->(@_)), METRE, CENTIMETRE) },
     &METRE      => sub { $_inch2metre->($_yard2inch->(@_)) },
-    &KILOMETRE  => sub { convertSI ($_inch2metre->($_yard2inch->(@_)), METRE, KILOMETRE) },
     &INCH       => sub { $_yard2inch->(@_) },
     &FOOT       => sub { $_inch2foot->($_yard2inch->(@_)) },
     &MILE       => sub { $_inch2mile->($_yard2inch->(@_)) }
   },
   &MILE => {
-    &PICOMETRE  => sub { convertSI ($_inch2metre->($_mile2inch->(@_)), METRE, PICOMETRE) },
-    &NANOMETRE  => sub { convertSI ($_inch2metre->($_mile2inch->(@_)), METRE, NANOMETRE) },
-    &MICROMETRE => sub { convertSI ($_inch2metre->($_mile2inch->(@_)), METRE, MICROMETRE) },
-    &MILLIMETRE => sub { convertSI ($_inch2metre->($_mile2inch->(@_)), METRE, MILLIMETRE) },
-    &CENTIMETRE => sub { convertSI ($_inch2metre->($_mile2inch->(@_)), METRE, CENTIMETRE) },
     &METRE      => sub { $_inch2metre->($_mile2inch->(@_)) },
-    &KILOMETRE  => sub { convertSI ($_inch2metre->($_mile2inch->(@_)), METRE, KILOMETRE) },
     &INCH       => sub { $_mile2inch->(@_) },
     &FOOT       => sub { $_inch2foot->($_mile2inch->(@_)) },
     &YARD       => sub { $_inch2yard->($_mile2inch->(@_)) }
   },
   # Area
-  &SQUAREKILOMETRE => {
-    &HECTARE          => sub { $_squaremetre2hectare->(convertSI (@_, SQUAREKILOMETRE, SQUAREMETRE)) },
-    &SQUAREMILE       => sub { $_squareinch2squaremile->($_squaremetre2squareinch->(convertSI (@_, SQUAREKILOMETRE, SQUAREMETRE))) },
-    &ACRE             => sub { $_squareinch2acre->($_squaremetre2squareinch->(convertSI (@_, SQUAREKILOMETRE, SQUAREMETRE))) },
-    &SQUAREYARD       => sub { $_squareinch2squareyard->($_squaremetre2squareinch->(convertSI (@_, SQUAREKILOMETRE, SQUAREMETRE))) },
-    &SQUAREFOOT       => sub { $_squareinch2squarefoot->($_squaremetre2squareinch->(convertSI (@_, SQUAREKILOMETRE, SQUAREMETRE))) },
-    &SQUAREINCH       => sub { $_squaremetre2squareinch->(convertSI (@_, SQUAREKILOMETRE, SQUAREMETRE)) }
-  },
   &HECTARE => {
-    &SQUAREKILOMETRE  => sub { convertSI ($_hectare2squaremetre->(@_), SQUAREMETRE, SQUAREKILOMETRE) },
     &SQUAREMETRE      => sub { $_hectare2squaremetre->(@_) },
-    &SQUARECENTIMETRE => sub { convertSI ($_hectare2squaremetre->(@_), SQUAREMETRE, SQUARECENTIMETRE) },
-    &SQUAREMILLIMETRE => sub { convertSI ($_hectare2squaremetre->(@_), SQUAREMETRE, SQUAREMILLIMETRE) },
     &SQUAREMILE       => sub { $_squareinch2squaremile->($_squaremetre2squareinch->($_hectare2squaremetre->(@_))) },
     &ACRE             => sub { $_squareinch2acre->($_squaremetre2squareinch->($_hectare2squaremetre->(@_))) },
     &SQUAREYARD       => sub { $_squareinch2squareyard->($_squaremetre2squareinch->($_hectare2squaremetre->(@_))) },
@@ -1105,72 +986,41 @@ my %CONVERSION = (
     &SQUAREFOOT       => sub { $_squareinch2squarefoot->($_squaremetre2squareinch->(@_)) },
     &SQUAREINCH       => sub { $_squaremetre2squareinch->(@_) }
   },
-  &SQUARECENTIMETRE => {
-    &HECTARE          => sub { $_squaremetre2hectare->(convertSI (@_, SQUARECENTIMETRE, SQUAREMETRE)) },
-    &SQUAREMILE       => sub { $_squareinch2squaremile->($_squaremetre2squareinch->(convertSI (@_, SQUARECENTIMETRE, SQUAREMETRE))) },
-    &ACRE             => sub { $_squareinch2acre->($_squaremetre2squareinch->(convertSI (@_, SQUARECENTIMETRE, SQUAREMETRE))) },
-    &SQUAREYARD       => sub { $_squareinch2squareyard->($_squaremetre2squareinch->(convertSI (@_, SQUARECENTIMETRE, SQUAREMETRE))) },
-    &SQUAREFOOT       => sub { $_squareinch2squarefoot->($_squaremetre2squareinch->(convertSI (@_, SQUARECENTIMETRE, SQUAREMETRE))) },
-    &SQUAREINCH       => sub { $_squaremetre2squareinch->(convertSI (@_, SQUARECENTIMETRE, SQUAREMETRE)) }
-  },
-  &SQUAREMILLIMETRE => {
-    &HECTARE          => sub { $_squaremetre2hectare->(convertSI (@_, SQUAREMILLIMETRE, SQUAREMETRE)) },
-    &SQUAREMILE       => sub { $_squareinch2squaremile->($_squaremetre2squareinch->(convertSI (@_, SQUAREMILLIMETRE, SQUAREMETRE))) },
-    &ACRE             => sub { $_squareinch2acre->($_squaremetre2squareinch->(convertSI (@_, SQUAREMILLIMETRE, SQUAREMETRE))) },
-    &SQUAREYARD       => sub { $_squareinch2squareyard->($_squaremetre2squareinch->(convertSI (@_, SQUAREMILLIMETRE, SQUAREMETRE))) },
-    &SQUAREFOOT       => sub { $_squareinch2squarefoot->($_squaremetre2squareinch->(convertSI (@_, SQUAREMILLIMETRE, SQUAREMETRE))) },
-    &SQUAREINCH       => sub { $_squaremetre2squareinch->(convertSI (@_, SQUAREMILLIMETRE, SQUAREMETRE)) }
-  },
   &SQUAREMILE => {
-    &SQUAREKILOMETRE  => sub { convertSI ($_squareinch2squaremetre->($_squaremile2squareinch->(@_)), SQUAREMETRE, SQUAREKILOMETRE) },
     &HECTARE          => sub { $_squaremetre2hectare->($_squareinch2squaremetre->($_squaremile2squareinch->(@_))) },
     &SQUAREMETRE      => sub { $_squareinch2squaremetre->($_squaremile2squareinch->(@_)) },
-    &SQUARECENTIMETRE => sub { convertSI ($_squareinch2squaremetre->($_squaremile2squareinch->(@_)), SQUAREMETRE, SQUARECENTIMETRE) },
-    &SQUAREMILLIMETRE => sub { convertSI ($_squareinch2squaremetre->($_squaremile2squareinch->(@_)), SQUAREMETRE, SQUAREMILLIMETRE) },
     &ACRE             => sub { $_squareinch2acre->($_squaremile2squareinch->(@_)) },
     &SQUAREYARD       => sub { $_squareinch2squareyard->($_squaremile2squareinch->(@_)) },
     &SQUAREFOOT       => sub { $_squareinch2squarefoot->($_squaremile2squareinch->(@_)) },
     &SQUAREINCH       => sub { $_squaremile2squareinch->(@_) }
   },
   &ACRE => {
-    &SQUAREKILOMETRE  => sub { convertSI ($_squareinch2squaremetre->($_acre2squareinch->(@_)), SQUAREMETRE, SQUAREKILOMETRE) },
     &HECTARE          => sub { $_squaremetre2hectare->($_squareinch2squaremetre->($_acre2squareinch->(@_))) },
     &SQUAREMETRE      => sub { $_squareinch2squaremetre->($_acre2squareinch->(@_)) },
-    &SQUARECENTIMETRE => sub { convertSI ($_squareinch2squaremetre->($_acre2squareinch->(@_)), SQUAREMETRE, SQUARECENTIMETRE) },
-    &SQUAREMILLIMETRE => sub { convertSI ($_squareinch2squaremetre->($_acre2squareinch->(@_)), SQUAREMETRE, SQUAREMILLIMETRE) },
     &SQUAREMILE       => sub { $_squareinch2squaremile->($_acre2squareinch->(@_)) },
     &SQUAREYARD       => sub { $_squareinch2squareyard->($_acre2squareinch->(@_)) },
     &SQUAREFOOT       => sub { $_squareinch2squarefoot->($_acre2squareinch->(@_)) },
     &SQUAREINCH       => sub { $_acre2squareinch->(@_) }
   },
   &SQUAREYARD => {
-    &SQUAREKILOMETRE  => sub { convertSI ($_squareinch2squaremetre->($_squareyard2squareinch->(@_)), SQUAREMETRE, SQUAREKILOMETRE) },
     &HECTARE          => sub { $_squaremetre2hectare->($_squareinch2squaremetre->($_squareyard2squareinch->(@_))) },
     &SQUAREMETRE      => sub { $_squareinch2squaremetre->($_squareyard2squareinch->(@_)) },
-    &SQUARECENTIMETRE => sub { convertSI ($_squareinch2squaremetre->($_squareyard2squareinch->(@_)), SQUAREMETRE, SQUARECENTIMETRE) },
-    &SQUAREMILLIMETRE => sub { convertSI ($_squareinch2squaremetre->($_squareyard2squareinch->(@_)), SQUAREMETRE, SQUAREMILLIMETRE) },
     &SQUAREMILE       => sub { $_squareinch2squaremile->($_squareyard2squareinch->(@_)) },
     &ACRE             => sub { $_squareinch2acre->($_squareyard2squareinch->(@_)) },
     &SQUAREFOOT       => sub { $_squareinch2squarefoot->($_squareyard2squareinch->(@_)) },
     &SQUAREINCH       => sub { $_squareyard2squareinch->(@_) }
   },
   &SQUAREFOOT => {
-    &SQUAREKILOMETRE  => sub { convertSI ($_squareinch2squaremetre->($_squarefoot2squareinch->(@_)), SQUAREMETRE, SQUAREKILOMETRE) },
     &HECTARE          => sub { $_squaremetre2hectare->($_squareinch2squaremetre->($_squarefoot2squareinch->(@_))) },
     &SQUAREMETRE      => sub { $_squareinch2squaremetre->($_squarefoot2squareinch->(@_)) },
-    &SQUARECENTIMETRE => sub { convertSI ($_squareinch2squaremetre->($_squarefoot2squareinch->(@_)), SQUAREMETRE, SQUARECENTIMETRE) },
-    &SQUAREMILLIMETRE => sub { convertSI ($_squareinch2squaremetre->($_squarefoot2squareinch->(@_)), SQUAREMETRE, SQUAREMILLIMETRE) },
     &SQUAREMILE       => sub { $_squareinch2squaremile->($_squarefoot2squareinch->(@_)) },
     &ACRE             => sub { $_squareinch2acre->($_squarefoot2squareinch->(@_)) },
     &SQUAREYARD       => sub { $_squareinch2squareyard->($_squarefoot2squareinch->(@_)) },
     &SQUAREINCH       => sub { $_squarefoot2squareinch->(@_) }
   },
   &SQUAREINCH => {
-    &SQUAREKILOMETRE  => sub { convertSI ($_squareinch2squaremetre->(@_), SQUAREMETRE, SQUAREKILOMETRE) },
     &HECTARE          => sub { $_squaremetre2hectare->($_squareinch2squaremetre->(@_)) },
     &SQUAREMETRE      => sub { $_squareinch2squaremetre->(@_) },
-    &SQUARECENTIMETRE => sub { convertSI ($_squareinch2squaremetre->(@_), SQUAREMETRE, SQUARECENTIMETRE) },
-    &SQUAREMILLIMETRE => sub { convertSI ($_squareinch2squaremetre->(@_), SQUAREMETRE, SQUAREMILLIMETRE) },
     &SQUAREMILE       => sub { $_squareinch2squaremile->(@_) },
     &ACRE             => sub { $_squareinch2acre->(@_) },
     &SQUAREYARD       => sub { $_squareinch2squareyard->(@_) },
