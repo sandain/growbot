@@ -88,7 +88,9 @@ Takes a hash of settings that aren't about the devices, such as
 C<< { AppName => 'Greenhouse', TimeZone => 'America/Denver' } >>, and checks
 them as if they were read from config.json, without saving them. Returns
 { warnings, logged }: the warnings as the configuration page shows them, and as
-the log has them. Both are empty if each setting can be used.
+the log has them. Both are empty if each setting can be used. In the page's
+warnings, the name of a setting is in braces, such as {Listen}, for the page to
+show the name of its field.
 
 =item C<save>
 
@@ -267,7 +269,10 @@ sub checkSettings {
   my ($given) = @_;
   my (undef, $warnings) = $self->$_settings ($given, 1);
   my (undef, $logged) = $self->$_settings ($given);
-  return { warnings => $warnings, logged => $logged };
+  # Each warning starts with the setting's name.
+  return {
+    warnings => [map { s/\A(\w+)/{$1}/r } @{$warnings}], logged => $logged
+  };
 }
 
 sub save {

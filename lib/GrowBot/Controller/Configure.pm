@@ -258,7 +258,7 @@ $_check = sub {
   if (defined $dataFolder) {
     my $refused = $cfg->checkMove ($cfg->dataFolder, $dataFolder);
     if (defined $refused) {
-      push @settingWarnings, $refused;
+      push @settingWarnings, $refused =~ s/DataFolder/{DataFolder}/r;
       push @settingLogged, $refused;
     }
   }

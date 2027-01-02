@@ -423,7 +423,7 @@ subtest 'the settings' => sub {
 
   request ($admin, $token, 'save', { %{$devices}, Pump => undef },
     { AdminEmail => 'nobody' })->status_is (400)->json_is ('/warnings' => [
-      'AdminEmail is not an email address',
+      '{AdminEmail} is not an email address',
       'Device Base pump is not an object'
     ], 'the warnings about the settings first');
   is ($file->()->{AdminEmail}, undef, 'nothing is saved');
@@ -539,7 +539,7 @@ subtest 'where to listen' => sub {
   };
   request ($admin, $token, 'save', $devices, { Listen => ['port 80'] })
     ->status_is (400)->json_is ('/warnings' =>
-    ['Listen: enter one or more URLs, separated by commas']);
+    ['{Listen}: enter one or more URLs, separated by commas']);
   like (control_log ()->[-1],
     qr/Settings: refused: Listen is not a URL or a list of URLs, ignored\z/,
     'the log says what is wrong');
@@ -571,7 +571,7 @@ subtest 'the time zone' => sub {
     ->json_is ('/settings' => ['TimeZone'])
     ->json_is ('/changed' => [], 'but not its default, if that is the same');
   request ($admin, $token, 'check', $devices, { TimeZone => 'Mars/Base' })
-    ->json_is ('/warnings' => ['TimeZone is not a known time zone'])
+    ->json_is ('/warnings' => ['{TimeZone} is not a known time zone'])
     ->json_is ('/changed' => [], 'nor one that is not known');
 
   $t->app->calibrations->{pH} = { user => 'jason', until => time + 60 };
@@ -663,7 +663,7 @@ subtest 'the data folder' => sub {
     }, 'but not the same one, though it has files in it');
   request ($admin, $token, 'save', $devices, { DataFolder => "$home" })
     ->status_is (400)
-    ->json_is ('/warnings' => ["DataFolder $home has files in it"]);
+    ->json_is ('/warnings' => ["{DataFolder} $home has files in it"]);
 
   $t->app->calibrations->{pH} = { user => 'jason', until => time + 60 };
   request ($admin, $token, 'save', $devices, { DataFolder => "$new" })

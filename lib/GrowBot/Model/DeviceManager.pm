@@ -43,7 +43,8 @@ remove. A change to any of a device's settings changes the device, and would
 restart its process. So does a new time zone or data folder, which may be given
 after the devices, in that order, as each process has its own copy of them.
 After those, the C<Rules> section to check with the devices may be given, in
-place of the one in config.json.
+place of the one in config.json. In the page's warnings, the name of a setting
+is in braces, such as {Minimum}, for the page to show the name of its field.
 
   my $check = $manager->checkDevices ($devices);
   die join "\n", @{$check->{warnings}} if (@{$check->{warnings}});
@@ -2066,7 +2067,8 @@ $_loadDeviceConfig = sub {
         $settings->{$key} = $value;
       }
       else {
-        warn "$what: $key is not a number, ignored\n";
+        $self->$_warn ("$what: $key is not a number, ignored",
+          "$what: {$key} is not a number");
       }
     }
   }
@@ -2100,7 +2102,10 @@ $_loadLimits = sub {
         $limits{$key} = $value;
       }
       else {
-        warn "Device $called: limit $key is not a number above 0, ignored\n";
+        $self->$_warn (
+          "Device $called: limit $key is not a number above 0, ignored",
+          "Device $called: {$key} is not a number above 0"
+        );
       }
     }
   }
@@ -2213,7 +2218,7 @@ $_loadRules = sub {
     }
     unless (defined $measure->{Type}{$type}{$limit}) {
       $self->$_warn ("$what: $called $type has no $limit, ignored",
-        "$what: set the $limit of $type on the device $called first");
+        "$what: set the {$limit} of $type on the device $called first");
       next;
     }
     my %loaded = (Device => $device, Measurement => $type, Limit => $limit);
@@ -2287,7 +2292,8 @@ $_loadResponse = sub {
     my $value = $response->{Value};
     unless (defined $value && !ref $value && looks_like_number ($value) &&
         $value > 0) {
-      warn "$what: Value is not a number above 0, ignored\n";
+      $self->$_warn ("$what: Value is not a number above 0, ignored",
+        "$what: {Value} is not a number above 0");
       return;
     }
     $loaded{Value} = $value;
@@ -2296,7 +2302,8 @@ $_loadResponse = sub {
   unless (
     defined $delay && !ref $delay && looks_like_number ($delay) && $delay >= 0
   ) {
-    warn "$what: Delay is not a number of 0 or more, ignored\n";
+    $self->$_warn ("$what: Delay is not a number of 0 or more, ignored",
+      "$what: {Delay} is not a number of 0 or more");
     return;
   }
   $loaded{Delay} = $delay;

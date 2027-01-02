@@ -836,7 +836,7 @@ subtest 'checking devices' => sub {
   is_deeply ($check->{warnings}, [
     'Rule 1: there is no device Pump',
     "Rule 2: device Tank has no measurement 'lux', ignored",
-    'Rule 3: set the WarningMinimum of ph on the device Tank first',
+    'Rule 3: set the {WarningMinimum} of ph on the device Tank first',
     'Rule 4, response 2: there is no device Pump',
     "Rule 5, response 2: device Tank can't dispense, ignored"
   ], "the warnings about the rules have the devices' names");
@@ -868,7 +868,7 @@ subtest 'checking devices' => sub {
     "Device Tank, temperature: the unit can't be changed to 'mL'",
     "Device Tank, temperature: Format 'x' needs one number format, such as " .
       '%.1f',
-    'Device Acid, ph: Minimum is not a number, ignored'
+    'Device Acid, ph: {Minimum} is not a number'
   ], 'the warnings about the devices say what to do');
   is_deeply ($check->{logged}, [
     'Device Flow: KValues is not a list of pairs of numbers, ignored',
@@ -996,9 +996,9 @@ subtest 'checking and saving the settings' => sub {
     TrustedProxies => ['router']
   }), {
     warnings => [
-      'TimeZone is not a known time zone, ignored',
-      'Listen: enter one or more URLs, separated by commas',
-      'TrustedProxies: enter one or more addresses, separated by commas'
+      '{TimeZone} is not a known time zone, ignored',
+      '{Listen}: enter one or more URLs, separated by commas',
+      '{TrustedProxies}: enter one or more addresses, separated by commas'
     ],
     logged => [
       'TimeZone is not a known time zone, ignored',

@@ -79,8 +79,14 @@
     ['EmailAdmin', 'Email the administrator'], ['Dispense', 'Dose from a pump']
   ];
 
-  // The settings of a response that are numbers.
-  const RESPONSE_NUMBERS = ['Value', 'Delay'];
+  // The settings of a response that are numbers, and their text.
+  const RESPONSE_NUMBERS = [
+    ['Value', 'Volume (mL)'], ['Delay', 'Delay (seconds)']
+  ];
+
+  // The text of each setting that a warning can name.
+  const FIELDS = Object.fromEntries (
+    SETTINGS.concat (MEASUREMENT_SETTINGS, LIMITS, RESPONSE_NUMBERS));
 
   function clone (value) {
     return JSON.parse (JSON.stringify (value));
@@ -125,10 +131,18 @@
     }
   }
 
+  // A warning with the names of the fields in place of their settings, which
+  // are in braces.
+  function warningText (text) {
+    return text.replace (/\{(\w+)\}/g, function (all, word) {
+      return FIELDS[word] || all;
+    });
+  }
+
   function showProblems (error, warnings) {
     errorLine.textContent = error ? error.message : '';
     warningList.replaceChildren (...(warnings || []).map (function (text) {
-      return element ('li', { textContent: text });
+      return element ('li', { textContent: warningText (text) });
     }));
   }
 
@@ -783,7 +797,8 @@
       const word = field.dataset.word;
       if (field.value !== field.drawn) {
         setText (entry, word, field.value);
-        if (word in entry && RESPONSE_NUMBERS.includes (word)) {
+        if (word in entry &&
+            RESPONSE_NUMBERS.some (function ([w]) { return w === word; })) {
           entry[word] = number (entry[word]);
         }
       }
@@ -815,7 +830,7 @@
       row.append (
         element ('label', { className: 'me-2' }, 'Pump ',
           deviceChoice (row.base, pumps)),
-        element ('label', { className: 'me-2' }, 'Volume (mL) ',
+        element ('label', { className: 'me-2' }, FIELDS.Value + ' ',
           responseNumber (row.base, 'Value')));
     }
     const removeButton = element ('button', {
@@ -825,7 +840,7 @@
     removeButton.addEventListener ('click', function () {
       row.remove ();
     });
-    row.append (element ('label', { className: 'me-2' }, 'Delay (seconds) ',
+    row.append (element ('label', { className: 'me-2' }, FIELDS.Delay + ' ',
       responseNumber (row.base, 'Delay')), removeButton);
     return row;
   }
