@@ -45,6 +45,17 @@
     ['AutomaticResponses', 'Automatic responses', 'yesno']
   ];
 
+  // The notes beside the settings that need one.
+  const NOTES = {
+    TimeZone: 'Changing it restarts every device.',
+    DataFolder: 'The data is moved to a new folder, which must be empty or ' +
+      'not exist yet. Every device restarts. Moving to another drive can ' +
+      "take a while, and GrowBot doesn't answer until it is done.",
+    Listen: 'Separated by commas. Changes apply when the service restarts.',
+    TrustedProxies: 'Addresses or networks, separated by commas.',
+    AutomaticResponses: 'If this is No, no rule doses or emails.'
+  };
+
   // The words of the drivers' options, and their text.
   const OPTION_TEXT = {
     bus: 'I2C bus', address: 'Address', chip: 'Chip', device: 'Sensor',
@@ -178,7 +189,9 @@
         element ('label', {
           className: 'col-sm-3 col-form-label', htmlFor: field.id
         }, text),
-        element ('div', { className: 'col-sm-4' }, field)));
+        element ('div', { className: 'col-sm-4' }, field),
+        element ('div', { className: 'col-sm-5 form-text' },
+          NOTES[word] || '')));
     });
     general.replaceChildren (element ('div', { className: 'card mb-3' }, body));
   }
