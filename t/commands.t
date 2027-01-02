@@ -19,6 +19,7 @@ use FakeEZO;
 use File::Temp qw (tempdir);
 use JSON::PP;
 use Mojo::File qw (path);
+use Time::HiRes;
 use GrowBot::Config;
 use GrowBot::Model::DeviceManager;
 use GrowBot::Model::Message qw (encodeMessage decodeMessages);
@@ -350,16 +351,26 @@ sub outcomes {
   return @outcomes;
 }
 
+# Answer that the pump isn't paused, after 2 seconds. A plot that is finished
+# meanwhile cuts a sleep short, so sleep until a time.
+sub slowAnswer {
+  my $end = Time::HiRes::time + 2;
+  while ((my $left = $end - Time::HiRes::time) > 0) {
+    Time::HiRes::sleep ($left);
+  }
+  return '?P,0';
+}
+
 subtest 'the command method' => sub {
   my @warnings;
   local $SIG{__WARN__} = sub { push @warnings, @_ };
   # Pumps that take 2 seconds to answer one command.
-  $pump->reply ('P,?' => sub { sleep 2; '?P,0' });
+  $pump->reply ('P,?' => \&slowAnswer);
   Device::I2C->add (0x66, FakeEZO->new (model => 'PMP', replies => {
     'O,?' => '?O,V,TV,ATV',
     'R' => '0.00,0.00,0.00',
     'Cal,?' => '?CAL,1',
-    'P,?' => sub { sleep 2; '?P,0' }
+    'P,?' => \&slowAnswer
   }));
   $manager = manager ({
     pH   => { Type => 'EZO_PH', Options => ['/dev/i2c-1', 0x63] },
