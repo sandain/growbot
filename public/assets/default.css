@@ -1,3 +1,16 @@
 .navbar-brand {
   font-size: xx-large;
 }
+
+/* The Save button and its messages stay in view at the bottom of the window. */
+#config-bar {
+  position: sticky;
+  bottom: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+/* Keep a field reached with the Tab key clear of the Save button. */
+.tab-pane * {
+  scroll-margin-bottom: 6rem;
+}
