@@ -279,10 +279,13 @@
     return key;
   }
 
-  // A card with a device's form. The key of a saved device is fixed. The card
-  // keeps the entry, so that what the form doesn't show is kept.
+  // A card with a device's form, which opens when its line is clicked. The key
+  // of a saved device is fixed. The card keeps the entry, so that what the form
+  // doesn't show is kept.
   function deviceCard (key, entry, isNew) {
-    const card = element ('div', { className: 'card mb-3 config-device' });
+    const card = element ('details', {
+      className: 'card mb-2 config-device', open: isNew
+    });
     card.key = key;
     card.isNew = isNew;
     card.base = isObject (entry) ? clone (entry) : {};
@@ -296,9 +299,9 @@
     const type = types[entry.Type];
     setName (card.key, entry.Name);
     const heading = element ('h2', {
-      className: 'h4', textContent: deviceName (card.key)
+      className: 'h5 d-inline me-2', textContent: deviceName (card.key)
     });
-    const body = element ('div', { className: 'card-body' }, heading);
+    const body = element ('div', { className: 'card-body' });
 
     const typeSelect = element ('select', {
       className: 'form-select d-inline-block w-auto config-type'
@@ -316,6 +319,11 @@
       }));
     }
     typeSelect.value = entry.Type === undefined ? '' : String (entry.Type);
+    const line = element ('summary', { className: 'card-header' }, heading,
+      element ('span', {
+        className: 'text-muted',
+        textContent: typeSelect.selectedOptions[0].textContent
+      }));
     typeSelect.addEventListener ('change', function () {
       const oldKey = card.key;
       changeType (card);
@@ -427,7 +435,7 @@
     });
     body.append (removeButton);
     card.dataset.type = type ? entry.Type : '';
-    card.replaceChildren (body);
+    card.replaceChildren (line, body);
   }
 
   // A checkbox for showing something on the dashboard.
