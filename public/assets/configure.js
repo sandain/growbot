@@ -169,13 +169,16 @@
         if (defaults[word] !== undefined) {
           placeholder = settingValue (word, defaults[word]);
         }
-        field = input ('form-control d-inline-block w-auto config-general',
-          shown, placeholder);
+        field = input ('form-control config-general', shown, placeholder);
       }
+      field.id = 'config-' + word;
       field.dataset.setting = word;
       field.drawn = field.value;
-      body.append (element ('label', { className: 'me-2 mb-2' }, text + ' ',
-        field));
+      body.append (element ('div', { className: 'row mb-2' },
+        element ('label', {
+          className: 'col-sm-3 col-form-label', htmlFor: field.id
+        }, text),
+        element ('div', { className: 'col-sm-4' }, field)));
     });
     general.replaceChildren (element ('div', { className: 'card mb-3' }, body));
   }
@@ -185,7 +188,7 @@
   // is chosen. If it can't be used, the check says so.
   function choiceField (word, value, choices, note) {
     const field = element ('select', {
-      className: 'form-select d-inline-block w-auto config-general'
+      className: 'form-select config-general'
     });
     const known = value === null || choices.some (function ([choice]) {
       return choice === value;
