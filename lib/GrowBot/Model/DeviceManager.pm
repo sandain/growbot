@@ -2002,8 +2002,9 @@ $_loadDeviceConfig = sub {
       warn "Device $called has no measurement $type, ignored\n";
       next;
     }
+    my $what = "Device $called" . ($self->{forPage} ? ',' : '') . " $type";
     unless (ref $given eq 'HASH') {
-      warn "Device $called $type is not an object, ignored\n";
+      warn "$what is not an object, ignored\n";
       next;
     }
     my $settings = $types->{$type};
@@ -2012,8 +2013,11 @@ $_loadDeviceConfig = sub {
     if (defined $given->{Unit} && $given->{Unit} ne $settings->{Unit}) {
       my ($default, $unit) = ($settings->{Unit}, $given->{Unit});
       if ($default eq '' || !eval { convert (0, $default, $unit); 1 }) {
-        warn "Device $called $type: unable to convert '$default' to '$unit'; " .
-          "keeping '$default' and the default limits\n";
+        $self->$_warn (
+          "$what: unable to convert '$default' to '$unit'; " .
+            "keeping '$default' and the default limits",
+          "$what: the unit can't be changed to '$unit'"
+        );
         $unitOk = 0;
       }
       else {
@@ -2026,7 +2030,7 @@ $_loadDeviceConfig = sub {
     foreach my $key (sort keys %{$given}) {
       my $value = $given->{$key};
       if (!$MEASUREMENT_SETTINGS{$key}) {
-        warn "Device $called $type: unknown setting $key, ignored\n";
+        warn "$what: unknown setting $key, ignored\n";
       }
       elsif ($key eq 'Unit') {
         # Done above.
@@ -2036,7 +2040,7 @@ $_loadDeviceConfig = sub {
           $settings->{Name} = $value;
         }
         else {
-          warn "Device $called $type: Name is not text, ignored\n";
+          warn "$what: Name is not text, ignored\n";
         }
       }
       elsif ($key eq 'Format') {
@@ -2047,8 +2051,11 @@ $_loadDeviceConfig = sub {
           $settings->{Format} = $value;
         }
         else {
-          warn "Device $called $type: Format '" . ($value // '') .
-            "' needs one % conversion; keeping '$settings->{Format}'\n";
+          my $format = "$what: Format '" . ($value // '') . "' needs one";
+          $self->$_warn (
+            "$format % conversion; keeping '$settings->{Format}'",
+            "$format number format, such as $settings->{Format}"
+          );
         }
       }
       # The limits, which are in the chosen unit.
@@ -2059,7 +2066,7 @@ $_loadDeviceConfig = sub {
         $settings->{$key} = $value;
       }
       else {
-        warn "Device $called $type: $key is not a number, ignored\n";
+        warn "$what: $key is not a number, ignored\n";
       }
     }
   }
@@ -2072,7 +2079,10 @@ $_loadLimits = sub {
   my $self = shift;
   my ($called, $config, $given) = @_;
   unless (exists $config->{Actions}{Dispense}) {
-    warn "Device $called can't dispense, Limits ignored\n" if (defined $given);
+    $self->$_warn (
+      "Device $called can't dispense, Limits ignored",
+      "Device $called can't dispense, so it can't have Limits"
+    ) if (defined $given);
     return;
   }
   my %limits;
@@ -2107,13 +2117,19 @@ $_loadFlowMeter = sub {
   my @given = grep { defined $d->{$_} } qw (FlowMeterType KValues);
   my $action = $config->{Actions}{FlowMeter};
   unless (@given) {
-    warn "Device $called needs FlowMeterType or KValues; its flow meter is " .
-      "left as it is\n" if (defined $action);
+    $self->$_warn (
+      "Device $called needs FlowMeterType or KValues; its flow meter is " .
+        'left as it is',
+      "Device $called: choose a flow meter"
+    ) if (defined $action);
     return;
   }
   unless (defined $action) {
-    warn "Device $called has no flow meter, " . join (' and ', @given) .
-      " ignored\n";
+    my $settings = join ' and ', @given;
+    $self->$_warn (
+      "Device $called has no flow meter, $settings ignored",
+      "Device $called has no flow meter, so it can't have $settings"
+    );
     return;
   }
   if (@given == 2) {
@@ -2141,8 +2157,10 @@ $_loadFlowMeter = sub {
     $config->{KValues} = $kValues;
   }
   else {
-    warn "Device $called: KValues is not a list of pairs of numbers, " .
-      "ignored\n";
+    $self->$_warn (
+      "Device $called: KValues is not a list of pairs of numbers, ignored",
+      "Device $called: each K value needs two numbers"
+    );
   }
 };
 

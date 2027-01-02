@@ -848,6 +848,41 @@ subtest 'checking devices' => sub {
     "Rule 5 response 2: device pH can't dispense, ignored"
   ], 'and their keys for the log');
 
+  # Settings that can't be used.
+  $check = $manager->checkDevices ({
+    Flow => { Type => 'EZO_FLO', KValues => [[1, 'x']] },
+    Meter => { Type => 'EZO_FLO' },
+    Pump => { Type => 'EZO_PMP', KValues => [[1, 2]] },
+    Tank => { Type => 'EZO_RTD', Limits => { Day => 5 }, Measurements => {
+      temperature => { Format => 'x', Minimum => 'cold', Unit => 'mL' }
+    } },
+    pH => { Type => 'EZO_PH', Name => 'Acid', Measurements => {
+      ph => { Minimum => 'low' }
+    } }
+  }, undef, undef, []);
+  is_deeply ($check->{warnings}, [
+    'Device Flow: each K value needs two numbers',
+    'Device Meter: choose a flow meter',
+    "Device Pump has no flow meter, so it can't have KValues",
+    "Device Tank can't dispense, so it can't have Limits",
+    "Device Tank, temperature: the unit can't be changed to 'mL'",
+    "Device Tank, temperature: Format 'x' needs one number format, such as " .
+      '%.1f',
+    'Device Acid, ph: Minimum is not a number, ignored'
+  ], 'the warnings about the devices say what to do');
+  is_deeply ($check->{logged}, [
+    'Device Flow: KValues is not a list of pairs of numbers, ignored',
+    'Device Meter needs FlowMeterType or KValues; its flow meter is left as ' .
+      'it is',
+    'Device Pump has no flow meter, KValues ignored',
+    "Device Tank can't dispense, Limits ignored",
+    "Device Tank temperature: unable to convert '\x{b0}C' to 'mL'; keeping " .
+      "'\x{b0}C' and the default limits",
+    "Device Tank temperature: Format 'x' needs one % conversion; keeping " .
+      "'%.1f'",
+    'Device pH ph: Minimum is not a number, ignored'
+  ], 'and the log what is wrong');
+
   # Rules with a choice that wasn't made on the page.
   my %watch = (Device => 'pH', Measurement => 'ph', Limit => 'Minimum');
   $check = $manager->checkDevices (
