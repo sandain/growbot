@@ -539,7 +539,10 @@ subtest 'where to listen' => sub {
   };
   request ($admin, $token, 'save', $devices, { Listen => ['port 80'] })
     ->status_is (400)->json_is ('/warnings' =>
-    ['Listen is not a URL or a list of URLs']);
+    ['Listen: enter one or more URLs, separated by commas']);
+  like (control_log ()->[-1],
+    qr/Settings: refused: Listen is not a URL or a list of URLs, ignored\z/,
+    'the log says what is wrong');
   is ($listen->(), undef, 'nothing is saved');
   my $urls = ['http://*:3000', 'http://[::1]:3001'];
   request ($admin, $token, 'save', $devices, { Listen => $urls })

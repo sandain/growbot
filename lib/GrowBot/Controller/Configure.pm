@@ -247,7 +247,9 @@ $_check = sub {
   my $self = shift;
   my ($settings, $devices) = @_;
   my $cfg = $self->app->settings;
-  my @settingWarnings = $cfg->checkSettings ($settings);
+  my $checked = $cfg->checkSettings ($settings);
+  my @settingWarnings = @{$checked->{warnings}};
+  my @settingLogged = @{$checked->{logged}};
   # The time zone and data folder sent, or their defaults for null.
   my %defaults = $cfg->defaults;
   my ($timeZone, $dataFolder) = map {
@@ -255,7 +257,10 @@ $_check = sub {
   } qw (TimeZone DataFolder);
   if (defined $dataFolder) {
     my $refused = $cfg->checkMove ($cfg->dataFolder, $dataFolder);
-    push @settingWarnings, $refused if (defined $refused);
+    if (defined $refused) {
+      push @settingWarnings, $refused;
+      push @settingLogged, $refused;
+    }
   }
   # The rules name devices, so they are checked with them. Null is no rules.
   my $rules = exists $settings->{Rules} ? $settings->{Rules} // [] : undef;
@@ -282,7 +287,7 @@ $_check = sub {
     my $logout = $self->$_logsOut ($settings);
     $result{logout} = $logout if (defined $logout);
   }
-  return (\%result, { Settings => \@settingWarnings, Devices => $logged });
+  return (\%result, { Settings => \@settingLogged, Devices => $logged });
 };
 
 # Save the given top-level keys to config.json, apply them to the devices, and

@@ -85,9 +85,10 @@ checks it.
 =item C<checkSettings>
 
 Takes a hash of settings that aren't about the devices, such as
-C<< { AppName => 'Greenhouse', TimeZone => 'America/Denver' } >>, and returns
-the warnings that reading them from config.json would give, without saving
-them: none if each can be used.
+C<< { AppName => 'Greenhouse', TimeZone => 'America/Denver' } >>, and checks
+them as if they were read from config.json, without saving them. Returns
+{ warnings, logged }: the warnings as the configuration page shows them, and as
+the log has them. Both are empty if each setting can be used.
 
 =item C<save>
 
@@ -264,8 +265,9 @@ sub defaults {
 sub checkSettings {
   my $self = shift;
   my ($given) = @_;
-  my (undef, $warnings) = $self->$_settings ($given);
-  return @{$warnings};
+  my (undef, $warnings) = $self->$_settings ($given, 1);
+  my (undef, $logged) = $self->$_settings ($given);
+  return { warnings => $warnings, logged => $logged };
 }
 
 sub save {
@@ -389,11 +391,11 @@ $_load = sub {
 
 # Check the settings given as config.json has them, and return the settings,
 # each at its default if it isn't given or can't be used, and the warnings
-# about those that can't, without line ends. Other keys, such as Devices, are
-# left out.
+# about those that can't, without line ends, for the configuration page or else
+# for the log. Other keys, such as Devices, are left out.
 $_settings = sub {
   my $self = shift;
-  my ($c) = @_;
+  my ($c, $forPage) = @_;
   # Start from a copy of the defaults, so the values from the file are not
   # written into the defaults themselves.
   my $config = dclone ($default_config);
@@ -430,7 +432,10 @@ $_settings = sub {
       $config->{Listen} = \@listen;
     }
     else {
-      push @warnings, 'Listen is not a URL or a list of URLs, ignored';
+      my $warning = 'Listen is not a URL or a list of URLs, ignored';
+      $warning = 'Listen: enter one or more URLs, separated by commas'
+        if ($forPage);
+      push @warnings, $warning;
     }
   }
   # The reverse proxies to believe: one address or network, or a list of
@@ -443,8 +448,12 @@ $_settings = sub {
       $config->{TrustedProxies} = \@proxies;
     }
     else {
-      push @warnings,
+      my $warning =
         'TrustedProxies is not an address or a list of addresses, ignored';
+      $warning =
+        'TrustedProxies: enter one or more addresses, separated by commas'
+        if ($forPage);
+      push @warnings, $warning;
     }
   }
   # Whether logging in needs HTTPS: true or false. Anything else leaves it

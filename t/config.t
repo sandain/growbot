@@ -988,15 +988,24 @@ subtest 'checking and saving the settings' => sub {
   is_deeply (\@warnings, ["Listen is not a URL or a list of URLs, ignored\n"],
     'a setting in the file that is ignored');
 
-  is_deeply ([$config->checkSettings ({
+  is_deeply ($config->checkSettings ({
     AppName => 'Greenhouse', TimeZone => 'UTC', Listen => 'http://*:3000'
-  })], [], 'settings that can be used');
-  is_deeply ([$config->checkSettings ({
-    TimeZone => 'Mars/Olympus_Mons', RequireHTTPS => 'no'
-  })], [
-    'TimeZone is not a known time zone, ignored',
-    'RequireHTTPS is not true or false, ignored'
-  ], 'the warnings about those that can\'t');
+  }), { warnings => [], logged => [] }, 'settings that can be used');
+  is_deeply ($config->checkSettings ({
+    TimeZone => 'Mars/Olympus_Mons', Listen => 'port 80',
+    TrustedProxies => ['router']
+  }), {
+    warnings => [
+      'TimeZone is not a known time zone, ignored',
+      'Listen: enter one or more URLs, separated by commas',
+      'TrustedProxies: enter one or more addresses, separated by commas'
+    ],
+    logged => [
+      'TimeZone is not a known time zone, ignored',
+      'Listen is not a URL or a list of URLs, ignored',
+      'TrustedProxies is not an address or a list of addresses, ignored'
+    ]
+  }, 'the warnings about those that can\'t, for the page and for the log');
   is ($config->timeZone, 'America/Denver', 'checking changes nothing');
 
   @warnings = ();
