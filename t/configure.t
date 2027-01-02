@@ -262,7 +262,7 @@ subtest 'checking' => sub {
   })->status_is (200)->json_is ('' => {
     warnings => [
       "Device 'a.b': a key can't be empty, or have a dot, a slash, or a " .
-      'control character, ignored'
+      'control character'
     ],
     settings => [], added => [], changed => ['pH'], removed => []
   }, 'the warnings and the changes');
@@ -284,7 +284,7 @@ subtest 'refused' => sub {
     Spare => { Type => 'EZO_RTD', Name => 'Room', Options => '/dev/i2c-1' }
   })->status_is (400)->json_is ('' => {
     error => 'The configuration has problems, so nothing was saved',
-    warnings => ['Device Room: Options is not a list of values, ignored']
+    warnings => ['Device Room: Options is not a list of values']
   }, "a configuration with a warning, which has the device's new name");
 
   # A pump with a dose running, and devices with calibration sessions, all of
@@ -423,8 +423,8 @@ subtest 'the settings' => sub {
 
   request ($admin, $token, 'save', { %{$devices}, Pump => undef },
     { AdminEmail => 'nobody' })->status_is (400)->json_is ('/warnings' => [
-      'AdminEmail is not an email address, ignored',
-      'Device Base pump is not an object, ignored'
+      'AdminEmail is not an email address',
+      'Device Base pump is not an object'
     ], 'the warnings about the settings first');
   is ($file->()->{AdminEmail}, undef, 'nothing is saved');
 
@@ -539,7 +539,7 @@ subtest 'where to listen' => sub {
   };
   request ($admin, $token, 'save', $devices, { Listen => ['port 80'] })
     ->status_is (400)->json_is ('/warnings' =>
-    ['Listen is not a URL or a list of URLs, ignored']);
+    ['Listen is not a URL or a list of URLs']);
   is ($listen->(), undef, 'nothing is saved');
   my $urls = ['http://*:3000', 'http://[::1]:3001'];
   request ($admin, $token, 'save', $devices, { Listen => $urls })
@@ -568,7 +568,7 @@ subtest 'the time zone' => sub {
     ->json_is ('/settings' => ['TimeZone'])
     ->json_is ('/changed' => [], 'but not its default, if that is the same');
   request ($admin, $token, 'check', $devices, { TimeZone => 'Mars/Base' })
-    ->json_is ('/warnings' => ['TimeZone is not a known time zone, ignored'])
+    ->json_is ('/warnings' => ['TimeZone is not a known time zone'])
     ->json_is ('/changed' => [], 'nor one that is not known');
 
   $t->app->calibrations->{pH} = { user => 'jason', until => time + 60 };
@@ -605,7 +605,7 @@ subtest 'the rules' => sub {
 
   request ($admin, $token, 'save', $devices,
     { Rules => [{ %{$rule}, Limit => 'Lowest' }] })->status_is (400)
-    ->json_is ('/warnings' => ["Rule 1: 'Lowest' is not a limit, ignored"]);
+    ->json_is ('/warnings' => ["Rule 1: 'Lowest' is not a limit"]);
   ok (!exists $file->()->{Rules}, 'nothing is saved');
   request ($admin, $token, 'save', $devices, { Rules => [$rule] })
     ->status_is (200)->json_is ('' => {
@@ -626,7 +626,7 @@ subtest 'the rules' => sub {
   my %others = %{$devices};
   delete $others{pH};
   request ($admin, $token, 'check', \%others)
-    ->json_is ('/warnings' => ["Rule 1: no device 'Tank', ignored"]);
+    ->json_is ('/warnings' => ["Rule 1: no device 'Tank'"]);
   request ($admin, $token, 'check', \%others, { Rules => undef })
     ->json_is ('' => {
       warnings => [], settings => ['Rules'],

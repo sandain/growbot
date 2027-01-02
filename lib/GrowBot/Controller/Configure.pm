@@ -264,7 +264,10 @@ $_check = sub {
     $devices, @settingWarnings ? (undef, undef) : ($timeZone, $dataFolder),
     $rules
   );
-  my @deviceWarnings = @{$check->{warnings}};
+  # The warnings say what is ignored when config.json is read, but here it
+  # isn't saved.
+  my @warnings = map { s/,[^,]* ignored\z//r }
+    @settingWarnings, @{$check->{warnings}};
   my $logged = delete $check->{logged};
   # A setting changes if what is sent isn't what config.json has; null and
   # a setting config.json doesn't have are the same.
@@ -272,8 +275,7 @@ $_check = sub {
     encode_json ([$settings->{$_}]) ne encode_json ([$cfg->section ($_)])
   } sort keys %{$settings};
   my %result = (
-    %{$check}, settings => \@changed,
-    warnings => [@settingWarnings, @deviceWarnings]
+    %{$check}, settings => \@changed, warnings => \@warnings
   );
   # Settings that can't be used can't be saved, so can't log anyone out.
   unless (@settingWarnings) {
