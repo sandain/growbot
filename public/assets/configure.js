@@ -837,10 +837,52 @@
     return response;
   }
 
-  // A card with a rule's form, added to the others. The card keeps the rule,
-  // so that what the form doesn't show is kept.
-  function addRule (rule) {
-    const card = element ('div', { className: 'card mb-3 config-rule' });
+  // The value of a rule's limit in the form, or its default. Without either it
+  // is empty.
+  function limitValue (rule) {
+    const card = Array.from (list.children).find (function (card) {
+      return card.key === rule.Device;
+    });
+    const field = card && card.querySelector (
+      '[data-measurement="' + CSS.escape (rule.Measurement) + '"] ' +
+      '[data-setting="' + CSS.escape (rule.Limit) + '"]'
+    );
+    return field ? field.value.trim () || field.placeholder : '';
+  }
+
+  // What a rule watches, as far as it is chosen.
+  function watchText (rule) {
+    let text = rule.Device === undefined ? '' : deviceName (rule.Device);
+    if (rule.Measurement === undefined) {
+      return text;
+    }
+    text += ', ' + rule.Measurement;
+    if (rule.Limit === undefined) {
+      return text;
+    }
+    const value = limitValue (rule);
+    if (value === '') {
+      return text + ' past a limit that is not set';
+    }
+    const side = String (rule.Limit).endsWith ('Minimum') ? 'below' : 'above';
+    return text + ' ' + side + ' ' + value;
+  }
+
+  // Write what each rule watches on its line.
+  function describeRules () {
+    ruleList.querySelectorAll ('.config-rule').forEach (function (card) {
+      card.querySelector ('.config-rule-text').textContent =
+        watchText (collectRule (card));
+    });
+  }
+
+  // A card with a rule's form, which opens when its line is clicked, added to
+  // the others. The card keeps the rule, so that what the form doesn't show is
+  // kept.
+  function addRule (rule, isNew) {
+    const card = element ('details', {
+      className: 'card mb-2 config-rule', open: isNew
+    });
     card.base = isObject (rule) ? clone (rule) : {};
     ruleList.append (card);
     drawRule (card);
@@ -887,8 +929,14 @@
       card.remove ();
       redrawRules ();
     });
-    card.replaceChildren (element ('div', { className: 'card-body' },
-      element ('h2', { className: 'h4', textContent: 'Rule ' + number }),
+    const line = element ('summary', { className: 'card-header' },
+      element ('h2', {
+        className: 'h5 d-inline me-2', textContent: 'Rule ' + number
+      }),
+      element ('span', {
+        className: 'config-rule-text', textContent: watchText (rule)
+      }));
+    card.replaceChildren (line, element ('div', { className: 'card-body' },
       watch, responses, addResponseButton, removeButton));
   }
 
@@ -1012,7 +1060,7 @@
     }));
     ruleList.replaceChildren ();
     (Array.isArray (savedSettings.Rules) ? savedSettings.Rules : [])
-      .forEach (addRule);
+      .forEach (function (rule) { addRule (rule, false); });
   }
 
   // List the saved devices in the navigation bar's menu.
@@ -1036,9 +1084,12 @@
   });
 
   addRuleButton.addEventListener ('click', function () {
-    addRule ({ Responses: [{}] });
+    addRule ({ Responses: [{}] }, true);
     ruleList.lastElementChild.querySelector ('select').focus ();
   });
+
+  // A device's name or limits may be on the line of a rule.
+  page.addEventListener ('change', describeRules);
 
   saveButton.addEventListener ('click', async function () {
     showProblems (null);
