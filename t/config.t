@@ -784,15 +784,17 @@ subtest 'checking devices' => sub {
   is ($manager->{config}{Devices}{Air}{Name}, 'Air', 'nor changed');
 
   is_deeply ($manager->checkDevices ({ Air => { Type => 'BME280' } }), {
-    warnings => ["Rule 1: no device 'pH', ignored"],
+    warnings => ['Rule 1: there is no device pH'],
     logged => ["Rule 1: no device 'pH', ignored"],
     added => [], changed => [], removed => [qw (Spare pH)]
   }, 'the rules in config.json are checked with the devices');
-  @logged = (
-    'Devices is not an object, ignored', "Rule 1: no device 'pH', ignored"
-  );
   is_deeply ($manager->checkDevices ([]), {
-    warnings => \@logged, logged => \@logged,
+    warnings => [
+      'Devices is not an object, ignored', 'Rule 1: there is no device pH'
+    ],
+    logged => [
+      'Devices is not an object, ignored', "Rule 1: no device 'pH', ignored"
+    ],
     added => [], changed => [], removed => [qw (Air Spare pH)]
   }, 'devices that are not an object');
   my %same = (
@@ -832,11 +834,11 @@ subtest 'checking devices' => sub {
     ]
   );
   is_deeply ($check->{warnings}, [
-    "Rule 1: no device 'Pump', ignored",
+    'Rule 1: there is no device Pump',
     "Rule 2: device Tank has no measurement 'lux', ignored",
-    'Rule 3: Tank ph has no WarningMinimum, ignored',
-    "Rule 4 response 2: no device 'Pump', ignored",
-    "Rule 5 response 2: device Tank can't dispense, ignored"
+    'Rule 3: set the WarningMinimum of ph on the device Tank first',
+    'Rule 4, response 2: there is no device Pump',
+    "Rule 5, response 2: device Tank can't dispense, ignored"
   ], "the warnings about the rules have the devices' names");
   is_deeply ($check->{logged}, [
     "Rule 1: no device 'Base', ignored",
@@ -845,6 +847,35 @@ subtest 'checking devices' => sub {
     "Rule 4 response 2: no device 'Base', ignored",
     "Rule 5 response 2: device pH can't dispense, ignored"
   ], 'and their keys for the log');
+
+  # Rules with a choice that wasn't made on the page.
+  my %watch = (Device => 'pH', Measurement => 'ph', Limit => 'Minimum');
+  $check = $manager->checkDevices (
+    { pH => { Type => 'EZO_PH' } }, undef, undef, [
+      {},
+      { Device => 'pH' },
+      { Device => 'pH', Measurement => 'ph' },
+      { %watch, Responses => [] },
+      { %watch, Responses => [{}, { Action => 'Dispense' }] }
+    ]
+  );
+  is_deeply ($check->{warnings}, [
+    'Rule 1: choose a device',
+    'Rule 2: choose a measurement',
+    'Rule 3: choose a limit',
+    'Rule 4: add a response',
+    'Rule 5, response 1: choose a response',
+    'Rule 5, response 2: choose a pump'
+  ], 'the warnings say what to choose');
+  is_deeply ($check->{logged}, [
+    "Rule 1: no device '', ignored",
+    "Rule 2: device pH has no measurement '', ignored",
+    "Rule 3: '' is not a limit, ignored",
+    'Rule 4: no responses, ignored',
+    "Rule 5 response 1: unknown action '', ignored",
+    "Rule 5 response 2: no device '', ignored",
+    'Rule 5: no responses, ignored'
+  ], 'and the log what is wrong');
 };
 
 subtest 'saving the devices' => sub {

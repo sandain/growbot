@@ -36,13 +36,14 @@ subprocesses to exit and waits for them to finish.
 Takes a C<Devices> section, as config.json would give it, and checks it with
 the loader that reads config.json, along with the rules in config.json,
 without applying it. Returns { warnings, logged, added, changed, removed }:
-the warnings the loader gave, without their line ends, with the devices'
-names, the same warnings with their keys, for the log, and the keys of the
-devices that it would add, change, and remove. A change to any of a device's
-settings changes the device, and would restart its process. So does a new
-time zone or data folder, which may be given after the devices, in that order,
-as each process has its own copy of them. After those, the C<Rules> section to
-check with the devices may be given, in place of the one in config.json.
+the warnings the loader gave, without their line ends, as the configuration
+page shows them, with the devices' names, the same warnings as the log has them,
+with their keys, and the keys of the devices that it would add, change, and
+remove. A change to any of a device's settings changes the device, and would
+restart its process. So does a new time zone or data folder, which may be given
+after the devices, in that order, as each process has its own copy of them.
+After those, the C<Rules> section to check with the devices may be given, in
+place of the one in config.json.
 
   my $check = $manager->checkDevices ($devices);
   die join "\n", @{$check->{warnings}} if (@{$check->{warnings}});
@@ -1184,6 +1185,7 @@ my $_loadLimits;
 my $_loadFlowMeter;
 my $_loadRules;
 my $_loadResponse;
+my $_warn;
 my $_changes;
 my $_executeAction;
 my $_request;
@@ -1267,6 +1269,7 @@ sub checkDevices {
   my (@warnings, @logged);
   my $config = do {
     local $SIG{__WARN__} = sub { push @warnings, $_[0] =~ s/\n\z//r };
+    local $self->{forPage} = 1;
     $self->$_loadConfig ($devices, $rules, \%names);
   };
   # Load them again for the warnings with the keys.
@@ -2168,8 +2171,16 @@ $_loadRules = sub {
     my ($device, $type, $limit) =
       map { $rule->{$_} // '' } qw (Device Measurement Limit);
     my $called = $names->{$device} // $device;
+    # The page sends nothing for a choice that wasn't made.
+    my ($missing) = grep { !length ($rule->{$_} // '') }
+      qw (Device Measurement Limit);
+    if ($self->{forPage} && defined $missing) {
+      warn "$what: choose a " . lc ($missing) . "\n";
+      next;
+    }
     unless (exists $devices->{$device}) {
-      warn "$what: no device '$called', ignored\n";
+      $self->$_warn ("$what: no device '$called', ignored",
+        "$what: there is no device $called");
       next;
     }
     # A device type without measurements has no Measure.
@@ -2183,20 +2194,28 @@ $_loadRules = sub {
       next;
     }
     unless (defined $measure->{Type}{$type}{$limit}) {
-      warn "$what: $called $type has no $limit, ignored\n";
+      $self->$_warn ("$what: $called $type has no $limit, ignored",
+        "$what: set the $limit of $type on the device $called first");
       next;
     }
     my %loaded = (Device => $device, Measurement => $type, Limit => $limit);
     my @given = ref $rule->{Responses} eq 'ARRAY' ? @{$rule->{Responses}} : ();
     my @responses;
     foreach my $i (1 .. @given) {
+      my $comma = $self->{forPage} ? ',' : '';
       my $response = $self->$_loadResponse (
-        "$what response $i", $given[$i - 1], $devices, $names
+        "$what$comma response $i", $given[$i - 1], $devices, $names
       );
       push @responses, $response if (defined $response);
     }
     unless (@responses) {
-      warn "$what: no responses, ignored\n";
+      # On the page, each response has its own warning.
+      if (!$self->{forPage}) {
+        warn "$what: no responses, ignored\n";
+      }
+      elsif (!@given) {
+        warn "$what: add a response\n";
+      }
       next;
     }
     $loaded{Responses} = \@responses;
@@ -2216,7 +2235,12 @@ $_loadResponse = sub {
   my $action = $response->{Action} // '';
   my $settings = $RESPONSE_SETTINGS{$action};
   unless (!ref $action && $settings) {
-    warn "$what: unknown action '$action', ignored\n";
+    if ($self->{forPage} && $action eq '') {
+      warn "$what: choose a response\n";
+    }
+    else {
+      warn "$what: unknown action '$action', ignored\n";
+    }
     return;
   }
   foreach my $key (sort keys %{$response}) {
@@ -2226,8 +2250,13 @@ $_loadResponse = sub {
   if ($settings->{Device}) {
     my $device = $response->{Device} // '';
     my $called = $names->{$device} // $device;
+    if ($self->{forPage} && $device eq '') {
+      warn "$what: choose a pump\n";
+      return;
+    }
     unless (exists $devices->{$device}) {
-      warn "$what: no device '$called', ignored\n";
+      $self->$_warn ("$what: no device '$called', ignored",
+        "$what: there is no device $called");
       return;
     }
     unless (exists $devices->{$device}{Actions}{Dispense}) {
@@ -2254,6 +2283,14 @@ $_loadResponse = sub {
   }
   $loaded{Delay} = $delay;
   return \%loaded;
+};
+
+# Warn with the first text for the log, or the second for the configuration
+# page.
+$_warn = sub {
+  my $self = shift;
+  my ($logged, $shown) = @_;
+  warn $self->{forPage} ? "$shown\n" : "$logged\n";
 };
 
 # Compare two sets of loaded devices, and return the names of the devices
