@@ -7,6 +7,7 @@ use FindBin;
 use lib "$FindBin::Bin/lib";
 
 use Test::More;
+use Time::HiRes qw (clock_gettime CLOCK_MONOTONIC);
 use Device::I2C;
 use FakeBosch280;
 use Device::Bosch280 qw (
@@ -160,6 +161,15 @@ subtest 'measuring' => sub {
   $fake->status (0x08);
   eval { $driver->measure };
   like ($@, qr/Measurement timed out/, 'a measurement that does not finish');
+};
+
+subtest 'a wait that is cut short' => sub {
+  my ($driver) = sensor;
+  # The usleep of the stand-in bus returns at once, like one that is cut short.
+  my $start = clock_gettime (CLOCK_MONOTONIC);
+  $driver->measure;
+  cmp_ok (clock_gettime (CLOCK_MONOTONIC) - $start, '>=', 0.008,
+    'a measurement still gets its 8 ms');
 };
 
 subtest 'skipped measurements' => sub {

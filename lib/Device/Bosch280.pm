@@ -251,7 +251,7 @@ use v5.10.1;
 use Device::I2C;
 use IO::File;
 use Exporter qw (import);
-use Time::HiRes qw (usleep);
+use Time::HiRes qw (clock_gettime usleep CLOCK_MONOTONIC);
 
 ## Public constants.
 
@@ -398,6 +398,7 @@ my $_readBlockData;
 my $_readByteData;
 my $_writeByteData;
 my $_sleep;
+my $_wait;
 
 ## Public methods.
 
@@ -489,15 +490,15 @@ sub measure {
     # first measurement after entering normal mode has finished.
     unless ($self->$_getControls->{mode} == BOSCH280_MODE_NORMAL) {
       $self->controls ({ mode => $mode });
-      usleep $self->{maxMeasureTime};
+      $self->$_wait ($self->{maxMeasureTime});
     }
   }
   else {
     $self->controls ({ mode => $mode });
-    usleep $self->{measureTime};
+    $self->$_wait ($self->{measureTime});
     my ($im_update, $measuring) = $self->status;
     if ($measuring) {
-      usleep $self->{maxMeasureTime} - $self->{measureTime};
+      $self->$_wait ($self->{maxMeasureTime} - $self->{measureTime});
       ($im_update, $measuring) = $self->status;
       # The measurement must finish within the maximum measurement time.
       die sprintf "Error: Measurement timed out on device at 0x%02X",
@@ -562,7 +563,7 @@ sub id {
 sub reset {
   my $self = shift;
   $self->$_writeByteData (BOSCH280_REG_RESET, BOSCH280_CMD_RESET);
-  usleep BOSCH280_STARTUP_DURATION;
+  $self->$_wait (BOSCH280_STARTUP_DURATION);
   my ($im_update, $measuring) = $self->status;
   my $retries = 0;
   while ($im_update) {
@@ -570,7 +571,7 @@ sub reset {
     die sprintf "Error: Device at 0x%02X did not finish starting up",
       $self->{address}
       if ($retries > BOSCH280_STARTUP_RETRIES);
-    usleep BOSCH280_STARTUP_DURATION;
+    $self->$_wait (BOSCH280_STARTUP_DURATION);
     ($im_update, $measuring) = $self->status;
   }
 }
@@ -979,6 +980,17 @@ $_sleep = sub {
   $ctrl->{mode} = BOSCH280_MODE_SLEEP;
   $self->$_setConfig ($cfg);
   $self->$_setControls ($ctrl);
+};
+
+# Wait for a number of microseconds. A child process that finishes cuts a sleep
+# short, so sleep until a time.
+$_wait = sub {
+  my $self = shift;
+  my ($duration) = @_;
+  my $end = clock_gettime (CLOCK_MONOTONIC) + $duration / 1e6;
+  while ((my $left = $end - clock_gettime (CLOCK_MONOTONIC)) > 0) {
+    usleep $left * 1e6;
+  }
 };
 
 1;
