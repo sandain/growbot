@@ -134,8 +134,7 @@
 
   // Draw the form of the settings that aren't about the devices.
   function drawSettings () {
-    const body = element ('div', { className: 'card-body' },
-      element ('h2', { className: 'h4', textContent: 'General' }));
+    const body = element ('div', { className: 'card-body' });
     SETTINGS.forEach (function ([word, text, kind]) {
       const value = savedSettings[word];
       let field;

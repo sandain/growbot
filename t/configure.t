@@ -195,8 +195,13 @@ subtest 'the page' => sub {
   my $admin = login (client (), 'ana');
   $admin->get_ok ('/configure')->status_is (200)
     ->element_exists ('#config[data-token]')
-    ->element_exists ('#config-add')->element_exists ('#config-save')
-    ->element_exists ('#config-rules')->element_exists ('#config-add-rule')
+    ->element_exists ('#general-pane #config-general')
+    ->element_exists ('#devices-pane #config-add')
+    ->element_exists ('#devices-pane #config-devices')
+    ->element_exists ('#rules-pane #config-add-rule')
+    ->element_exists ('#rules-pane #config-rules')
+    ->element_exists ('#config-save')
+    ->element_exists_not ('.tab-pane #config-save', 'Save is for every tab')
     ->element_exists ('script[src="/assets/request.js"]')
     ->element_exists ('script[src="/assets/configure.js"]');
   my $page = from_json ($admin->tx->res->dom->at ('#config-data')->text);
